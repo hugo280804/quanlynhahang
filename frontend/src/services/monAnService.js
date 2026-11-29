@@ -1,9 +1,14 @@
 
 import axios from "axios";
 
-const API_URL = "http://localhost:5000/api/mon-an";
-const CATEGORY_API_URL = "http://localhost:5000/api/danh-muc";
-const UPLOAD_API_URL = "http://localhost:5000/api/upload/mon-an";
+// Tự động lấy URL theo môi trường Local hoặc Hosting
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/+$/, "");
+
+const API_URL = `${API_BASE_URL}/mon-an`;
+const CATEGORY_API_URL = `${API_BASE_URL}/danh-muc`;
+const UPLOAD_API_URL = `${API_BASE_URL}/upload/mon-an`;
 
 // Lấy danh sách món ăn
 export const getMonAn = async () => {
