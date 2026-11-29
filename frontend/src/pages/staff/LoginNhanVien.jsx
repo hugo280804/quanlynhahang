@@ -2,7 +2,13 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import axios from "axios";
 
-const VITE_API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api/auth";
+const RAW_API_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/+$/, "");
+
+const API_URL = RAW_API_URL.endsWith("/auth")
+  ? RAW_API_URL
+  : `${RAW_API_URL}/auth`;
 
 
 const getRedirectPath = (vaiTro) => {
