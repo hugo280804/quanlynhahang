@@ -1,16 +1,15 @@
+import api from "./api"; // sửa đường dẫn cho đúng với vị trí file api.js của bạn
 
-import axios from "axios";
-
-const API = "http://localhost:5000/api/thanh-toan";
+const API = "/thanh-toan"; // baseURL đã có sẵn .../api
 
 const thanhToanApi = {
-  getPending: () => axios.get(`${API}/cho-thanh-toan`),
+  getPending: () => api.get(`${API}/cho-thanh-toan`),
 
-  getById: (id) => axios.get(`${API}/${id}`),
+  getById: (id) => api.get(`${API}/${id}`),
 
   // Gửi đầy đủ thông tin thanh toán lên backend
   pay: (id, data) =>
-    axios.post(`${API}/${id}/thanh-toan`, {
+    api.post(`${API}/${id}/thanh-toan`, {
       so_tien: Number(data.so_tien),
       phuong_thuc: data.phuong_thuc,
       nguoi_thu_id: data.nguoi_thu_id,
