@@ -161,6 +161,17 @@ setInterval(chayHuyDonQuaHanCoc, 60 * 1000);
 
 const PORT = process.env.PORT || 5000;
 
+// Kiểm tra kết nối MySQL
+db.getConnection()
+  .then(connection => {
+    console.log("MySQL Railway connected successfully!");
+    connection.release();
+  })
+  .catch(error => {
+    console.error("MySQL connection failed:", error.message);
+  });
+
+// Khởi động server
 app.listen(PORT, () => {
   console.log(`Backend đang chạy tại http://localhost:${PORT}`);
 });
