@@ -1,7 +1,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DinhMucMon from "./DinhMucMon.jsx";
-const API_ORIGIN = "http://localhost:5000";
+const API_ORIGIN = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+)
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
+
 const DISH_API = `${API_ORIGIN}/api/mon-an`;
 const CATEGORY_API = `${API_ORIGIN}/api/danh-muc`;
 const UPLOAD_API = `${API_ORIGIN}/api/upload/mon-an`;
