@@ -56,6 +56,7 @@ const defaultBooking = {
   thoi_gian_giu_ban: 15,
   thoi_gian_dat_truoc: 30,
   so_khach_toi_da: 20,
+  phan_tram_dat_coc: 0,
   cho_phep_huy_dat_ban: "1",
 };
 
@@ -316,6 +317,7 @@ export default function CaiDat() {
           defaultRestaurant.gio_dong_cua,
       });
 
+      // Giá trị từ database ghi đè lên giá trị mặc định.
       setBooking({
         ...defaultBooking,
         ...bookingData,
@@ -451,10 +453,71 @@ export default function CaiDat() {
       so_khach_toi_da: Number(
         booking.so_khach_toi_da
       ),
+      phan_tram_dat_coc: Number(
+        booking.phan_tram_dat_coc
+      ),
       cho_phep_huy_dat_ban: String(
         booking.cho_phep_huy_dat_ban
       ),
     };
+
+    if (
+      !Number.isInteger(duLieuHopLe.thoi_gian_giu_ban) ||
+      duLieuHopLe.thoi_gian_giu_ban < 1
+    ) {
+      showMessage(
+        "error",
+        "Thời gian chờ đặt cọc phải là số nguyên từ 1 phút trở lên."
+      );
+      return;
+    }
+
+    if (
+      !Number.isInteger(duLieuHopLe.thoi_gian_dat_truoc) ||
+      duLieuHopLe.thoi_gian_dat_truoc < 0
+    ) {
+      showMessage(
+        "error",
+        "Thời gian đặt trước phải là số nguyên từ 0 trở lên."
+      );
+      return;
+    }
+
+    if (
+      !Number.isInteger(duLieuHopLe.so_khach_toi_da) ||
+      duLieuHopLe.so_khach_toi_da < 1
+    ) {
+      showMessage(
+        "error",
+        "Số khách tối đa phải là số nguyên từ 1 trở lên."
+      );
+      return;
+    }
+
+    if (
+      !Number.isFinite(duLieuHopLe.phan_tram_dat_coc) ||
+      duLieuHopLe.phan_tram_dat_coc < 0 ||
+      duLieuHopLe.phan_tram_dat_coc > 100
+    ) {
+      showMessage(
+        "error",
+        "Phần trăm đặt cọc phải nằm trong khoảng từ 0 đến 100."
+      );
+      return;
+    }
+
+    // Bật đặt cọc mà chưa có tài khoản nhận tiền thì khách
+    // không biết chuyển khoản vào đâu.
+    if (
+      duLieuHopLe.phan_tram_dat_coc > 0 &&
+      !String(payment.so_tai_khoan || "").trim()
+    ) {
+      showMessage(
+        "error",
+        "Hãy nhập tài khoản ngân hàng ở mục Thuế và thanh toán trước khi bật đặt cọc."
+      );
+      return;
+    }
 
     await saveSettings("dat_ban", duLieuHopLe);
   };
@@ -463,39 +526,47 @@ export default function CaiDat() {
   // LƯU THANH TOÁN (PHỤ THU + TÀI KHOẢN NGÂN HÀNG)
   // ======================================
   const handleSavePayment = async (e) => {
-  e.preventDefault();
+    e.preventDefault();
 
-  const duLieuHopLe = {
-    phu_thu: Number(payment.phu_thu),
-    ma_ngan_hang: String(payment.ma_ngan_hang || "")
-      .trim()
-      .toUpperCase(),
-    so_tai_khoan: String(payment.so_tai_khoan || "").trim().replace(/\s/g, ""),
-    ten_tai_khoan: String(payment.ten_tai_khoan || "").trim().toUpperCase(),
+    const duLieuHopLe = {
+      phu_thu: Number(payment.phu_thu),
+      ma_ngan_hang: String(payment.ma_ngan_hang || "")
+        .trim()
+        .toUpperCase(),
+      so_tai_khoan: String(payment.so_tai_khoan || "")
+        .trim()
+        .replace(/\s/g, ""),
+      ten_tai_khoan: String(payment.ten_tai_khoan || "")
+        .trim()
+        .toUpperCase(),
+    };
+
+    if (
+      !Number.isFinite(duLieuHopLe.phu_thu) ||
+      duLieuHopLe.phu_thu < 0 ||
+      duLieuHopLe.phu_thu > 100
+    ) {
+      showMessage(
+        "error",
+        "Phụ thu phải nằm trong khoảng từ 0 đến 100%."
+      );
+      return;
+    }
+
+    if (
+      duLieuHopLe.so_tai_khoan &&
+      (!duLieuHopLe.ma_ngan_hang || !duLieuHopLe.ten_tai_khoan)
+    ) {
+      showMessage(
+        "error",
+        "Vui lòng nhập đầy đủ mã ngân hàng và tên chủ tài khoản."
+      );
+      return;
+    }
+
+    await saveSettings("thanh_toan", duLieuHopLe);
   };
 
-  if (
-    !Number.isFinite(duLieuHopLe.phu_thu) ||
-    duLieuHopLe.phu_thu < 0 ||
-    duLieuHopLe.phu_thu > 100
-  ) {
-    showMessage("error", "Phụ thu phải nằm trong khoảng từ 0 đến 100%.");
-    return;
-  }
-
-  if (
-    duLieuHopLe.so_tai_khoan &&
-    (!duLieuHopLe.ma_ngan_hang || !duLieuHopLe.ten_tai_khoan)
-  ) {
-    showMessage(
-      "error",
-      "Vui lòng nhập đầy đủ mã ngân hàng và tên chủ tài khoản."
-    );
-    return;
-  }
-
-  await saveSettings("thanh_toan", duLieuHopLe);
-};
   // ======================================
   // CẬP NHẬT THUẾ
   // ======================================
@@ -1425,8 +1496,9 @@ export default function CaiDat() {
                         </h3>
 
                         <p className="mt-1 text-xs leading-5 text-[#927d6b]">
-                          Dùng để tạo mã QR VietQR trên trang thanh toán khi
-                          khách chọn chuyển khoản. Để trống nếu chưa muốn dùng QR.
+                          Dùng để tạo mã QR VietQR trên trang thanh toán và
+                          trang đặt cọc khi đặt bàn. Để trống nếu chưa muốn
+                          dùng QR.
                         </p>
                       </div>
 
@@ -1601,12 +1673,13 @@ export default function CaiDat() {
                   <div className="grid gap-5 md:grid-cols-2">
                     <div>
                       <label className={labelClass}>
-                        Thời gian giữ bàn (phút)
+                        Thời gian chờ đặt cọc (phút)
                       </label>
 
                       <input
                         type="number"
                         min="1"
+                        step="1"
                         required
                         className={inputClass}
                         value={booking.thoi_gian_giu_ban}
@@ -1619,7 +1692,8 @@ export default function CaiDat() {
                       />
 
                       <p className="mt-2 text-xs text-[#a18b76]">
-                        Thời gian giữ bàn sau giờ đặt.
+                        Khách phải chuyển cọc trong thời gian này, nếu không
+                        đơn sẽ tự hủy. Chỉ áp dụng khi bật đặt cọc.
                       </p>
                     </div>
 
@@ -1631,6 +1705,7 @@ export default function CaiDat() {
                       <input
                         type="number"
                         min="0"
+                        step="1"
                         required
                         className={inputClass}
                         value={booking.thoi_gian_dat_truoc}
@@ -1655,6 +1730,7 @@ export default function CaiDat() {
                       <input
                         type="number"
                         min="1"
+                        step="1"
                         required
                         className={inputClass}
                         value={booking.so_khach_toi_da}
@@ -1666,7 +1742,48 @@ export default function CaiDat() {
                         }
                       />
                     </div>
+
+                    <div>
+                      <label className={labelClass}>
+                        Đặt cọc (% giá trị món)
+                      </label>
+
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        required
+                        className={inputClass}
+                        value={booking.phan_tram_dat_coc}
+                        onChange={(e) =>
+                          updateBooking(
+                            "phan_tram_dat_coc",
+                            e.target.value
+                          )
+                        }
+                      />
+
+                      <p className="mt-2 text-xs text-[#a18b76]">
+                        Nhập 0 để tắt đặt cọc. Tiền cọc tính trên món/combo
+                        khách chọn trước và được trừ vào hóa đơn khi dùng
+                        bữa.
+                      </p>
+                    </div>
                   </div>
+
+                  {Number(booking.phan_tram_dat_coc) > 0 &&
+                    !String(payment.so_tai_khoan || "").trim() && (
+                      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <FiAlertCircle className="mt-0.5 shrink-0 text-lg text-amber-600" />
+
+                        <p className="text-sm leading-6 text-amber-700">
+                          Bạn chưa nhập tài khoản ngân hàng nhận tiền. Hãy
+                          nhập ở mục "Thuế và thanh toán" để khách biết
+                          chuyển khoản cọc vào đâu.
+                        </p>
+                      </div>
+                    )}
 
                   <label className="flex items-center gap-3 rounded-xl border border-[#eee5da] p-4">
                     <input

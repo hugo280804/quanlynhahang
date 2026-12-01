@@ -1,1054 +1,1596 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import axios from "axios";
+import { useNavigate } from "react-router-dom";
 import {
-  FiAlertCircle,
-  FiChevronDown,
-  FiEdit2,
   FiPackage,
-  FiPlus,
-  FiRefreshCw,
   FiSearch,
+  FiRefreshCw,
+  FiPlus,
+  FiEdit2,
   FiTrash2,
+  FiAlertTriangle,
+  FiCheckCircle,
+  FiXCircle,
   FiX,
-  FiLayers,
+  FiSave,
+  FiEye,
+  FiArrowDownCircle,
+  FiArrowUpCircle,
+  FiCalendar,
   FiClock,
+  FiFilter,
+  FiChevronLeft,
+  FiChevronRight,
+  FiChevronsLeft,
+  FiChevronsRight
 } from "react-icons/fi";
 
-import { api, fmt } from "../../../services/khoNguyenLieuService";
-import { useKho, Toast } from "./useKho.jsx";
-import KhoNav from "./KhoNav.jsx";
+const BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
-const EMPTY = { ten: "", don_vi: "kg", ton_toi_thieu: "0" };
-const PAGE = 20;
+const API = `${
+  BASE_URL.endsWith("/api") ? BASE_URL : `${BASE_URL}/api`
+}/khonguyenlieu`;
 
-const inputCls =
-  "w-full rounded-xl border border-[#e6dbce] bg-white px-3.5 py-2.5 text-sm text-[#4c392e] outline-none transition placeholder:text-[#b1a397] focus:border-[#a67c52] focus:ring-2 focus:ring-[#c8a97e]/20";
+const initialForm = {
+  ten: "",
+  don_vi: "kg",
+  ton_toi_thieu: 5
+};
 
-// Lấy ngày theo định dạng YYYY-MM-DD, tránh sai lệch múi giờ
-const getDateString = (value) => {
+const formatNumber = value =>
+  Number(value || 0).toLocaleString("vi-VN");
+
+const formatMoney = value =>
+  Number(value || 0).toLocaleString("vi-VN", {
+    style: "currency",
+    currency: "VND"
+  });
+
+// ========================================
+// XỬ LÝ NGÀY THÁNG THEO MÚI GIỜ VIỆT NAM
+// ========================================
+
+const getDateOnly = value => {
   if (!value) return "";
 
-  if (value instanceof Date) {
-    const y = value.getFullYear();
-    const m = String(value.getMonth() + 1).padStart(2, "0");
-    const d = String(value.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+  if (typeof value === "string") {
+    const match = value.match(/^(\d{4}-\d{2}-\d{2})/);
+
+    if (match && !value.includes("T")) {
+      return match[1];
+    }
+
+    if (match) {
+      const date = new Date(value);
+
+      if (Number.isNaN(date.getTime())) return "";
+
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(date);
+    }
   }
 
-  return String(value).slice(0, 10);
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(date);
 };
 
-const getToday = () => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-};
+const dateText = value => {
+  const date = getDateOnly(value);
 
-const formatDate = (value) => {
-  const date = getDateString(value);
-  if (!date) return "Chưa có HSD";
+  if (!date) return "Không có";
 
   const [y, m, d] = date.split("-");
+
   return `${d}/${m}/${y}`;
 };
 
-const getDaysLeft = (date) => {
-  if (!date) return null;
-
-  const today = getToday();
-  const start = new Date(`${today}T00:00:00`);
-  const end = new Date(`${date}T00:00:00`);
-
-  return Math.ceil((end - start) / 86400000);
+const todayText = () => {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
 };
 
-const getExpiryStatus = (han) => {
-  const date = getDateString(han);
+// Số ngày còn lại đến hạn sử dụng
+const daysUntilExpiry = value => {
+  const expiry = getDateOnly(value);
 
-  if (!date) {
+  if (!expiry) return null;
+
+  const today = todayText();
+
+  const expiryTime = Date.parse(`${expiry}T00:00:00Z`);
+  const todayTime = Date.parse(`${today}T00:00:00Z`);
+
+  return Math.floor(
+    (expiryTime - todayTime) / 86400000
+  );
+};
+
+// Trạng thái từng lô nhập
+const getBatchStatus = date => {
+  const days = daysUntilExpiry(date);
+
+  if (days === null) {
     return {
       label: "Chưa có HSD",
-      className: "bg-gray-100 text-gray-600",
+      className: "bg-gray-100 text-gray-600"
     };
   }
-
-  const days = getDaysLeft(date);
 
   if (days < 0) {
     return {
       label: "Đã hết hạn",
-      className: "bg-red-100 text-red-700",
+      className: "bg-red-100 text-red-700"
+    };
+  }
+
+  if (days === 0) {
+    return {
+      label: "Hết hạn hôm nay",
+      className: "bg-red-100 text-red-700"
     };
   }
 
   if (days <= 7) {
     return {
-      label: "Sắp hết hạn",
-      className: "bg-orange-100 text-orange-700",
+      label: `Còn ${days} ngày`,
+      className: "bg-orange-100 text-orange-700"
+    };
+  }
+
+  if (days <= 30) {
+    return {
+      label: `Còn ${days} ngày`,
+      className: "bg-amber-100 text-amber-700"
     };
   }
 
   return {
-    label: "Còn hạn",
-    className: "bg-green-100 text-green-700",
+    label: `Còn ${days} ngày`,
+    className: "bg-green-100 text-green-700"
   };
-};
-
-const getStockStatus = (lot, threshold) => {
-  const quantity = Number(lot.so_luong_con || 0);
-
-  if (quantity <= 0) {
-    return {
-      label: "Đã hết hàng",
-      className: "bg-gray-100 text-gray-600",
-    };
-  }
-
-  if (quantity <= threshold) {
-    return {
-      label: "Sắp hết hàng",
-      className: "bg-red-100 text-red-700",
-    };
-  }
-
-  return {
-    label: "Còn hàng",
-    className: "bg-green-100 text-green-700",
-  };
-};
-
-const getApiList = (response) => {
-  if (Array.isArray(response)) return response;
-  if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.data?.data)) return response.data.data;
-  return [];
 };
 
 export default function NguyenLieu() {
-  const { nl = [], mon = [], reload, notify, toast } = useKho();
+  const navigate = useNavigate();
+
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("tat_ca");
-  const [limit, setLimit] = useState(PAGE);
-  const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [expiryFilter, setExpiryFilter] = useState("all");
 
-  const [lots, setLots] = useState([]);
-  const [loadingLots, setLoadingLots] = useState(false);
-  const [expandedId, setExpandedId] = useState(null);
+  const [modal, setModal] = useState("");
+  const [selected, setSelected] = useState(null);
 
-  const [modal, setModal] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
 
-  // Lấy danh sách lô từ các phiếu nhập
-  const loadLots = async () => {
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+
+  const [historySummary, setHistorySummary] = useState({
+    tong_so_lan_nhap: 0,
+    tong_so_luong_nhap: 0
+  });
+
+  // ========================================
+  // PHÂN TRANG
+  // ========================================
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  // ========================================
+  // HEADER XÁC THỰC
+  // ========================================
+
+  const getHeaders = () => ({
+    Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+    "x-nhan-vien-id":
+      sessionStorage.getItem("nhan_vien_id") || ""
+  });
+
+  // ========================================
+  // TẢI DANH SÁCH NGUYÊN LIỆU VÀ HẠN SỬ DỤNG
+  // ========================================
+
+  const loadData = useCallback(async () => {
     try {
-      setLoadingLots(true);
+      setLoading(true);
 
-      const response = await api.get("/phieu-nhap");
-      const receipts = getApiList(response);
+      const res = await axios.get(
+        `${API}/nguyen-lieu`,
+        {
+          headers: getHeaders(),
+          params: filter === "low" ? { sap_het: 1 } : {}
+        }
+      );
 
-      const allLots = [];
+      const ingredients = Array.isArray(res.data)
+        ? res.data
+        : [];
 
-      receipts.forEach((receipt) => {
-        (receipt.items || []).forEach((item) => {
-          // Chỉ đưa vào danh sách những chi tiết đã có lô
-          if (!item.lo_id) return;
+      const ingredientsWithExpiry = await Promise.all(
+        ingredients.map(async item => {
+          try {
+            const historyRes = await axios.get(
+              `${API}/nguyen-lieu/${item.id}/lich-su-nhap`,
+              {
+                headers: getHeaders()
+              }
+            );
 
-          allLots.push({
-            lo_id: item.lo_id,
-            nguyen_lieu_id: Number(item.nguyen_lieu_id),
-            ten: item.nguyen_lieu_ten || item.ten || "",
-            don_vi: item.don_vi || "",
-            so_lo: item.so_lo || `Lô #${item.lo_id}`,
-            ngay_san_xuat: item.ngay_san_xuat,
-            han_su_dung: item.han_su_dung,
-            so_luong_nhap: Number(item.so_luong_nhap || 0),
-            so_luong_con:
-              item.so_luong_con == null
-                ? 0
-                : Number(item.so_luong_con),
-          });
-        });
-      });
+            const batches = Array.isArray(
+              historyRes.data?.data?.lich_su
+            )
+              ? historyRes.data.data.lich_su
+              : [];
 
-      setLots(allLots);
-    } catch (err) {
-      console.error("Lỗi tải danh sách lô:", err);
-      notify(
-        err.response?.data?.message ||
-          "Không thể tải danh sách lô nguyên liệu.",
-        false
+            const sortedBatches = batches
+              .filter(batch => batch.han_su_dung)
+              .sort((a, b) => {
+                return getDateOnly(a.han_su_dung).localeCompare(
+                  getDateOnly(b.han_su_dung)
+                );
+              });
+
+            const expiredBatches = sortedBatches.filter(
+              batch => {
+                const days = daysUntilExpiry(
+                  batch.han_su_dung
+                );
+
+                return days !== null && days < 0;
+              }
+            );
+
+            const expiringBatches = sortedBatches.filter(
+              batch => {
+                const days = daysUntilExpiry(
+                  batch.han_su_dung
+                );
+
+                return (
+                  days !== null &&
+                  days >= 0 &&
+                  days <= 30
+                );
+              }
+            );
+
+            const nearestBatch =
+              expiredBatches[0] ||
+              sortedBatches.find(batch => {
+                const days = daysUntilExpiry(
+                  batch.han_su_dung
+                );
+
+                return days !== null && days >= 0;
+              });
+
+            return {
+              ...item,
+              lich_su_han_su_dung: batches,
+              han_su_dung_gan_nhat:
+                nearestBatch?.han_su_dung || null,
+              so_lo_het_han: expiredBatches.length,
+              so_lo_sap_het_han: expiringBatches.length
+            };
+          } catch (error) {
+            console.error(
+              `Không lấy được hạn sử dụng của ${item.ten}:`,
+              error
+            );
+
+            return {
+              ...item,
+              lich_su_han_su_dung: [],
+              han_su_dung_gan_nhat: null,
+              so_lo_het_han: 0,
+              so_lo_sap_het_han: 0
+            };
+          }
+        })
+      );
+
+      setItems(ingredientsWithExpiry);
+    } catch (error) {
+      console.error("Lỗi tải nguyên liệu:", error);
+
+      alert(
+        error.response?.data?.message ||
+        "Không thể tải danh sách nguyên liệu"
       );
     } finally {
-      setLoadingLots(false);
+      setLoading(false);
     }
-  };
+  }, [filter]);
 
   useEffect(() => {
-    loadLots();
-  }, []);
+    loadData();
+  }, [loadData]);
 
-  // Gom các lô theo nguyên liệu
-const lotsByIngredient = useMemo(() => {
-  const grouped = {};
+  // ========================================
+  // ĐIỀU HƯỚNG NHẬP KHO
+  // ========================================
 
-  lots
-    .filter((lot) => Number(lot.so_luong_con) > 0)
-    .forEach((lot) => {
-      const id = Number(lot.nguyen_lieu_id);
+  const goToImport = item => {
+    if (!item?.id) return;
 
-      if (!grouped[id]) grouped[id] = [];
+    navigate(
+      `/admin/features/nhapkho?nguyen_lieu_id=${encodeURIComponent(
+        item.id
+      )}`
+    );
+  };
 
-      grouped[id].push(lot);
+  // ========================================
+  // ĐIỀU HƯỚNG XUẤT KHO
+  // ========================================
+
+  const goToExport = (item, reason = "khac") => {
+    if (!item?.id) return;
+
+    navigate(
+      `/admin/features/xuatkho?nguyen_lieu_id=${encodeURIComponent(
+        item.id
+      )}&ly_do=${encodeURIComponent(reason)}`
+    );
+  };
+
+  // ========================================
+  // LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
+  // ========================================
+
+  const loadImportHistory = async ingredient => {
+    if (!ingredient?.id) return;
+
+    setSelected(ingredient);
+    setModal("detail");
+
+    setHistory([]);
+    setHistoryError("");
+
+    setHistorySummary({
+      tong_so_lan_nhap: 0,
+      tong_so_luong_nhap: 0
     });
 
-  return grouped;
-}, [lots]);
-  // id nguyên liệu -> danh sách món đang sử dụng
-  const dishesByIngredient = useMemo(() => {
-    const map = {};
+    setHistoryLoading(true);
 
-    mon.forEach((m) => {
-      (Array.isArray(m.dinh_muc) ? m.dinh_muc : []).forEach((d) => {
-        const id = Number(d.nguyen_lieu_id);
-        (map[id] = map[id] || []).push(m.ten);
-      });
-    });
-
-    return map;
-  }, [mon]);
-
-  // Tính số lô sắp hết hàng và số nguyên liệu có lô sắp hết
-  const ingredientStatus = useMemo(() => {
-    const result = {};
-
-    nl.forEach((ingredient) => {
-      const ingredientId = Number(ingredient.id);
-      const ingredientLots = lotsByIngredient[ingredientId] || [];
-
-      const activeLots = ingredientLots.filter(
-        (lot) => Number(lot.so_luong_con || 0) > 0
+    try {
+      const res = await axios.get(
+        `${API}/nguyen-lieu/${ingredient.id}/lich-su-nhap`,
+        {
+          headers: getHeaders()
+        }
       );
 
-      // Chia mức tồn tối thiểu của nguyên liệu cho số lô còn hàng
-      const min = Number(ingredient.ton_toi_thieu || 0);
-      const threshold =
-        activeLots.length > 0 ? min / activeLots.length : min;
+      const result = res.data?.data;
 
-      const lowLots = ingredientLots.filter((lot) => {
-        const quantity = Number(lot.so_luong_con || 0);
+      const historyData = Array.isArray(result?.lich_su)
+        ? result.lich_su
+        : [];
 
-        return quantity > 0 && quantity <= threshold;
+      setHistory(historyData);
+
+      setHistorySummary({
+        tong_so_lan_nhap: Number(
+          result?.tong_so_lan_nhap ?? historyData.length
+        ),
+        tong_so_luong_nhap: Number(
+          result?.tong_so_luong_nhap ?? 0
+        )
       });
+    } catch (error) {
+      console.error("Lỗi lịch sử nhập:", error);
 
-      const expiredLots = ingredientLots.filter((lot) => {
-        const date = getDateString(lot.han_su_dung);
-        return date && date < getToday();
-      });
-
-      const nearExpiryLots = ingredientLots.filter((lot) => {
-        const date = getDateString(lot.han_su_dung);
-        if (!date) return false;
-
-        const days = getDaysLeft(date);
-        return days >= 0 && days <= 7;
-      });
-
-      result[ingredientId] = {
-        lots: ingredientLots,
-        lowLots,
-        expiredLots,
-        nearExpiryLots,
-        threshold,
-        hasLow: lowLots.length > 0,
-      };
-    });
-
-    return result;
-  }, [nl, lotsByIngredient]);
-
-  const lowIngredientCount = useMemo(
-    () =>
-      nl.filter(
-        (ingredient) =>
-          ingredientStatus[Number(ingredient.id)]?.hasLow
-      ).length,
-    [nl, ingredientStatus]
-  );
-
-  const lowLotCount = useMemo(
-    () =>
-      Object.values(ingredientStatus).reduce(
-        (total, item) => total + item.lowLots.length,
-        0
-      ),
-    [ingredientStatus]
-  );
-
-  const expiredLotCount = useMemo(
-    () =>
-      Object.values(ingredientStatus).reduce(
-        (total, item) => total + item.expiredLots.length,
-        0
-      ),
-    [ingredientStatus]
-  );
-
-  const nearExpiryLotCount = useMemo(
-    () =>
-      Object.values(ingredientStatus).reduce(
-        (total, item) => total + item.nearExpiryLots.length,
-        0
-      ),
-    [ingredientStatus]
-  );
-
-  // Lọc theo nguyên liệu có lô sắp hết hoặc không có lô sắp hết
-  const filtered = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-
-    return nl
-      .filter((ingredient) => {
-        if (
-          keyword &&
-          !String(ingredient.ten || "")
-            .toLowerCase()
-            .includes(keyword)
-        ) {
-          return false;
-        }
-
-        const status =
-          ingredientStatus[Number(ingredient.id)];
-
-        if (filter === "sap_het") return status?.hasLow;
-        if (filter === "du_hang") return !status?.hasLow;
-
-        return true;
-      })
-      .sort((a, b) => {
-        const aLow = ingredientStatus[Number(a.id)]?.hasLow ? 1 : 0;
-        const bLow = ingredientStatus[Number(b.id)]?.hasLow ? 1 : 0;
-
-        return bLow - aLow;
-      });
-  }, [nl, search, filter, ingredientStatus]);
-
-  const visible = filtered.slice(0, limit);
-
-  const FILTERS = [
-    ["tat_ca", "Tất cả", nl.length],
-    ["sap_het", "Có lô sắp hết", lowIngredientCount],
-    ["du_hang", "Không có lô sắp hết", nl.length - lowIngredientCount],
-  ];
-
-  const openCreate = () => {
-    setEditingId(null);
-    setForm(EMPTY);
-    setError("");
-    setModal(true);
+      setHistoryError(
+        error.response?.data?.message ||
+        "Không thể tải lịch sử nhập nguyên liệu."
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
-  const openEdit = (x) => {
-    setEditingId(x.id);
+  // ========================================
+  // TỔNG SỐ LƯỢNG ĐÃ NHẬP
+  // ========================================
+
+  const totalImported = useMemo(() => {
+    return historySummary.tong_so_luong_nhap;
+  }, [historySummary]);
+
+  // ========================================
+  // THỐNG KÊ TỒN KHO
+  // ========================================
+
+  const stats = useMemo(() => ({
+    total: items.length,
+
+    normal: items.filter(item =>
+      Number(item.so_luong_ton) >
+      Number(item.ton_toi_thieu)
+    ).length,
+
+    low: items.filter(item =>
+      Number(item.so_luong_ton) > 0 &&
+      Number(item.so_luong_ton) <=
+      Number(item.ton_toi_thieu)
+    ).length,
+
+    empty: items.filter(item =>
+      Number(item.so_luong_ton) <= 0
+    ).length
+  }), [items]);
+
+  // ========================================
+  // THỐNG KÊ HẠN SỬ DỤNG
+  // ========================================
+
+  const expiryStats = useMemo(() => ({
+    expired: items.filter(item =>
+      item.so_lo_het_han > 0
+    ).length,
+
+    expiring: items.filter(item =>
+      item.so_lo_sap_het_han > 0
+    ).length
+  }), [items]);
+
+  // ========================================
+  // LỌC NGUYÊN LIỆU
+  // ========================================
+
+  const filtered = useMemo(() => {
+    return items.filter(item => {
+      const keyword = search.trim().toLowerCase();
+
+      const matchSearch = item.ten
+        ?.toLowerCase()
+        .includes(keyword);
+
+      const stock = Number(item.so_luong_ton || 0);
+      const min = Number(item.ton_toi_thieu || 0);
+
+      const matchFilter =
+        filter === "all" ||
+        (filter === "normal" && stock > min) ||
+        (filter === "low" && stock > 0 && stock <= min) ||
+        (filter === "empty" && stock <= 0);
+
+      const batches = item.lich_su_han_su_dung || [];
+
+      const daysList = batches
+        .filter(batch => batch.han_su_dung)
+        .map(batch =>
+          daysUntilExpiry(batch.han_su_dung)
+        )
+        .filter(days => days !== null);
+
+      let matchExpiry = true;
+
+      if (expiryFilter === "expired") {
+        matchExpiry = daysList.some(days => days < 0);
+      }
+
+      if (expiryFilter === "7") {
+        matchExpiry = daysList.some(
+          days => days >= 0 && days <= 7
+        );
+      }
+
+      if (expiryFilter === "30") {
+        matchExpiry = daysList.some(
+          days => days >= 0 && days <= 30
+        );
+      }
+
+      if (expiryFilter === "valid") {
+        matchExpiry = daysList.some(days => days > 30);
+      }
+
+      if (expiryFilter === "none") {
+        matchExpiry = daysList.length === 0;
+      }
+
+      return matchSearch && matchFilter && matchExpiry;
+    });
+  }, [items, search, filter, expiryFilter]);
+
+  // ========================================
+  // XỬ LÝ PHÂN TRANG
+  // ========================================
+
+  const totalItems = filtered.length;
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(totalItems / itemsPerPage)
+  );
+
+  const startIndex = (currentPage - 1) * itemsPerPage;
+
+  const endIndex = Math.min(
+    startIndex + itemsPerPage,
+    totalItems
+  );
+
+  const paginatedItems = useMemo(() => {
+    return filtered.slice(startIndex, endIndex);
+  }, [filtered, startIndex, endIndex]);
+
+  // Tự động về trang 1 khi thay đổi tìm kiếm hoặc bộ lọc
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filter, expiryFilter, itemsPerPage]);
+
+  // Đảm bảo trang luôn hợp lệ khi xóa dữ liệu
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const goToPage = page => {
+    if (page < 1 || page > totalPages) return;
+    setCurrentPage(page);
+  };
+
+  // Danh sách số trang hiển thị
+  const pageNumbers = useMemo(() => {
+    const pages = [];
+    const maxVisible = 5;
+
+    let start = Math.max(1, currentPage - 2);
+    let end = Math.min(totalPages, start + maxVisible - 1);
+
+    if (end - start + 1 < maxVisible) {
+      start = Math.max(1, end - maxVisible + 1);
+    }
+
+    for (let i = start; i <= end; i++) {
+      pages.push(i);
+    }
+
+    return pages;
+  }, [currentPage, totalPages]);
+
+  // ========================================
+  // TRẠNG THÁI TỒN KHO
+  // ========================================
+
+  const getStatus = item => {
+    const stock = Number(item.so_luong_ton || 0);
+    const min = Number(item.ton_toi_thieu || 0);
+
+    if (stock <= 0) {
+      return {
+        label: "Hết hàng",
+        className: "bg-red-50 text-red-600",
+        icon: <FiXCircle />
+      };
+    }
+
+    if (stock <= min) {
+      return {
+        label: "Sắp hết",
+        className: "bg-amber-50 text-amber-700",
+        icon: <FiAlertTriangle />
+      };
+    }
+
+    return {
+      label: "Ổn định",
+      className: "bg-green-50 text-green-700",
+      icon: <FiCheckCircle />
+    };
+  };
+
+  // ========================================
+  // THÊM NGUYÊN LIỆU
+  // ========================================
+
+  const openAdd = () => {
+    setForm(initialForm);
+    setSelected(null);
+    setModal("add");
+  };
+
+  // ========================================
+  // SỬA NGUYÊN LIỆU
+  // ========================================
+
+  const openEdit = item => {
+    setSelected(item);
 
     setForm({
-      ten: x.ten || "",
-      don_vi: x.don_vi || "kg",
-      ton_toi_thieu: String(x.ton_toi_thieu ?? 0),
+      ten: item.ten || "",
+      don_vi: item.don_vi || "kg",
+      ton_toi_thieu: item.ton_toi_thieu ?? 0
     });
 
-    setError("");
-    setModal(true);
+    setModal("edit");
   };
 
-  const closeModal = () => {
-    if (!saving) setModal(false);
-  };
+  // ========================================
+  // LƯU NGUYÊN LIỆU
+  // ========================================
 
-  const handleSubmit = async (e) => {
+  const handleSave = async e => {
     e.preventDefault();
-
-    const body = {
-      ten: form.ten.trim(),
-      don_vi: form.don_vi.trim(),
-      ton_toi_thieu: Number(form.ton_toi_thieu || 0),
-    };
-
-    if (!body.ten || !body.don_vi) {
-      return setError("Nhập tên và đơn vị tính.");
-    }
-
-    if (
-      !Number.isFinite(body.ton_toi_thieu) ||
-      body.ton_toi_thieu < 0
-    ) {
-      return setError("Tồn tối thiểu phải là số từ 0 trở lên.");
-    }
 
     try {
       setSaving(true);
-      setError("");
 
-      if (editingId) {
-        await api.put(`/nguyen-lieu/${editingId}`, body);
-        notify("Đã cập nhật nguyên liệu.");
+      const payload = {
+        ...form,
+        ton_toi_thieu: Number(form.ton_toi_thieu)
+      };
+
+      if (modal === "add") {
+        await axios.post(
+          `${API}/nguyen-lieu`,
+          payload,
+          {
+            headers: getHeaders()
+          }
+        );
       } else {
-        await api.post("/nguyen-lieu", body);
-        notify("Đã thêm nguyên liệu.");
+        await axios.put(
+          `${API}/nguyen-lieu/${selected.id}`,
+          payload,
+          {
+            headers: getHeaders()
+          }
+        );
       }
 
-      setModal(false);
-      await Promise.all([reload(), loadLots()]);
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Không thể lưu nguyên liệu."
+      setModal("");
+      setSelected(null);
+
+      await loadData();
+      setCurrentPage(1);
+    } catch (error) {
+      alert(
+        error.response?.data?.message ||
+        "Lưu nguyên liệu thất bại"
       );
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (x) => {
-    if (!window.confirm(`Ngừng sử dụng "${x.ten}"?`)) return;
+  // ========================================
+  // NGỪNG SỬ DỤNG NGUYÊN LIỆU
+  // ========================================
+
+  const handleDelete = async item => {
+    if (!window.confirm(
+      `Bạn có chắc muốn ngừng sử dụng nguyên liệu "${item.ten}"?`
+    )) {
+      return;
+    }
 
     try {
-      await api.del(`/nguyen-lieu/${x.id}`);
-      notify("Đã ngừng sử dụng nguyên liệu.");
-      await reload();
-    } catch (err) {
-      notify(
-        err.response?.data?.message ||
-          err.message ||
-          "Không thể ngừng sử dụng.",
-        false
+      await axios.delete(
+        `${API}/nguyen-lieu/${item.id}`,
+        {
+          headers: getHeaders()
+        }
+      );
+
+      await loadData();
+    } catch (error) {
+      alert(
+        error.response?.data?.message ||
+        "Không thể ngừng sử dụng"
       );
     }
   };
 
-  const handleReload = async () => {
-    setLoading(true);
+  // ========================================
+  // ĐÓNG MODAL
+  // ========================================
 
-    try {
-      await Promise.all([reload(), loadLots()]);
-    } finally {
-      setLoading(false);
-    }
+  const closeModal = () => {
+    setModal("");
+    setSelected(null);
+    setHistory([]);
+    setHistoryError("");
+
+    setHistorySummary({
+      tong_so_lan_nhap: 0,
+      tong_so_luong_nhap: 0
+    });
   };
 
-  const toggleExpand = (id) => {
-    setExpandedId((current) =>
-      Number(current) === Number(id) ? null : id
-    );
-  };
+  // ========================================
+  // GIAO DIỆN
+  // ========================================
 
   return (
-    <div className="min-h-screen bg-[#f8f5f0] p-4 md:p-6">
-      <div className="mx-auto max-w-5xl space-y-5">
-        {/* Tiêu đề */}
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-[#5c4033]">
-              Nguyên liệu
-            </h1>
+    <div className="min-h-screen bg-[#f8f5ef] p-4 md:p-7">
 
-            <p className="mt-1 text-sm text-[#938171]">
-              Quản lý danh mục nguyên liệu, tổng tồn kho và theo dõi
-              tình trạng từng lô.
-            </p>
-          </div>
+      {/* HEADER */}
+      <div className="mb-7 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <p className="mb-2 text-sm text-[#a67c52]">
+            Quản lý kho / Quản lý nguyên liệu
+          </p>
 
-          <div className="flex gap-2">
-            <button
-              onClick={handleReload}
-              disabled={loading || loadingLots}
-              title="Làm mới"
-              className="rounded-xl border border-[#e5d9cc] bg-white px-3.5 py-2.5 text-[#755540] hover:bg-[#f5eee5] disabled:opacity-50"
-            >
-              <FiRefreshCw
-                className={
-                  loading || loadingLots ? "animate-spin" : ""
-                }
-              />
-            </button>
+          <h1 className="text-2xl font-bold text-[#5c4033] md:text-3xl">
+            Quản lý nguyên liệu
+          </h1>
 
-            <button
-              onClick={openCreate}
-              className="flex items-center gap-2 rounded-xl bg-[#5c4033] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#73513e]"
-            >
-              <FiPlus size={18} />
-              Thêm nguyên liệu
-            </button>
-          </div>
+          <p className="mt-2 text-sm text-gray-500">
+            Theo dõi nguyên liệu, số lượng tồn và hạn sử dụng từng lô nhập
+          </p>
         </div>
 
-        <KhoNav />
-        <Toast toast={toast} />
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="flex items-center gap-2 rounded-xl border bg-white px-4 py-3 text-[#76543d] hover:bg-[#f5eee5] disabled:opacity-50"
+          >
+            <FiRefreshCw className={loading ? "animate-spin" : ""} />
+            Làm mới
+          </button>
 
-        {/* Thống kê cảnh báo theo lô */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-red-700">
-              <FiAlertCircle />
-              Lô sắp hết hàng
-            </div>
-
-            <p className="mt-2 text-2xl font-bold text-red-700">
-              {lowLotCount}
-            </p>
-
-            <p className="mt-1 text-xs text-red-600">
-              Thuộc {lowIngredientCount} nguyên liệu
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-orange-700">
-              <FiClock />
-              Lô sắp hết hạn
-            </div>
-
-            <p className="mt-2 text-2xl font-bold text-orange-700">
-              {nearExpiryLotCount}
-            </p>
-
-            <p className="mt-1 text-xs text-orange-600">
-              Còn hạn sử dụng từ 0 đến 7 ngày
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-red-200 bg-white p-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-red-700">
-              <FiAlertCircle />
-              Lô đã hết hạn
-            </div>
-
-            <p className="mt-2 text-2xl font-bold text-red-700">
-              {expiredLotCount}
-            </p>
-
-            <p className="mt-1 text-xs text-[#9b8a7b]">
-              Cần kiểm tra và xử lý
-            </p>
-          </div>
-        </div>
-
-        {/* Cảnh báo */}
-        {(lowLotCount > 0 ||
-          expiredLotCount > 0 ||
-          nearExpiryLotCount > 0) && (
-          <div className="space-y-2">
-            {lowLotCount > 0 && (
-              <button
-                onClick={() => setFilter("sap_het")}
-                className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-700 hover:bg-red-100"
-              >
-                <FiAlertCircle className="shrink-0" />
-                <span>
-                  Có <strong>{lowLotCount} lô</strong> sắp hết hàng
-                  thuộc <strong>{lowIngredientCount} nguyên liệu</strong>.
-                  Bấm để xem chi tiết.
-                </span>
-              </button>
-            )}
-
-            {expiredLotCount > 0 && (
-              <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-red-700">
-                <FiAlertCircle className="shrink-0" />
-                Có <strong>{expiredLotCount} lô đã hết hạn</strong>.
-                Hãy kiểm tra và xử lý.
-              </div>
-            )}
-
-            {nearExpiryLotCount > 0 && (
-              <div className="flex items-center gap-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-700">
-                <FiClock className="shrink-0" />
-                Có <strong>{nearExpiryLotCount} lô sắp hết hạn</strong>.
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Danh sách nguyên liệu */}
-        <div className="overflow-hidden rounded-2xl border border-[#eae0d5] bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-[#f0e7de] p-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-wrap gap-2">
-              {FILTERS.map(([key, label, count]) => (
-                <button
-                  key={key}
-                  onClick={() => {
-                    setFilter(key);
-                    setLimit(PAGE);
-                  }}
-                  className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
-                    filter === key
-                      ? "border-[#5c4033] bg-[#5c4033] text-white"
-                      : "border-[#e6dbce] bg-white text-[#755540] hover:bg-[#f5f1ea]"
-                  }`}
-                >
-                  {label} <span className="opacity-70">{count}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="relative md:w-64">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#a28e7c]" />
-
-              <input
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setLimit(PAGE);
-                }}
-                placeholder="Tìm tên nguyên liệu"
-                className={`${inputCls} pl-10`}
-              />
-            </div>
-          </div>
-
-          {visible.length === 0 ? (
-            <div className="px-5 py-14 text-center">
-              <FiPackage className="mx-auto text-3xl text-[#c8b49d]" />
-
-              <p className="mt-3 font-semibold text-[#5c4033]">
-                {search || filter !== "tat_ca"
-                  ? "Không có nguyên liệu phù hợp"
-                  : "Chưa có nguyên liệu"}
-              </p>
-
-              <button
-                onClick={openCreate}
-                className="mt-3 text-sm font-semibold text-[#8b6748] hover:underline"
-              >
-                Thêm nguyên liệu mới
-              </button>
-            </div>
-          ) : (
-            <ul className="divide-y divide-[#f1e9e0]">
-              {visible.map((x) => {
-                const id = Number(x.id);
-                const ton = Number(x.so_luong_ton || 0);
-                const min = Number(x.ton_toi_thieu || 0);
-                const dishes = dishesByIngredient[id] || [];
-                const status = ingredientStatus[id] || {
-                  lots: [],
-                  lowLots: [],
-                  expiredLots: [],
-                  nearExpiryLots: [],
-                  threshold: min,
-                  hasLow: false,
-                };
-
-                const ingredientLots = status.lots;
-                const isExpanded = Number(expandedId) === id;
-
-                return (
-                  <li key={x.id}>
-                    {/* Dòng tổng quan nguyên liệu */}
-                    <div className="flex items-center gap-3 px-4 py-4 hover:bg-[#fdfbf8] sm:gap-4 sm:px-5">
-                      <button
-                        type="button"
-                        onClick={() => toggleExpand(id)}
-                        title="Xem các lô nguyên liệu"
-                        className="shrink-0 rounded-lg p-2 text-[#8b6748] hover:bg-[#f4ede4]"
-                      >
-                        <FiChevronDown
-                          className={`transition-transform ${
-                            isExpanded ? "rotate-180" : ""
-                          }`}
-                          size={19}
-                        />
-                      </button>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-semibold text-[#5c4033]">
-                            {x.ten}
-                          </p>
-
-                          {status.hasLow && (
-                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
-                              Có lô sắp hết
-                            </span>
-                          )}
-
-                          {status.expiredLots.length > 0 && (
-                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
-                              Có lô hết hạn
-                            </span>
-                          )}
-
-                          {status.nearExpiryLots.length > 0 && (
-                            <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-700">
-                              Có lô sắp hết hạn
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="mt-1 text-xs text-[#9b8a7b]">
-                          Tồn tối thiểu {min} {x.don_vi}
-                          {x.gia_nhap
-                            ? ` · Giá nhập gần nhất ${fmt(
-                                Number(x.gia_nhap)
-                              )}đ/${x.don_vi}`
-                            : ""}
-                        </p>
-
-                        <p className="mt-0.5 truncate text-xs text-[#9b8a7b]">
-                          {dishes.length > 0
-                            ? `Dùng cho: ${dishes
-                                .slice(0, 3)
-                                .join(", ")}${
-                                dishes.length > 3
-                                  ? ` +${dishes.length - 3} món`
-                                  : ""
-                              }`
-                            : "Chưa dùng trong món nào"}
-                        </p>
-
-                        <div className="mt-1 flex flex-wrap gap-3 text-xs text-[#9b8a7b]">
-                          <span>
-                            {ingredientLots.length} lô
-                          </span>
-
-                          {status.lowLots.length > 0 && (
-                            <span className="text-red-600">
-                              {status.lowLots.length} lô sắp hết
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        <p className="text-lg font-bold text-[#5c4033]">
-                          {ton}
-                        </p>
-                        <p className="text-xs text-[#9b8a7b]">
-                          {x.don_vi} tổng tồn
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 gap-0.5">
-                        <button
-                          title="Sửa"
-                          onClick={() => openEdit(x)}
-                          className="rounded-lg p-2.5 text-[#8c7969] hover:bg-[#f4ede4] hover:text-[#5c4033]"
-                        >
-                          <FiEdit2 size={17} />
-                        </button>
-
-                        <button
-                          title="Ngừng sử dụng"
-                          onClick={() => handleDelete(x)}
-                          className="rounded-lg p-2.5 text-[#b66c5e] hover:bg-red-50 hover:text-red-700"
-                        >
-                          <FiTrash2 size={17} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Chi tiết các lô */}
-                    {isExpanded && (
-                      <div className="border-t border-[#eee4d8] bg-[#fcfaf7] px-4 py-4 sm:px-6">
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 font-semibold text-[#5c4033]">
-                            <FiLayers />
-                            Danh sách lô: {x.ten}
-                          </div>
-
-                          <span className="text-xs text-[#9b8a7b]">
-                            {ingredientLots.length} lô
-                          </span>
-                        </div>
-
-                        {loadingLots ? (
-                          <div className="py-6 text-center text-sm text-[#9b8a7b]">
-                            <FiRefreshCw className="mx-auto mb-2 animate-spin" />
-                            Đang tải danh sách lô...
-                          </div>
-                        ) : ingredientLots.length === 0 ? (
-                          <div className="rounded-xl border border-dashed border-[#dfd1c1] bg-white px-4 py-8 text-center">
-                            <FiPackage className="mx-auto text-2xl text-[#c8b49d]" />
-
-                            <p className="mt-2 text-sm font-medium text-[#755540]">
-                              Nguyên liệu này chưa có lô nhập kho.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-3">
-                            {ingredientLots.map((lot) => {
-                              const activeLots = ingredientLots.filter(
-                                (item) =>
-                                  Number(item.so_luong_con || 0) > 0
-                              );
-
-                              const threshold =
-                                activeLots.length > 0
-                                  ? min / activeLots.length
-                                  : min;
-
-                              const stockStatus = getStockStatus(
-                                lot,
-                                threshold
-                              );
-
-                              const expiryStatus = getExpiryStatus(
-                                lot.han_su_dung
-                              );
-
-                              const quantity = Number(
-                                lot.so_luong_con || 0
-                              );
-
-                              return (
-                                <div
-                                  key={lot.lo_id}
-                                  className="rounded-xl border border-[#eadfd3] bg-white p-3.5 sm:p-4"
-                                >
-                                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                    <div className="min-w-0">
-                                      <p className="font-semibold text-[#5c4033]">
-                                        {lot.so_lo}
-                                      </p>
-
-                                      <div className="mt-2 flex flex-wrap gap-2">
-                                        <span
-                                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${stockStatus.className}`}
-                                        >
-                                          {stockStatus.label}
-                                        </span>
-
-                                        <span
-                                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${expiryStatus.className}`}
-                                        >
-                                          {expiryStatus.label}
-                                        </span>
-                                      </div>
-                                    </div>
-
-                                    <div className="text-left sm:text-right">
-                                      <p
-                                        className={`text-lg font-bold ${
-                                          quantity <= 0
-                                            ? "text-gray-500"
-                                            : quantity <= threshold
-                                            ? "text-red-600"
-                                            : "text-[#5c4033]"
-                                        }`}
-                                      >
-                                        {quantity} {x.don_vi}
-                                      </p>
-
-                                      <p className="text-xs text-[#9b8a7b]">
-                                        Số lượng còn
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#f0e7de] pt-3 text-xs sm:grid-cols-3">
-                                    <div>
-                                      <p className="text-[#9b8a7b]">
-                                        Số lượng nhập
-                                      </p>
-                                      <p className="mt-1 font-semibold text-[#5c4033]">
-                                        {lot.so_luong_nhap} {x.don_vi}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-[#9b8a7b]">
-                                        Ngày sản xuất
-                                      </p>
-                                      <p className="mt-1 font-semibold text-[#5c4033]">
-                                        {formatDate(lot.ngay_san_xuat)}
-                                      </p>
-                                    </div>
-
-                                    <div className="col-span-2 sm:col-span-1">
-                                      <p className="text-[#9b8a7b]">
-                                        Hạn sử dụng
-                                      </p>
-                                      <p className="mt-1 font-semibold text-[#5c4033]">
-                                        {formatDate(lot.han_su_dung)}
-                                      </p>
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <p className="mt-3 text-xs text-[#9b8a7b]">
-                          Ngưỡng cảnh báo mỗi lô được tính bằng tồn tối
-                          thiểu của nguyên liệu chia cho số lô còn hàng.
-                          Trạng thái hạn sử dụng được tính riêng theo
-                          từng lô.
-                        </p>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <div className="flex items-center justify-between border-t border-[#f0e7de] px-5 py-3 text-sm text-[#928170]">
-            <span>
-              Hiển thị {visible.length} / {filtered.length} nguyên liệu
-            </span>
-
-            {filtered.length > limit && (
-              <button
-                onClick={() => setLimit((current) => current + PAGE)}
-                className="font-semibold text-[#8b6748] hover:underline"
-              >
-                Xem thêm
-              </button>
-            )}
-          </div>
+          <button
+            onClick={openAdd}
+            className="flex items-center gap-2 rounded-xl bg-[#5c4033] px-5 py-3 text-white hover:bg-[#76543d]"
+          >
+            <FiPlus />
+            Thêm nguyên liệu
+          </button>
         </div>
       </div>
 
-      {/* Hộp thoại thêm / sửa */}
-      {modal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#30241e]/50 p-4 backdrop-blur-sm"
-          onMouseDown={(e) =>
-            e.target === e.currentTarget && closeModal()
+      {/* THỐNG KÊ */}
+      <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-3">
+        {[
+          {
+            title: "Tổng nguyên liệu",
+            value: stats.total,
+            icon: <FiPackage />,
+            color: "text-[#a67c52]",
+            bg: "bg-[#f5eee5]"
+          },
+          {
+            title: "Tồn kho ổn định",
+            value: stats.normal,
+            icon: <FiCheckCircle />,
+            color: "text-green-600",
+            bg: "bg-green-50"
+          },
+          {
+            title: "Sắp hết hàng",
+            value: stats.low,
+            icon: <FiAlertTriangle />,
+            color: "text-amber-600",
+            bg: "bg-amber-50"
+          },
+          {
+            title: "Hết hàng",
+            value: stats.empty,
+            icon: <FiXCircle />,
+            color: "text-red-600",
+            bg: "bg-red-50"
+          },
+          {
+            title: "Có lô đã hết hạn",
+            value: expiryStats.expired,
+            icon: <FiXCircle />,
+            color: "text-red-600",
+            bg: "bg-red-50"
+          },
+          {
+            title: "Có lô sắp hết hạn",
+            value: expiryStats.expiring,
+            icon: <FiClock />,
+            color: "text-orange-600",
+            bg: "bg-orange-50"
           }
-        >
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-md overflow-hidden rounded-2xl bg-[#fffdf9] shadow-2xl"
+        ].map((s, index) => (
+          <div
+            key={index}
+            className="rounded-2xl border border-[#eee5da] bg-white p-5 shadow-sm"
           >
-            <div className="flex items-center justify-between bg-[#5c4033] px-5 py-4 text-white">
-              <h2 className="font-bold">
-                {editingId ? "Sửa nguyên liệu" : "Thêm nguyên liệu"}
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm text-gray-500">
+                  {s.title}
+                </p>
+
+                <p className="mt-2 text-2xl font-bold text-[#5c4033]">
+                  {s.value}
+                </p>
+              </div>
+
+              <div className={`${s.bg} ${s.color} rounded-xl p-3 text-xl`}>
+                {s.icon}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* DANH SÁCH NGUYÊN LIỆU */}
+      <div className="overflow-hidden rounded-2xl border border-[#eee5da] bg-white shadow-sm">
+
+        {/* THANH TÌM KIẾM VÀ BỘ LỌC */}
+        <div className="border-b border-[#eee5da] p-5">
+          <div className="flex flex-col gap-4">
+            <div>
+              <h2 className="text-lg font-bold text-[#5c4033]">
+                Danh sách nguyên liệu
               </h2>
+
+              <p className="mt-1 text-sm text-gray-400">
+                {totalItems} nguyên liệu được tìm thấy
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="relative">
+                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Tìm tên nguyên liệu..."
+                  className="w-full rounded-xl border py-3 pl-10 pr-4 outline-none focus:border-[#a67c52]"
+                />
+              </div>
+
+              <div className="relative">
+                <FiFilter className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+
+                <select
+                  value={filter}
+                  onChange={e => setFilter(e.target.value)}
+                  className="w-full rounded-xl border bg-white py-3 pl-10 pr-4 outline-none"
+                >
+                  <option value="all">Tất cả trạng thái tồn</option>
+                  <option value="normal">Ổn định</option>
+                  <option value="low">Sắp hết</option>
+                  <option value="empty">Hết hàng</option>
+                </select>
+              </div>
+
+              <div className="relative">
+                <FiCalendar className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+
+                <select
+                  value={expiryFilter}
+                  onChange={e => setExpiryFilter(e.target.value)}
+                  className="w-full rounded-xl border bg-white py-3 pl-10 pr-4 outline-none"
+                >
+                  <option value="all">Tất cả hạn sử dụng</option>
+                  <option value="expired">Đã hết hạn</option>
+                  <option value="7">Sắp hết hạn trong 7 ngày</option>
+                  <option value="30">Sắp hết hạn trong 30 ngày</option>
+                  <option value="valid">Còn hạn trên 30 ngày</option>
+                  <option value="none">Chưa có hạn sử dụng</option>
+                </select>
+              </div>
+            </div>
+
+            {/* CHÚ THÍCH MÀU */}
+            <div className="flex flex-wrap gap-3 text-xs">
+              <span className="flex items-center gap-1.5 text-red-600">
+                <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+                Đã hết hạn
+              </span>
+
+              <span className="flex items-center gap-1.5 text-orange-600">
+                <span className="h-2.5 w-2.5 rounded-full bg-orange-500" />
+                Còn 1–7 ngày
+              </span>
+
+              <span className="flex items-center gap-1.5 text-amber-600">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                Còn 8–30 ngày
+              </span>
+
+              <span className="flex items-center gap-1.5 text-green-600">
+                <span className="h-2.5 w-2.5 rounded-full bg-green-500" />
+                Còn trên 30 ngày
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* BẢNG NGUYÊN LIỆU */}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1100px] whitespace-nowrap text-left text-sm">
+            <thead className="bg-[#faf7f2] text-[#76543d]">
+              <tr>
+                <th className="px-5 py-4">STT</th>
+                <th className="px-5 py-4">Tên nguyên liệu</th>
+                <th className="px-5 py-4">Số lượng tồn</th>
+                <th className="px-5 py-4">Đơn vị</th>
+                <th className="px-5 py-4">Tồn tối thiểu</th>
+                <th className="px-5 py-4">Hạn sử dụng</th>
+                <th className="px-5 py-4">Trạng thái tồn</th>
+                <th className="px-5 py-4 text-center">Thao tác</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-[#f1ece5]">
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="py-12 text-center text-gray-400">
+                    <FiRefreshCw className="mx-auto mb-2 animate-spin text-2xl" />
+                    Đang tải dữ liệu nguyên liệu và hạn sử dụng...
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="py-12 text-center text-gray-400">
+                    <FiPackage className="mx-auto mb-2 text-3xl" />
+                    Không tìm thấy nguyên liệu
+                  </td>
+                </tr>
+              ) : (
+                paginatedItems.map((item, index) => {
+                  const status = getStatus(item);
+
+                  const expiryStatus = item.han_su_dung_gan_nhat
+                    ? getBatchStatus(item.han_su_dung_gan_nhat)
+                    : null;
+
+                  return (
+                    <tr
+                      key={item.id}
+                      className="cursor-pointer hover:bg-[#fdfbf8]"
+                      onClick={() => loadImportHistory(item)}
+                    >
+                      <td className="px-5 py-4 text-gray-400">
+                        {startIndex + index + 1}
+                      </td>
+
+                      <td className="px-5 py-4 font-semibold text-[#5c4033]">
+                        {item.ten}
+                      </td>
+
+                      <td className="px-5 py-4 font-bold text-[#5c4033]">
+                        {formatNumber(item.so_luong_ton)}
+                      </td>
+
+                      <td className="px-5 py-4 text-gray-500">
+                        {item.don_vi}
+                      </td>
+
+                      <td className="px-5 py-4 text-gray-500">
+                        {formatNumber(item.ton_toi_thieu)}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        {item.han_su_dung_gan_nhat ? (
+                          <div className="flex flex-col gap-1">
+                            <span className="font-semibold text-[#5c4033]">
+                              {dateText(item.han_su_dung_gan_nhat)}
+                            </span>
+
+                            <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${expiryStatus.className}`}>
+                              {expiryStatus.label}
+                            </span>
+
+                            {item.so_lo_het_han > 0 && (
+                              <span className="text-xs text-red-600">
+                                {item.so_lo_het_han} lô đã hết hạn
+                              </span>
+                            )}
+
+                            {item.so_lo_sap_het_han > 0 && (
+                              <span className="text-xs text-orange-600">
+                                {item.so_lo_sap_het_han} lô sắp hết hạn
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-sm text-gray-400">
+                            Chưa có HSD
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${status.className}`}>
+                          {status.icon}
+                          {status.label}
+                        </span>
+                      </td>
+
+                      <td
+                        className="px-5 py-4"
+                        onClick={e => e.stopPropagation()}
+                      >
+                        <div className="flex justify-center gap-2">
+                          <button
+                            title="Lịch sử nhập và hạn sử dụng"
+                            onClick={() => loadImportHistory(item)}
+                            className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100"
+                          >
+                            <FiEye />
+                          </button>
+
+                          <button
+                            title="Nhập kho"
+                            onClick={() => goToImport(item)}
+                            className="rounded-lg bg-green-50 p-2 text-green-600 hover:bg-green-100"
+                          >
+                            <FiArrowDownCircle />
+                          </button>
+
+                          <button
+                            title="Xuất kho"
+                            disabled={Number(item.so_luong_ton || 0) <= 0}
+                            onClick={() => goToExport(item)}
+                            className="rounded-lg bg-orange-50 p-2 text-orange-600 hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <FiArrowUpCircle />
+                          </button>
+
+                          <button
+                            title="Chỉnh sửa"
+                            onClick={() => openEdit(item)}
+                            className="rounded-lg bg-amber-50 p-2 text-amber-700 hover:bg-amber-100"
+                          >
+                            <FiEdit2 />
+                          </button>
+
+                          <button
+                            title="Ngừng sử dụng"
+                            onClick={() => handleDelete(item)}
+                            className="rounded-lg bg-red-50 p-2 text-red-600 hover:bg-red-100"
+                          >
+                            <FiTrash2 />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* FOOTER PHÂN TRANG */}
+        <div className="flex flex-col gap-4 border-t border-[#eee5da] bg-[#fdfbf8] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+
+          {/* THÔNG TIN HIỂN THỊ */}
+          <div className="text-sm text-gray-500">
+            Hiển thị{" "}
+            <b className="text-[#5c4033]">
+              {totalItems === 0 ? 0 : startIndex + 1}
+            </b>
+            {" "}đến{" "}
+            <b className="text-[#5c4033]">
+              {endIndex}
+            </b>
+            {" "}trong tổng số{" "}
+            <b className="text-[#5c4033]">
+              {totalItems}
+            </b>
+            {" "}nguyên liệu
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+
+            {/* SỐ DÒNG MỖI TRANG */}
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <span className="whitespace-nowrap">
+                Hiển thị:
+              </span>
+
+              <select
+                value={itemsPerPage}
+                onChange={e => {
+                  setItemsPerPage(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="rounded-lg border border-[#e8ded1] bg-white px-3 py-2 outline-none focus:border-[#a67c52]"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+
+            {/* ĐIỀU HƯỚNG TRANG */}
+            <div className="flex items-center gap-1">
 
               <button
                 type="button"
-                onClick={closeModal}
-                className="rounded-lg p-1.5 hover:bg-white/10"
-                aria-label="Đóng"
+                title="Trang đầu"
+                disabled={currentPage === 1 || totalItems === 0}
+                onClick={() => goToPage(1)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ded1] bg-white text-[#76543d] hover:bg-[#f5eee5] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <FiX size={20} />
+                <FiChevronsLeft />
+              </button>
+
+              <button
+                type="button"
+                title="Trang trước"
+                disabled={currentPage === 1 || totalItems === 0}
+                onClick={() => goToPage(currentPage - 1)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ded1] bg-white text-[#76543d] hover:bg-[#f5eee5] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FiChevronLeft />
+              </button>
+
+              {pageNumbers.map(page => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => goToPage(page)}
+                  className={`flex h-9 min-w-9 items-center justify-center rounded-lg border px-3 text-sm font-semibold transition ${
+                    currentPage === page
+                      ? "border-[#5c4033] bg-[#5c4033] text-white"
+                      : "border-[#e8ded1] bg-white text-[#76543d] hover:bg-[#f5eee5]"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                title="Trang sau"
+                disabled={currentPage >= totalPages || totalItems === 0}
+                onClick={() => goToPage(currentPage + 1)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ded1] bg-white text-[#76543d] hover:bg-[#f5eee5] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FiChevronRight />
+              </button>
+
+              <button
+                type="button"
+                title="Trang cuối"
+                disabled={currentPage >= totalPages || totalItems === 0}
+                onClick={() => goToPage(totalPages)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8ded1] bg-white text-[#76543d] hover:bg-[#f5eee5] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FiChevronsRight />
+              </button>
+
+            </div>
+          </div>
+
+          <div className="text-xs text-gray-400">
+            Trang {currentPage}/{totalPages}
+          </div>
+        </div>
+
+        {/* CHÚ THÍCH */}
+        <div className="border-t border-[#eee5da] px-5 py-3 text-xs text-gray-400">
+          Bấm vào một dòng để xem chi tiết các lô nhập
+        </div>
+      </div>
+
+      {/* ========================================
+          MODAL
+      ======================================== */}
+
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3">
+          <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+
+            {/* MODAL HEADER */}
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-6 py-5">
+              <div>
+                <h3 className="text-lg font-bold text-[#5c4033]">
+                  {modal === "add"
+                    ? "Thêm nguyên liệu"
+                    : modal === "edit"
+                    ? "Chỉnh sửa nguyên liệu"
+                    : "Chi tiết và lịch sử nhập"}
+                </h3>
+
+                <p className="mt-1 text-xs text-gray-400">
+                  Quản lý thông tin nguyên liệu Cơm Việt
+                </p>
+              </div>
+
+              <button
+                onClick={closeModal}
+                className="rounded-lg p-2 hover:bg-gray-100"
+              >
+                <FiX className="text-xl text-gray-500" />
               </button>
             </div>
 
-            <div className="space-y-4 p-5">
-              {error && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  <FiAlertCircle className="mt-0.5 shrink-0" />
-                  {error}
+            {/* ========================================
+                CHI TIẾT NGUYÊN LIỆU
+            ======================================== */}
+
+            {modal === "detail" ? (
+              <div className="space-y-5 p-5 md:p-6">
+
+                <div>
+                  <p className="text-sm text-gray-400">
+                    Tên nguyên liệu
+                  </p>
+
+                  <p className="text-xl font-bold text-[#5c4033]">
+                    {selected?.ten}
+                  </p>
                 </div>
-              )}
 
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-[#5c4033]">
-                  Tên nguyên liệu
-                </span>
+                {/* THỐNG KÊ */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="rounded-xl bg-[#faf7f2] p-4">
+                    <p className="text-sm text-gray-500">
+                      Số lượng tồn hiện tại
+                    </p>
 
-                <input
-                  autoFocus
-                  value={form.ten}
-                  onChange={(e) =>
-                    setForm({ ...form, ten: e.target.value })
-                  }
-                  placeholder="VD: Gạo ST25"
-                  className={inputCls}
-                />
-              </label>
+                    <p className="mt-2 text-xl font-bold text-[#5c4033]">
+                      {formatNumber(selected?.so_luong_ton)}
+                    </p>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium text-[#5c4033]">
-                    Đơn vị tính
-                  </span>
+                    <p className="text-xs text-gray-400">
+                      {selected?.don_vi}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#faf7f2] p-4">
+                    <p className="text-sm text-gray-500">
+                      Tồn tối thiểu
+                    </p>
+
+                    <p className="mt-2 text-xl font-bold text-[#5c4033]">
+                      {formatNumber(selected?.ton_toi_thieu)}
+                    </p>
+
+                    <p className="text-xs text-gray-400">
+                      {selected?.don_vi}
+                    </p>
+                  </div>
+                </div>
+
+                {/* CẢNH BÁO HẠN SỬ DỤNG */}
+                {selected?.so_lo_het_han > 0 && (
+                  <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+                    <FiAlertTriangle className="mt-0.5 shrink-0 text-xl" />
+
+                    <div>
+                      <p className="font-semibold">
+                        Cảnh báo có lô nguyên liệu đã hết hạn
+                      </p>
+
+                      <p className="mt-1 text-sm">
+                        Có {selected.so_lo_het_han} lô có ngày hết hạn
+                        trước ngày hôm nay. Hãy kiểm tra và xử lý theo
+                        quy trình kho.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {selected?.so_lo_sap_het_han > 0 && (
+                  <div className="flex items-start gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4 text-orange-700">
+                    <FiClock className="mt-0.5 shrink-0 text-xl" />
+
+                    <div>
+                      <p className="font-semibold">
+                        Cảnh báo có lô sắp hết hạn
+                      </p>
+
+                      <p className="mt-1 text-sm">
+                        Có {selected.so_lo_sap_het_han} lô sẽ hết hạn
+                        trong vòng 30 ngày.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* LỊCH SỬ NHẬP */}
+                <div className="rounded-xl border border-[#eee5da] p-4">
+
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-bold text-[#5c4033]">
+                      <FiCalendar className="mr-2 inline" />
+                      Lịch sử nhập từng lô
+                    </h4>
+
+                    <span className="rounded-full bg-[#f5eee5] px-3 py-1 text-xs font-semibold text-[#76543d]">
+                      {historySummary.tong_so_lan_nhap} lần nhập
+                    </span>
+                  </div>
+
+                  {historyLoading ? (
+                    <p className="py-8 text-center text-sm text-gray-400">
+                      Đang tải lịch sử nhập...
+                    </p>
+                  ) : historyError ? (
+                    <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                      {historyError}
+                    </div>
+                  ) : history.length === 0 ? (
+                    <div className="py-8 text-center">
+                      <FiPackage className="mx-auto mb-2 text-3xl text-gray-300" />
+
+                      <p className="text-sm text-gray-400">
+                        Chưa có lịch sử nhập nguyên liệu.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      {/* THỐNG KÊ NHẬP */}
+                      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl bg-[#f5f1ea] p-3">
+                          <p className="text-xs text-[#927d68]">
+                            Tổng số lượng qua các lần nhập
+                          </p>
+
+                          <p className="mt-1 text-xl font-bold text-[#76543d]">
+                            {formatNumber(totalImported)}{" "}
+                            {selected?.don_vi}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl bg-[#f5f1ea] p-3">
+                          <p className="text-xs text-[#927d68]">
+                            Số lô nhập
+                          </p>
+
+                          <p className="mt-1 text-xl font-bold text-[#76543d]">
+                            {historySummary.tong_so_lan_nhap} lô
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* BẢNG LỊCH SỬ */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[900px] text-sm">
+                          <thead className="bg-[#faf7f2] text-[#76543d]">
+                            <tr>
+                              <th className="p-3 text-left">Lần nhập</th>
+                              <th className="p-3 text-left">Mã phiếu</th>
+                              <th className="p-3 text-center">Ngày nhập</th>
+                              <th className="p-3 text-right">Số lượng</th>
+                              <th className="p-3 text-right">Đơn giá</th>
+                              <th className="p-3 text-right">Thành tiền</th>
+                              <th className="p-3 text-center">Hạn sử dụng</th>
+                              <th className="p-3 text-center">Trạng thái</th>
+                            </tr>
+                          </thead>
+
+                          <tbody className="divide-y">
+                            {history.map((batch, index) => {
+                              const status = getBatchStatus(
+                                batch.han_su_dung
+                              );
+
+                              return (
+                                <tr
+                                  key={batch.chi_tiet_id || index}
+                                  className="hover:bg-[#fdfbf8]"
+                                >
+                                  <td className="p-3">
+                                    {index + 1}
+                                  </td>
+
+                                  <td className="p-3 font-medium text-[#5c4033]">
+                                    {batch.ma_phieu ||
+                                      `PN${batch.phieu_nhap_id}`}
+                                  </td>
+
+                                  <td className="p-3 text-center text-gray-600">
+                                    <span className="inline-flex items-center gap-1">
+                                      <FiClock className="text-gray-400" />
+                                      {dateText(batch.ngay_nhap)}
+                                    </span>
+                                  </td>
+
+                                  <td className="p-3 text-right font-semibold">
+                                    {formatNumber(batch.so_luong)}{" "}
+                                    {selected?.don_vi}
+                                  </td>
+
+                                  <td className="p-3 text-right">
+                                    {formatMoney(batch.don_gia)}
+                                  </td>
+
+                                  <td className="p-3 text-right font-semibold text-[#76543d]">
+                                    {formatMoney(
+                                      batch.thanh_tien ??
+                                      Number(batch.so_luong) *
+                                      Number(batch.don_gia)
+                                    )}
+                                  </td>
+
+                                  <td className="p-3 text-center font-medium">
+                                    {dateText(batch.han_su_dung)}
+                                  </td>
+
+                                  <td className="p-3 text-center">
+                                    <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${status.className}`}>
+                                      {status.label}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* THAO TÁC NHANH */}
+                <div className="rounded-xl border border-[#eee5da] bg-[#fdfbf8] p-4">
+                  <p className="mb-3 text-sm font-semibold text-[#5c4033]">
+                    Thao tác nhanh
+                  </p>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => goToImport(selected)}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 font-semibold text-white hover:bg-green-700"
+                    >
+                      <FiArrowDownCircle />
+                      Nhập kho
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={
+                        Number(selected?.so_luong_ton || 0) <= 0
+                      }
+                      onClick={() => goToExport(selected)}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <FiArrowUpCircle />
+                      Xuất kho
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  onClick={closeModal}
+                  className="w-full rounded-xl bg-[#5c4033] py-3 text-white hover:bg-[#76543d]"
+                >
+                  Đóng
+                </button>
+              </div>
+            ) : (
+
+              /* ========================================
+                  FORM THÊM / SỬA
+              ======================================== */
+
+              <form
+                onSubmit={handleSave}
+                className="space-y-4 p-6"
+              >
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Tên nguyên liệu *
+                  </label>
 
                   <input
-                    list="don-vi-goi-y"
-                    value={form.don_vi}
-                    onChange={(e) =>
-                      setForm({ ...form, don_vi: e.target.value })
+                    required
+                    value={form.ten}
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        ten: e.target.value
+                      })
                     }
-                    className={inputCls}
+                    placeholder="Ví dụ: Gạo ST25"
+                    className="w-full rounded-xl border px-4 py-3 outline-none focus:border-[#a67c52]"
                   />
+                </div>
 
-                  <datalist id="don-vi-goi-y">
-                    {[
-                      "kg",
-                      "g",
-                      "lít",
-                      "ml",
-                      "chai",
-                      "gói",
-                      "hộp",
-                      "quả",
-                      "cái",
-                    ].map((unit) => (
-                      <option key={unit} value={unit} />
-                    ))}
-                  </datalist>
-                </label>
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Đơn vị tính *
+                  </label>
 
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium text-[#5c4033]">
-                    Tồn tối thiểu
-                  </span>
+                  <select
+                    required
+                    value={form.don_vi}
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        don_vi: e.target.value
+                      })
+                    }
+                    className="w-full rounded-xl border px-4 py-3 outline-none"
+                  >
+                    <option value="kg">Kilogram (kg)</option>
+                    <option value="g">Gram (g)</option>
+                    <option value="lít">Lít</option>
+                    <option value="ml">Mililit (ml)</option>
+                    <option value="chai">Chai</option>
+                    <option value="cái">Cái</option>
+                    <option value="bó">Bó</option>
+                    <option value="con">Con</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-semibold">
+                    Tồn kho tối thiểu *
+                  </label>
 
                   <input
                     type="number"
                     min="0"
-                    step="any"
-                    inputMode="decimal"
+                    step="0.01"
+                    required
                     value={form.ton_toi_thieu}
-                    onChange={(e) =>
+                    onChange={e =>
                       setForm({
                         ...form,
-                        ton_toi_thieu: e.target.value,
+                        ton_toi_thieu: e.target.value
                       })
                     }
-                    className={inputCls}
+                    className="w-full rounded-xl border px-4 py-3 outline-none"
                   />
-                </label>
-              </div>
+                </div>
 
-              <p className="text-xs text-[#9b8a7b]">
-                Tồn tối thiểu được dùng để tính ngưỡng cảnh báo cho
-                từng lô. Tổng tồn kho vẫn được quản lý qua phiếu nhập
-                và phiếu xuất.
-              </p>
-            </div>
+                <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+                  <FiAlertTriangle className="mr-2 inline" />
 
-            <div className="flex justify-end gap-3 border-t border-[#eee4d8] px-5 py-4">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={saving}
-                className="rounded-xl border border-[#e5d9cc] px-5 py-2.5 text-sm font-semibold text-[#755540] hover:bg-[#f8f4ee]"
-              >
-                Hủy
-              </button>
+                  Hạn sử dụng được quản lý riêng theo từng lần
+                  nhập kho. Số lượng tồn chỉ được thay đổi thông
+                  qua phiếu nhập và phiếu xuất.
+                </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex items-center gap-2 rounded-xl bg-[#5c4033] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#73513e] disabled:opacity-60"
-              >
-                {saving && <FiRefreshCw className="animate-spin" />}
-                {saving ? "Đang lưu..." : "Lưu"}
-              </button>
-            </div>
-          </form>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="flex-1 rounded-xl border py-3 text-gray-600 hover:bg-gray-50"
+                  >
+                    Hủy
+                  </button>
+
+                  <button
+                    disabled={saving}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#5c4033] py-3 text-white hover:bg-[#76543d] disabled:opacity-50"
+                  >
+                    <FiSave />
+                    {saving
+                      ? "Đang lưu..."
+                      : "Lưu thông tin"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

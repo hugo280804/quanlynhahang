@@ -21,6 +21,12 @@ const chiBep = [
   authorizeRoles("ADMIN", "BEP"),
 ];
 
+// Admin, bếp và phục vụ được cập nhật trạng thái món
+const capNhatTrangThaiMon = [
+  authenticateToken,
+  authorizeRoles("ADMIN", "BEP", "PHUC_VU"),
+];
+
 // =====================================================
 // DỮ LIỆU DÙNG CHUNG CHO NHÂN VIÊN
 // =====================================================
@@ -80,9 +86,10 @@ router.post(
 );
 
 // Cập nhật trạng thái món gọi tại bàn
+// ADMIN, BEP và PHUC_VU được truy cập
 router.put(
   "/chi-tiet/:itemId/trang-thai",
-  ...chiBep,
+  ...capNhatTrangThaiMon,
   controller.updateKitchenStatus
 );
 
@@ -143,13 +150,6 @@ router.get(
   "/bep/mon",
   ...chiBep,
   controller.getKitchenItems
-);
-
-// Cập nhật trạng thái món gọi tại bàn
-router.put(
-  "/chi-tiet/:itemId/trang-thai",
-  ...chiBep,
-  controller.updateKitchenStatus
 );
 
 // =====================================================

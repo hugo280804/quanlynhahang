@@ -3,74 +3,121 @@ import axios from "axios";
 
 const API = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
-).replace(/\/$/, "");
+).replace(/\/+$/, "");
+
+/* ================= Axios dành cho nhân viên ================= */
+
+const api = axios.create({
+  baseURL: API,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+/* ================= Tự động gửi token nhân viên ================= */
+
+api.interceptors.request.use(
+  (config) => {
+    const token = sessionStorage.getItem("token");
+    const nhanVienId = sessionStorage.getItem("nhan_vien_id");
+
+    config.headers = config.headers || {};
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    if (nhanVienId) {
+      config.headers["x-nhan-vien-id"] = nhanVienId;
+    }
+
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+/* ================= Staff API ================= */
 
 const staffApi = {
   // =========================
   // BÀN ĂN, KHU VỰC, THỰC ĐƠN
   // =========================
-  getTables: () => axios.get(`${API}/staff/ban-an`),
 
-  getAreas: () => axios.get(`${API}/staff/khu-vuc`),
+  getTables: () =>
+    api.get("/staff/ban-an"),
 
-  getDishes: () => axios.get(`${API}/staff/mon-an`),
+  getAreas: () =>
+    api.get("/staff/khu-vuc"),
 
-  getCombos: () => axios.get(`${API}/staff/combo`),
+  getDishes: () =>
+    api.get("/staff/mon-an"),
+
+  getCombos: () =>
+    api.get("/staff/combo"),
 
   // =========================
   // ĐƠN GỌI MÓN
   // =========================
-  getOrders: () => axios.get(`${API}/staff/don-hang`),
+
+  getOrders: () =>
+    api.get("/staff/don-hang"),
 
   getOrder: (id) =>
-    axios.get(`${API}/staff/don-hang/${id}`),
+    api.get(`/staff/don-hang/${id}`),
 
-  // data có thể chứa dat_ban_id
   createOrder: (data) =>
-    axios.post(`${API}/staff/don-hang`, data),
+    api.post("/staff/don-hang", data),
 
   updateOrderNote: (id, data) =>
-    axios.put(`${API}/staff/don-goi-mon/${id}/ghi-chu`, data),
+    api.put(`/staff/don-goi-mon/${id}/ghi-chu`, data),
 
   // =========================
   // MÓN GỌI THÊM
   // =========================
+
   addItem: (id, data) =>
-    axios.post(`${API}/staff/don-hang/${id}/mon`, data),
+    api.post(`/staff/don-hang/${id}/mon`, data),
 
   updateItem: (id, data) =>
-    axios.put(`${API}/staff/chi-tiet/${id}`, data),
+    api.put(`/staff/chi-tiet/${id}`, data),
 
   deleteItem: (id) =>
-    axios.delete(`${API}/staff/chi-tiet/${id}`),
+    api.delete(`/staff/chi-tiet/${id}`),
 
   // =========================
   // COMBO GỌI THÊM
   // =========================
+
   addCombo: (id, data) =>
-    axios.post(`${API}/staff/don-hang/${id}/combo`, data),
+    api.post(`/staff/don-hang/${id}/combo`, data),
 
   // =========================
   // GỬI BẾP
   // =========================
+
   sendToKitchen: (id) =>
-    axios.post(`${API}/staff/don-hang/${id}/gui-bep`),
+    api.post(`/staff/don-hang/${id}/gui-bep`),
+
+  // =========================
+  // CẬP NHẬT TRẠNG THÁI MÓN
+  // =========================
 
   updateKitchenStatus: (id, trang_thai) =>
-    axios.put(`${API}/staff/chi-tiet/${id}/trang-thai`, {
+    api.put(`/staff/chi-tiet/${id}/trang-thai`, {
       trang_thai,
     }),
 
   // =========================
   // CHUYỂN BÀN, GỘP BÀN
   // =========================
+
   transferTable: (id, ban_id_moi) =>
-    axios.put(`${API}/staff/don-hang/${id}/chuyen-ban`, {
+    api.put(`/staff/don-hang/${id}/chuyen-ban`, {
       ban_id_moi,
     }),
 
   mergeOrders: (don_nguon_id, don_dich_id) =>
-    axios.post(`${API}/staff/don-hang/gop-ban`, {
+    api.post("/staff/don-hang/gop-ban", {
       don_nguon_id,
       don_dich_id,
     }),
@@ -78,14 +125,15 @@ const staffApi = {
   // =========================
   // HÓA ĐƠN
   // =========================
+
   createInvoice: (id, data) =>
-    axios.post(`${API}/staff/don-hang/${id}/hoa-don`, data),
+    api.post(`/staff/don-hang/${id}/hoa-don`, data),
 
   getPendingInvoices: () =>
-    axios.get(`${API}/staff/hoa-don/cho-thanh-toan`),
+    api.get("/staff/hoa-don/cho-thanh-toan"),
 
   pay: (id, data) =>
-    axios.post(`${API}/thanh-toan/${id}/thanh-toan`, data),
+    api.post(`/thanh-toan/${id}/thanh-toan`, data),
 };
 
 export default staffApi;

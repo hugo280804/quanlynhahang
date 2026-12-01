@@ -3,11 +3,11 @@ const mysql = require("mysql2/promise");
 require("dotenv").config();
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || process.env.MYSQLHOST,
-  port: Number(process.env.DB_PORT || process.env.MYSQLPORT || 3306),
-  user: process.env.DB_USER || process.env.MYSQLUSER || "root",
-  password: process.env.DB_PASSWORD || process.env.MYSQLPASSWORD,
-  database: process.env.DB_NAME || process.env.MYSQLDATABASE || "railway",
+  host: process.env.DB_HOST || "localhost",
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_USER || "root",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "nhahang_db",
 
   waitForConnections: true,
   connectionLimit: 10,
@@ -16,4 +16,27 @@ const pool = mysql.createPool({
   keepAliveInitialDelay: 0
 });
 
+console.log("MySQL đang kết nối:", {
+  host: process.env.DB_HOST || "localhost",
+  port: process.env.DB_PORT || 3306,
+  database: process.env.DB_NAME || "nhahang_db"
+});
+pool.getConnection()
+  .then(async (connection) => {
+    const [rows] = await connection.query(`
+      SELECT
+        DATABASE() AS database_name,
+        @@hostname AS mysql_host,
+        @@port AS mysql_port
+    `);
+
+    console.log("========== DATABASE CONNECTED ==========");
+    console.log(rows[0]);
+    console.log("========================================");
+
+    connection.release();
+  })
+  .catch((error) => {
+    console.error("DATABASE CONNECTION ERROR:", error.message);
+  });
 module.exports = pool;

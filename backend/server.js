@@ -24,6 +24,7 @@ const thongBaoRoutes = require("./routes/thongBaoRoutes");
 const thongKeRoutes = require("./routes/thongKeRoutes");
 const caiDatRoutes = require("./routes/caiDatRoutes");
 const sepayRoutes = require("./routes/sepayRoutes");
+const lienHeRoutes = require("./routes/lienHeRoutes");
 
 // Middleware
 app.use(cors());
@@ -81,8 +82,13 @@ app.use("/api/khuyen-mai", khuyenMaiRoutes);
 app.use("/api/khach-hang", khachHangRoutes);
 
 app.use("/api/dat-ban", datBanRoutes);
+console.log("KHO ROUTER:", typeof KhoNguyenLieuRoutes);
 
-app.use("/api/khonguyenlieu", KhoNguyenLieuRoutes);
+app.use("/api/khonguyenlieu", (req, res, next) => {
+  console.log("ĐÃ VÀO ROUTE KHO:", req.method, req.originalUrl);
+  next();
+}, KhoNguyenLieuRoutes);
+// app.use("/api", KhoNguyenLieuRoutes);
 
 app.use("/api/nhanvien", nhanVienRoutes);
 
@@ -92,6 +98,7 @@ app.use("/api/thong-ke", thongKeRoutes);
 
 app.use("/api/cai-dat", caiDatRoutes);
 
+app.use("/api/lien-he", lienHeRoutes);
 // Webhook SePay báo tiền cọc vào tài khoản.
 // Route công khai, được bảo vệ bằng SEPAY_API_KEY trong .env.
 // URL cấu hình trên SePay: https://TEN-MIEN/api/webhook/sepay

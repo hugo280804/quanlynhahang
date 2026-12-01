@@ -22,11 +22,12 @@ thanh_toan: [
 ],
 
   dat_ban: [
-    "thoi_gian_giu_ban",
-    "thoi_gian_dat_truoc",
-    "so_khach_toi_da",
-    "cho_phep_huy_dat_ban",
-  ],
+  "thoi_gian_giu_ban",
+  "thoi_gian_dat_truoc",
+  "so_khach_toi_da",
+  "phan_tram_dat_coc",
+  "cho_phep_huy_dat_ban",
+],
 };
 
 const getNhanVienId = (req) =>
@@ -120,6 +121,7 @@ exports.updateSettings = async (req, res) => {
       "thoi_gian_giu_ban",
       "thoi_gian_dat_truoc",
       "so_khach_toi_da",
+      "phan_tram_dat_coc",
     ];
 
     for (const key of numericKeys) {
@@ -137,6 +139,20 @@ exports.updateSettings = async (req, res) => {
           });
         }
       }
+      if (duLieu.phan_tram_dat_coc !== undefined) {
+  const phanTram = Number(duLieu.phan_tram_dat_coc);
+
+  if (
+    !Number.isFinite(phanTram) ||
+    phanTram < 0 ||
+    phanTram > 100
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Phần trăm đặt cọc phải từ 0 đến 100",
+    });
+  }
+}
     }
 
     if (
@@ -317,20 +333,22 @@ exports.uploadLogo = async (req, res) => {
 };
 
 // Đổi mật khẩu
+
+// Đổi mật khẩu nhân viên
 exports.changePassword = async (req, res) => {
   try {
-    const nhanVienId = getNhanVienId(req);
+    const nhanVienId = Number(getNhanVienId(req));
 
     const {
       mat_khau_cu,
       mat_khau_moi,
       xac_nhan,
-    } = req.body;
+    } = req.body || {};
 
-    if (!nhanVienId) {
+    if (!Number.isInteger(nhanVienId) || nhanVienId <= 0) {
       return res.status(401).json({
         success: false,
-        message: "Không xác định được tài khoản",
+        message: "Không xác định được tài khoản nhân viên",
       });
     }
 
@@ -341,7 +359,10 @@ exports.changePassword = async (req, res) => {
       });
     }
 
-    if (mat_khau_moi.length < 8) {
+    if (
+      typeof mat_khau_moi !== "string" ||
+      mat_khau_moi.length < 8
+    ) {
       return res.status(400).json({
         success: false,
         message: "Mật khẩu mới phải có ít nhất 8 ký tự",
@@ -357,22 +378,23 @@ exports.changePassword = async (req, res) => {
 
     const employee = await model.getEmployeeById(nhanVienId);
 
-    if (!employee) {
+    if (!employee || !employee.mat_khau_hash) {
       return res.status(404).json({
         success: false,
-        message: "Không tìm thấy nhân viên",
+        message: "Không tìm thấy tài khoản hoặc mật khẩu chưa được thiết lập",
       });
     }
 
+    // Database sử dụng mat_khau_hash
     const match = await bcrypt.compare(
       mat_khau_cu,
-      employee.mat_khau
+      employee.mat_khau_hash
     );
 
     if (!match) {
       return res.status(400).json({
         success: false,
-        message: "Mật khẩu hiện tại không đúng",
+        message: "Mật khẩu hiện tại không chính xác",
       });
     }
 
@@ -388,14 +410,14 @@ exports.changePassword = async (req, res) => {
       "Thay đổi mật khẩu tài khoản"
     );
 
-    res.json({
+    return res.json({
       success: true,
       message: "Đổi mật khẩu thành công",
     });
   } catch (error) {
-    console.error(error);
+    console.error("LỖI ĐỔI MẬT KHẨU:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Không thể đổi mật khẩu",
     });

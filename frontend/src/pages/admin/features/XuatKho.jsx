@@ -1,975 +1,913 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import axios from "axios";
 import {
-  FiAlertCircle,
-  FiCheck,
-  FiChevronDown,
-  FiPlus,
-  FiRefreshCw,
-  FiSearch,
-  FiTrash2,
+  FiPlus, FiSearch, FiRefreshCw, FiEye, FiX,
+  FiTrash2, FiPackage, FiArrowUpCircle,
+  FiAlertTriangle, FiCheckCircle
 } from "react-icons/fi";
 
-import { api, LY_DO } from "../../../services/khoNguyenLieuService";
-import { useKho, Toast } from "./useKho.jsx";
-import KhoNav from "./KhoNav.jsx";
+const BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
-const newRow = () => ({
-  key: Math.random().toString(36).slice(2),
-  nguyen_lieu_id: "",
-  lo_id: "",
-  so_luong: "",
+const API_URL = BASE_URL.endsWith("/api")
+  ? BASE_URL
+  : `${BASE_URL}/api`;
+
+const API = `${API_URL}/khonguyenlieu`;
+
+const api = axios.create({ baseURL: API });
+
+api.interceptors.request.use(config => {
+  const token = sessionStorage.getItem("token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  const nhanVienId = sessionStorage.getItem("nhan_vien_id");
+  if (nhanVienId) config.headers["x-nhan-vien-id"] = nhanVienId;
+
+  return config;
 });
 
-const ymd = (v) =>
-  (String(v || "").match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || "";
+/* ---------- Ngày tháng ---------- */
+const ymd = value =>
+  (String(value || "").match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || "";
 
-const fmtDate = (v) => {
-  const d = ymd(v);
-  if (!d) return "Không có hạn";
+const dateText = value => {
+  const date = ymd(value);
+  if (!date) return "—";
 
-  const [y, m, day] = d.split("-");
-  return `${day}/${m}/${y}`;
+  const [y, m, d] = date.split("-");
+  return `${d}/${m}/${y}`;
 };
 
-const daysLeft = (v) => {
-  const d = ymd(v);
+// Ngày giờ xuất (cột ngay_xuat của phieu_xuat_kho)
+const dateTimeText = value => {
+  if (!value) return "—";
+
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("vi-VN");
+};
+
+const hsdText = value => (ymd(value) ? dateText(value) : "Không có HSD");
+
+// Số ngày còn lại đến hạn sử dụng (null nếu không có HSD)
+const daysLeft = value => {
+  const d = ymd(value);
   if (!d) return null;
 
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   return Math.round(
-    (Date.parse(`${d}T00:00:00Z`) -
-      Date.parse(`${today}T00:00:00Z`)) /
-      86400000
+    (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
   );
 };
 
-const inputCls =
-  "w-full rounded-xl border border-[#dfd2c2] bg-white px-3.5 py-2.5 text-sm text-[#5c4033] outline-none transition placeholder:text-[#b6a697] focus:border-[#a67c52] focus:ring-2 focus:ring-[#c8a97e]/30";
+const emptyItem = () => ({
+  nguyen_lieu_id: "",
+  lo_id: "",
+  so_luong: ""
+});
 
-const formatDateTime = (date) => {
-  if (!date) return "—";
-
-  const d = new Date(date);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("vi-VN");
-};
+const reasons = [
+  ["che_bien", "Chế biến món ăn"],
+  ["hu_hong", "Hư hỏng"],
+  ["het_han", "Hết hạn sử dụng"],
+  ["dieu_chinh", "Điều chỉnh kho"],
+  ["khac", "Lý do khác"]
+];
 
 export default function XuatKho() {
-  const { nl = [], reload, notify, toast } = useKho();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState("tao");
-  const [list, setList] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [phieu, setPhieu] = useState([]);
+  const [nguyenLieu, setNguyenLieu] = useState([]);
+  const [lots, setLots] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
-  const [openId, setOpenId] = useState(null);
-  const [lots, setLots] = useState([]);
-
-  const [lyDo, setLyDo] = useState("hu_hong");
-  const [mode, setMode] = useState("lo");
+  const [modal, setModal] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [lyDo, setLyDo] = useState("che_bien");
   const [ghiChu, setGhiChu] = useState("");
-  const [rows, setRows] = useState([newRow()]);
-  const [errors, setErrors] = useState({});
+  const [items, setItems] = useState([emptyItem()]);
 
-  // =========================
-  // TẢI LỊCH SỬ PHIẾU XUẤT
-  // =========================
-  const loadList = useCallback(async () => {
+  const selectedIngredientId = searchParams.get("nguyen_lieu_id");
+  const selectedLotId = searchParams.get("lo_id");
+  const selectedReason = searchParams.get("ly_do");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
     try {
-      setLoading(true);
+      const [p, n, receipts] = await Promise.all([
+        api.get("/phieu-xuat"),
+        api.get("/nguyen-lieu"),
+        api.get("/phieu-nhap")
+      ]);
 
-      const data = await api.get("/phieu-xuat");
-      setList(Array.isArray(data) ? data : []);
-    } catch (e) {
-      notify(e.message || "Không thể tải phiếu xuất", false);
-    } finally {
-      setLoading(false);
-    }
-  }, [notify]);
+      setPhieu(Array.isArray(p.data) ? p.data : []);
+      setNguyenLieu(Array.isArray(n.data) ? n.data : []);
 
-  useEffect(() => {
-    loadList();
-  }, [loadList]);
-
-  // =========================
-  // TẢI DANH SÁCH LÔ NGUYÊN LIỆU
-  // =========================
-  const loadLots = useCallback(async () => {
-    try {
-      const data = await api.get("/phieu-nhap");
+      // Gom các lô còn hàng từ chi tiết phiếu nhập
       const out = [];
 
-      (Array.isArray(data) ? data : []).forEach((p) => {
-        (Array.isArray(p.items) ? p.items : []).forEach((it) => {
-          if (!it.lo_id) return;
-
-          const con =
-            it.so_luong_con != null
-              ? Number(it.so_luong_con)
-              : Number(it.so_luong || 0);
+      (Array.isArray(receipts.data) ? receipts.data : []).forEach(r => {
+        (Array.isArray(r.items) ? r.items : []).forEach(it => {
+          // Mỗi dòng chi tiết phiếu nhập là một lô
+          const con = Number(it.so_luong_con || 0);
 
           if (!(con > 0)) return;
 
           out.push({
-            lo_id: it.lo_id,
+            lo_id: it.id,
             nguyen_lieu_id: it.nguyen_lieu_id,
-            so_lo: it.so_lo,
+            so_lo: r.ma_phieu,
             han: it.han_su_dung,
             ten: it.nguyen_lieu_ten,
             don_vi: it.don_vi,
-            con,
+            con
           });
         });
       });
 
       setLots(out);
     } catch (e) {
-      console.error("Lỗi tải danh sách lô:", e);
-      setLots([]);
+      setError(
+        e.response?.data?.message ||
+        "Không thể tải dữ liệu phiếu xuất."
+      );
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadLots();
-  }, [loadLots]);
+    loadData();
+  }, [loadData]);
 
-  // =========================
-  // PHÂN LOẠI LÔ
-  // =========================
-
-  const allLots = useMemo(() => {
-    return [...lots].sort((a, b) => {
-      const da = daysLeft(a.han);
-      const db = daysLeft(b.han);
-
-      // Lô hết hạn hiển thị trước
-      const aExpired = da !== null && da < 0;
-      const bExpired = db !== null && db < 0;
-
-      if (aExpired && !bExpired) return -1;
-      if (bExpired && !aExpired) return 1;
-
-      return (
-        (ymd(a.han) || "9999").localeCompare(
-          ymd(b.han) || "9999"
-        )
-      );
-    });
-  }, [lots]);
-
-  // Danh sách lô đã hết hạn
-  const expiredLots = useMemo(
-    () =>
-      allLots.filter((l) => {
-        const d = daysLeft(l.han);
-        return d !== null && d < 0;
-      }),
-    [allLots]
+  // Các lô của một nguyên liệu, lô hết hạn trước rồi đến hạn gần nhất
+  const lotsOf = useCallback(
+    id =>
+      lots
+        .filter(l => String(l.nguyen_lieu_id) === String(id))
+        .sort((a, b) =>
+          (ymd(a.han) || "9999").localeCompare(ymd(b.han) || "9999")
+        ),
+    [lots]
   );
 
-  // Danh sách lô còn hạn
-  const validLots = useMemo(
-    () =>
-      allLots.filter((l) => {
-        const d = daysLeft(l.han);
-        return d === null || d >= 0;
-      }),
-    [allLots]
-  );
+  // TỰ ĐỘNG MỞ FORM XUẤT KHO, CHỌN NGUYÊN LIỆU (VÀ LÔ NẾU CÓ)
+  useEffect(() => {
+    if (loading || !selectedIngredientId) return;
 
-  const lotsOf = (id) =>
-    lots
-      .filter(
-        (l) => String(l.nguyen_lieu_id) === String(id)
-      )
-      .sort((a, b) =>
-        (ymd(a.han) || "9999").localeCompare(
-          ymd(b.han) || "9999"
+    const ingredient = nguyenLieu.find(
+      n => String(n.id) === String(selectedIngredientId)
+    );
+
+    if (!ingredient) {
+      setError("Không tìm thấy nguyên liệu được chọn.");
+      setSearchParams({}, { replace: true });
+      return;
+    }
+
+    const validReasons = reasons.map(r => r[0]);
+
+    const reason = validReasons.includes(selectedReason)
+      ? selectedReason
+      : "khac";
+
+    const lotExists = selectedLotId
+      ? lots.some(
+          l =>
+            String(l.lo_id) === String(selectedLotId) &&
+            String(l.nguyen_lieu_id) === String(ingredient.id)
         )
-      );
+      : false;
 
-  const findNl = (id) =>
-    nl.find((x) => String(x.id) === String(id));
+    setItems([{
+      ...emptyItem(),
+      nguyen_lieu_id: String(ingredient.id),
+      lo_id: lotExists ? String(selectedLotId) : ""
+    }]);
 
-  // =========================
-  // TÌM KIẾM PHIẾU XUẤT
-  // =========================
+    setLyDo(reason);
+
+    setGhiChu(
+      reason === "het_han"
+        ? `Xuất xử lý nguyên liệu hết hạn: ${ingredient.ten}`
+        : `Xuất kho nguyên liệu: ${ingredient.ten}`
+    );
+
+    setError("");
+    setSuccess("");
+    setModal(true);
+
+    setSearchParams({}, { replace: true });
+  }, [
+    loading,
+    nguyenLieu,
+    lots,
+    selectedIngredientId,
+    selectedLotId,
+    selectedReason,
+    setSearchParams
+  ]);
+
   const filtered = useMemo(() => {
-    const k = search.trim().toLowerCase();
+    const q = search.trim().toLowerCase();
 
-    if (!k) return list;
-
-    return list.filter(
-      (p) =>
-        String(p.ma_phieu || `PX${p.id}`)
-          .toLowerCase()
-          .includes(k) ||
-        String(LY_DO[p.ly_do] || p.ly_do || "")
-          .toLowerCase()
-          .includes(k) ||
-        String(p.ghi_chu || "")
-          .toLowerCase()
-          .includes(k)
-    );
-  }, [list, search]);
-
-  const rowsEmpty = rows.every(
-    (r) => !r.nguyen_lieu_id && !r.so_luong
-  );
-
-  // =========================
-  // CHỌN LÝ DO XUẤT
-  // =========================
-  const chooseLyDo = (key) => {
-    setLyDo(key);
-
-    if (rowsEmpty) {
-      setMode(
-        key === "hu_hong" || key === "het_han"
-          ? "lo"
-          : "nl"
-      );
-    }
-  };
-
-  const changeMode = (next) => {
-    if (next === mode) return;
-
-    setMode(next);
-    setRows([newRow()]);
-    setErrors({});
-  };
-
-  // =========================
-  // CẬP NHẬT DÒNG
-  // =========================
-  const updateRow = (i, patch) => {
-    setRows((rs) =>
-      rs.map((r, idx) =>
-        idx === i ? { ...r, ...patch } : r
+    return phieu.filter(p =>
+      [p.ma_phieu, p.ghi_chu, p.ly_do, p.id].some(
+        v => String(v || "").toLowerCase().includes(q)
       )
     );
+  }, [phieu, search]);
 
-    if (errors[i]) {
-      setErrors((e) => ({
-        ...e,
-        [i]: undefined,
-      }));
-    }
+  const totalItems = phieu.reduce(
+    (s, p) => s + (p.items?.length || 0),
+    0
+  );
+
+  const updateItem = (index, patch) => {
+    setItems(old =>
+      old.map((item, i) =>
+        i === index ? { ...item, ...patch } : item
+      )
+    );
   };
 
-  // =========================
-  // KIỂM TRA DỮ LIỆU
-  // =========================
-  const validate = () => {
-    const errs = {};
-    const used = {};
-    const usedLot = {};
-
-    rows.forEach((r, i) => {
-      const qty = Number(r.so_luong);
-      const item = findNl(r.nguyen_lieu_id);
-
-      if (!item) {
-        errs[i] =
-          mode === "lo"
-            ? "Chọn lô hàng."
-            : "Chọn nguyên liệu.";
-        return;
-      }
-
-      if (!(qty > 0) || !Number.isFinite(qty)) {
-        errs[i] = "Nhập số lượng lớn hơn 0.";
-        return;
-      }
-
-      if (r.lo_id) {
-        const lot = lotsOf(item.id).find(
-          (l) => String(l.lo_id) === String(r.lo_id)
-        );
-
-        if (!lot) {
-          errs[i] = "Lô đã chọn không còn hàng.";
-          return;
-        }
-
-        usedLot[lot.lo_id] =
-          (usedLot[lot.lo_id] || 0) + qty;
-
-        if (usedLot[lot.lo_id] > lot.con) {
-          errs[i] =
-            `Vượt số lượng của lô: chỉ còn ${lot.con} ${item.don_vi}.`;
-          return;
-        }
-
-        // Không cho xuất lô hết hạn với lý do chế biến hoặc điều chỉnh thông thường
-        const expired = daysLeft(lot.han) < 0;
-
-        if (
-          expired &&
-          lyDo !== "het_han" &&
-          lyDo !== "hu_hong"
-        ) {
-          errs[i] =
-            "Lô đã hết hạn. Chỉ được xuất với lý do hết hạn hoặc hư hỏng.";
-          return;
-        }
-      }
-
-      used[item.id] =
-        (used[item.id] || 0) + qty;
-
-      const ton = Number(item.so_luong_ton || 0);
-
-      if (used[item.id] > ton) {
-        errs[i] =
-          `Vượt tồn kho: chỉ còn ${ton} ${item.don_vi}.`;
-      }
-    });
-
-    setErrors(errs);
-
-    return Object.keys(errs).length === 0;
+  const addItem = () => {
+    setItems(old => [...old, emptyItem()]);
   };
 
-  // =========================
-  // LƯU PHIẾU XUẤT
-  // =========================
-  const submit = async (e) => {
+  const removeItem = index => {
+    setItems(old =>
+      old.length > 1
+        ? old.filter((_, i) => i !== index)
+        : old
+    );
+  };
+
+  const openCreate = () => {
+    setItems([emptyItem()]);
+    setLyDo("che_bien");
+    setGhiChu("");
+    setError("");
+    setModal(true);
+  };
+
+  const closeCreate = () => {
+    setModal(false);
+    setError("");
+  };
+
+  const submit = async e => {
     e.preventDefault();
+    setError("");
 
-    if (saving) return;
+    const validItems = items.map(i => ({
+      nguyen_lieu_id: Number(i.nguyen_lieu_id),
+      so_luong: Number(i.so_luong),
+      lo_id: i.lo_id ? Number(i.lo_id) : null
+    }));
 
-    if (!validate()) {
-      notify(
-        "Vui lòng sửa các dòng được đánh dấu đỏ.",
-        false
+    if (validItems.some(i =>
+      !Number.isInteger(i.nguyen_lieu_id) ||
+      i.nguyen_lieu_id <= 0 ||
+      !Number.isFinite(i.so_luong) ||
+      i.so_luong <= 0
+    )) {
+      setError(
+        "Vui lòng chọn nguyên liệu và nhập số lượng xuất hợp lệ."
       );
       return;
     }
 
-    try {
-      setSaving(true);
+    // KIỂM TRA THEO LÔ
+    const usedLot = new Map();
 
+    for (const i of validItems) {
+      if (!i.lo_id) continue;
+
+      const ingredient = nguyenLieu.find(x => Number(x.id) === i.nguyen_lieu_id);
+      const lot = lots.find(
+        l =>
+          Number(l.lo_id) === i.lo_id &&
+          Number(l.nguyen_lieu_id) === i.nguyen_lieu_id
+      );
+
+      if (!lot) {
+        setError(`Lô đã chọn của ${ingredient?.ten || "nguyên liệu"} không còn hàng.`);
+        return;
+      }
+
+      const used = (usedLot.get(i.lo_id) || 0) + i.so_luong;
+      usedLot.set(i.lo_id, used);
+
+      if (used > lot.con) {
+        setError(
+          `Vượt số lượng của lô ${lot.so_lo || `#${lot.lo_id}`} (${ingredient?.ten}): chỉ còn ${lot.con} ${lot.don_vi || ""}.`
+        );
+        return;
+      }
+
+      const d = daysLeft(lot.han);
+      if (d !== null && d < 0 && lyDo !== "het_han" && lyDo !== "hu_hong") {
+        setError(
+          `Lô ${lot.so_lo || `#${lot.lo_id}`} đã hết hạn. Chỉ được xuất với lý do hết hạn hoặc hư hỏng.`
+        );
+        return;
+      }
+    }
+
+    // GỘP CÁC DÒNG TRÙNG NGUYÊN LIỆU ĐỂ KIỂM TRA TỒN
+    const totals = new Map();
+
+    validItems.forEach(i => {
+      totals.set(
+        i.nguyen_lieu_id,
+        (totals.get(i.nguyen_lieu_id) || 0) + i.so_luong
+      );
+    });
+
+    for (const [id, quantity] of totals) {
+      const ingredient = nguyenLieu.find(
+        x => Number(x.id) === id
+      );
+
+      const stock = Number(ingredient?.so_luong_ton || 0);
+
+      if (!ingredient || quantity > stock) {
+        setError(
+          `Số lượng xuất vượt tồn kho của ${
+            ingredient?.ten || "nguyên liệu"
+          }. Tồn hiện tại: ${stock} ${ingredient?.don_vi || ""}.`
+        );
+        return;
+      }
+    }
+
+    setSaving(true);
+
+    try {
       await api.post("/phieu-xuat", {
         ly_do: lyDo,
-        ghi_chu: ghiChu.trim(),
-        items: rows.map((r) => ({
-          nguyen_lieu_id: Number(r.nguyen_lieu_id),
-          so_luong: Number(r.so_luong),
-          ...(r.lo_id
-            ? { lo_id: Number(r.lo_id) }
-            : {}),
-        })),
+        ghi_chu: ghiChu,
+        // chỉ gửi lo_id khi người dùng đã chọn lô
+        items: validItems.map(({ lo_id, ...rest }) =>
+          lo_id ? { ...rest, chi_tiet_nhap_id: lo_id } : rest
+        )
       });
 
-      notify("Đã tạo phiếu xuất.");
+      setModal(false);
+      setSuccess(
+        "Tạo phiếu xuất thành công. Tồn kho đã được cập nhật."
+      );
 
-      setRows([newRow()]);
-      setErrors({});
-      setGhiChu("");
-
-      await Promise.all([
-        loadList(),
-        loadLots(),
-        reload(),
-      ]);
-
-      setTab("lich_su");
-    } catch (err) {
-      notify(
-        err.message || "Không thể tạo phiếu xuất",
-        false
+      await loadData();
+    } catch (e) {
+      setError(
+        e.response?.data?.message ||
+        "Không thể tạo phiếu xuất."
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // =========================
-  // GIAO DIỆN
-  // =========================
-  return (
-    <div className="min-h-screen bg-[#f8f5ef] p-4 pb-28 md:p-6">
-      <div className="mx-auto max-w-5xl space-y-5">
+  const showDetail = async p => {
+    try {
+      const res = await api.get(`/phieu-xuat/${p.id}`);
+      setDetail(res.data);
+    } catch (e) {
+      setError(
+        e.response?.data?.message ||
+        "Không thể tải chi tiết phiếu."
+      );
+    }
+  };
 
-        <div className="flex items-center justify-between gap-3">
+  const reasonLabel = value =>
+    reasons.find(r => r[0] === value)?.[1] || value || "Khác";
+
+  return (
+    <div className="min-h-screen bg-[#f7f4ee] p-4 text-[#49372b] md:p-7">
+      <div className="mx-auto max-w-7xl space-y-6">
+
+        {/* HEADER */}
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h1 className="text-2xl font-bold text-[#5c4033]">
-              Xuất kho
+            <p className="text-sm text-[#a18465]">
+              QUẢN LÝ KHO / PHIẾU XUẤT
+            </p>
+
+            <h1 className="mt-1 text-2xl font-bold md:text-3xl">
+              Phiếu xuất kho
             </h1>
-            <p className="mt-1 text-sm text-[#927b69]">
-              Ghi nhận nguyên liệu hư hỏng, hết hạn hoặc dùng ngoài định mức.
+
+            <p className="mt-1 text-sm text-[#8d7a69]">
+              Theo dõi nguyên liệu xuất dùng theo từng lô và biến động tồn kho.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              loadList();
-              loadLots();
-              reload();
-            }}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#dfd2c2] bg-white px-4 py-2.5 text-sm font-semibold text-[#765640] hover:bg-[#f8f1e7] disabled:opacity-60"
-          >
-            <FiRefreshCw
-              className={loading ? "animate-spin" : ""}
-            />
-            Làm mới
-          </button>
-        </div>
-
-        <KhoNav />
-        <Toast toast={toast} />
-
-        {/* =========================
-            DANH SÁCH LÔ HẾT HẠN
-        ========================= */}
-        {expiredLots.length > 0 && (
-          <section className="overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm">
-            <div className="flex items-center gap-3 border-b border-red-100 bg-red-50 px-5 py-4">
-              <FiAlertCircle
-                className="shrink-0 text-red-600"
-                size={21}
-              />
-
-              <div>
-                <h2 className="font-bold text-red-800">
-                  Lô nguyên liệu đã hết hạn
-                </h2>
-                <p className="text-xs text-red-600">
-                  Có {expiredLots.length} lô còn tồn kho cần kiểm tra và xử lý.
-                </p>
-              </div>
-            </div>
-
-            <div className="divide-y divide-red-50">
-              {expiredLots.map((l) => (
-                <div
-                  key={l.lo_id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#5c4033]">
-                      {l.ten || "Nguyên liệu"}
-                    </p>
-
-                    <p className="mt-1 text-xs text-[#927b69]">
-                      Mã lô: {l.so_lo || `#${l.lo_id}`}
-                      {" · "}
-                      Hạn sử dụng: {fmtDate(l.han)}
-                    </p>
-                  </div>
-
-                  <div className="text-right">
-                    <p className="font-bold text-red-600">
-                      {l.con} {l.don_vi || ""}
-                    </p>
-
-                    <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
-                      <FiAlertCircle size={12} />
-                      Đã hết hạn
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* =========================
-            TABS
-        ========================= */}
-        <div className="inline-flex rounded-xl bg-[#efe6d8] p-1">
-          {[
-            ["tao", "Tạo phiếu xuất"],
-            ["lich_su", `Lịch sử (${list.length})`],
-          ].map(([key, label]) => (
+          <div className="flex gap-2">
             <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`rounded-lg px-5 py-2 text-sm font-semibold transition ${
-                tab === key
-                  ? "bg-white text-[#5c4033] shadow-sm"
-                  : "text-[#8b6748] hover:text-[#5c4033]"
-              }`}
+              onClick={loadData}
+              className="rounded-xl border border-[#dfd2c1] bg-white px-4 py-3 hover:bg-[#f5eee4]"
             >
-              {label}
+              <FiRefreshCw className={loading ? "animate-spin" : ""} />
             </button>
-          ))}
+
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-2 rounded-xl bg-[#76543d] px-5 py-3 font-semibold text-white hover:bg-[#60422f]"
+            >
+              <FiPlus /> Tạo phiếu xuất
+            </button>
+          </div>
         </div>
 
-        {/* =========================
-            TẠO PHIẾU XUẤT
-        ========================= */}
-        {tab === "tao" && (
-          <form onSubmit={submit} className="space-y-5">
-
-            <section className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
-              <h2 className="mb-3 font-bold text-[#5c4033]">
-                1. Lý do xuất kho
-              </h2>
-
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(LY_DO).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => chooseLyDo(key)}
-                    className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                      lyDo === key
-                        ? "border-[#8b6748] bg-[#8b6748] text-white"
-                        : "border-[#dfd2c2] bg-white text-[#765640] hover:bg-[#f8f1e7]"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <input
-                value={ghiChu}
-                onChange={(e) => setGhiChu(e.target.value)}
-                placeholder="Ghi chú (không bắt buộc)"
-                className={`${inputCls} mt-4`}
-              />
-
-              <p className="mt-2 text-xs text-[#927b69]">
-                Hàng hư hỏng hoặc hết hạn: chọn theo lô hàng để trừ đúng lô.
-                Xuất bình thường: ưu tiên lô còn hạn gần nhất.
-              </p>
-            </section>
-
-            <section className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-bold text-[#5c4033]">
-                  2. Hàng cần xuất
-                </h2>
-
-                <div className="inline-flex rounded-lg bg-[#efe6d8] p-1 text-xs font-semibold">
-                  {[
-                    ["lo", "Theo lô hàng"],
-                    ["nl", "Theo nguyên liệu"],
-                  ].map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => changeMode(key)}
-                      className={`rounded-md px-3 py-1.5 transition ${
-                        mode === key
-                          ? "bg-white text-[#5c4033] shadow-sm"
-                          : "text-[#8b6748]"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {mode === "lo" && allLots.length === 0 && (
-                <p className="mb-3 rounded-xl border border-[#e6d3b3] bg-[#fff6e5] px-4 py-3 text-sm text-[#7a5a35]">
-                  Chưa tải được lô hàng nào còn hàng. Bạn có thể chuyển sang theo nguyên liệu.
-                </p>
-              )}
-
-              {nl.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#dfd2c2] bg-[#fffaf3] p-6 text-center text-sm text-[#765640]">
-                  Chưa có nguyên liệu nào trong kho.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {rows.map((r, i) => {
-                    const item = findNl(r.nguyen_lieu_id);
-                    const itemLots = item ? lotsOf(item.id) : [];
-
-                    const selLot = itemLots.find(
-                      (l) => String(l.lo_id) === String(r.lo_id)
-                    );
-
-                    return (
-                      <div
-                        key={r.key}
-                        className={`rounded-xl border p-4 ${
-                          errors[i]
-                            ? "border-red-300 bg-red-50/40"
-                            : "border-[#eee4d7]"
-                        }`}
-                      >
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-
-                          {mode === "lo" ? (
-                            <div className="sm:col-span-7">
-                              <label className="mb-1 block text-xs font-semibold text-[#765640]">
-                                Lô hàng
-                              </label>
-
-                              <select
-                                value={r.lo_id}
-                                onChange={(e) => {
-                                  const lot = allLots.find(
-                                    (l) => String(l.lo_id) === e.target.value
-                                  );
-
-                                  updateRow(i, {
-                                    lo_id: e.target.value,
-                                    nguyen_lieu_id: lot
-                                      ? String(lot.nguyen_lieu_id)
-                                      : "",
-                                  });
-                                }}
-                                className={inputCls}
-                              >
-                                <option value="">
-                                  — Chọn lô hàng —
-                                </option>
-
-                                {allLots.map((l) => {
-                                  const d = daysLeft(l.han);
-
-                                  return (
-                                    <option
-                                      key={l.lo_id}
-                                      value={l.lo_id}
-                                    >
-                                      {l.ten || "Nguyên liệu"}
-                                      {" · "}
-                                      Lô {l.so_lo || `#${l.lo_id}`}
-                                      {" · "}
-                                      HSD {fmtDate(l.han)}
-                                      {d !== null && d < 0
-                                        ? " (ĐÃ HẾT HẠN)"
-                                        : ""}
-                                      {" · "}
-                                      còn {l.con} {l.don_vi || ""}
-                                    </option>
-                                  );
-                                })}
-                              </select>
-                            </div>
-                          ) : (
-                            <div className="sm:col-span-7">
-                              <label className="mb-1 block text-xs font-semibold text-[#765640]">
-                                Nguyên liệu
-                              </label>
-
-                              <select
-                                value={r.nguyen_lieu_id}
-                                onChange={(e) =>
-                                  updateRow(i, {
-                                    nguyen_lieu_id: e.target.value,
-                                    lo_id: "",
-                                  })
-                                }
-                                className={inputCls}
-                              >
-                                <option value="">
-                                  — Chọn nguyên liệu —
-                                </option>
-
-                                {nl.map((x) => (
-                                  <option key={x.id} value={x.id}>
-                                    {x.ten} (tồn{" "}
-                                    {Number(x.so_luong_ton || 0)}{" "}
-                                    {x.don_vi})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
-
-                          <div className="sm:col-span-4">
-                            <label className="mb-1 block text-xs font-semibold text-[#765640]">
-                              Số lượng xuất{" "}
-                              {item && (
-                                <span className="font-normal text-[#927b69]">
-                                  ({item.don_vi})
-                                </span>
-                              )}
-                            </label>
-
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              inputMode="decimal"
-                              value={r.so_luong}
-                              onChange={(e) =>
-                                updateRow(i, {
-                                  so_luong: e.target.value,
-                                })
-                              }
-                              placeholder="0"
-                              className={inputCls}
-                            />
-                          </div>
-
-                          <div className="flex items-end sm:col-span-1">
-                            {rows.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRows((rs) =>
-                                    rs.filter((_, idx) => idx !== i)
-                                  )
-                                }
-                                title="Xoá dòng"
-                                className="rounded-lg p-2.5 text-[#b66c5e] hover:bg-red-50"
-                              >
-                                <FiTrash2 size={17} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {mode === "lo" && selLot && item && (
-                          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[#927b69]">
-                            <span>
-                              Lô này còn {selLot.con} {item.don_vi}.
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateRow(i, {
-                                  so_luong: String(selLot.con),
-                                })
-                              }
-                              className="rounded-lg border border-[#dfd2c2] bg-white px-3 py-1.5 font-semibold text-[#765640] hover:bg-[#f8f1e7]"
-                            >
-                              Xuất cả lô
-                            </button>
-                          </div>
-                        )}
-
-                        {mode === "nl" && item && itemLots.length > 0 && (
-                          <div className="mt-3">
-                            <label className="mb-1 block text-xs font-semibold text-[#765640]">
-                              Lô cần xuất
-                            </label>
-
-                            <select
-                              value={r.lo_id}
-                              onChange={(e) =>
-                                updateRow(i, {
-                                  lo_id: e.target.value,
-                                })
-                              }
-                              className={inputCls}
-                            >
-                              <option value="">
-                                Tự động: lô còn hạn gần nhất
-                              </option>
-
-                              {validLots
-                                .filter(
-                                  (l) =>
-                                    String(l.nguyen_lieu_id) ===
-                                    String(item.id)
-                                )
-                                .map((l) => (
-                                  <option
-                                    key={l.lo_id}
-                                    value={l.lo_id}
-                                  >
-                                    Lô {l.so_lo || `#${l.lo_id}`}
-                                    {" · "}
-                                    HSD {fmtDate(l.han)}
-                                    {" · "}
-                                    còn {l.con} {item.don_vi}
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                        )}
-
-                        {mode === "nl" && item && itemLots.length === 0 && (
-                          <p className="mt-3 text-xs text-[#927b69]">
-                            Chưa thấy lô còn hàng của nguyên liệu này.
-                          </p>
-                        )}
-
-                        {errors[i] && (
-                          <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600">
-                            <FiAlertCircle />
-                            {errors[i]}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setRows((rs) => [...rs, newRow()])
-                    }
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#c8a97e] py-3 text-sm font-semibold text-[#8b6748] hover:bg-[#fffaf3]"
-                  >
-                    <FiPlus /> Thêm dòng
-                  </button>
-                </div>
-              )}
-            </section>
-
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#eadfce] bg-white/95 backdrop-blur">
-              <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 md:px-6">
-                <p className="text-sm text-[#927b69]">
-                  <strong className="text-[#5c4033]">
-                    {rows.length}
-                  </strong>{" "}
-                  nguyên liệu · Lý do:{" "}
-                  <strong className="text-[#5c4033]">
-                    {LY_DO[lyDo]}
-                  </strong>
-                </p>
-
-                <button
-                  type="submit"
-                  disabled={saving || nl.length === 0}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#8b6748] px-7 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#6f5038] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving ? (
-                    <FiRefreshCw className="animate-spin" />
-                  ) : (
-                    <FiCheck />
-                  )}
-
-                  {saving ? "Đang lưu..." : "Lưu phiếu xuất"}
-                </button>
-              </div>
-            </div>
-          </form>
+        {error && !modal && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </div>
         )}
 
-        {/* =========================
-            LỊCH SỬ XUẤT KHO
-        ========================= */}
-        {tab === "lich_su" && (
-          <section className="space-y-3">
-            <div className="relative max-w-sm">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a18b77]" />
+        {success && (
+          <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+            <span>
+              <FiCheckCircle className="mr-2 inline" />
+              {success}
+            </span>
+
+            <button onClick={() => setSuccess("")}>
+              <FiX />
+            </button>
+          </div>
+        )}
+
+        {/* THỐNG KÊ */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-[#897765]">
+                Tổng phiếu xuất
+              </span>
+
+              <span className="rounded-xl bg-[#f5eee4] p-3 text-[#8b6848]">
+                <FiPackage size={21} />
+              </span>
+            </div>
+
+            <p className="mt-3 text-3xl font-bold">
+              {phieu.length}
+            </p>
+
+            <p className="mt-1 text-xs text-[#a18d79]">
+              100 phiếu gần nhất
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-[#897765]">
+                Tổng dòng nguyên liệu xuất
+              </span>
+
+              <span className="rounded-xl bg-[#f5eee4] p-3 text-[#8b6848]">
+                <FiArrowUpCircle size={21} />
+              </span>
+            </div>
+
+            <p className="mt-3 text-3xl font-bold">
+              {totalItems}
+            </p>
+
+            <p className="mt-1 text-xs text-[#a18d79]">
+              Theo 100 phiếu gần nhất
+            </p>
+          </div>
+        </div>
+
+        {/* DANH SÁCH PHIẾU */}
+        <div className="rounded-2xl border border-[#eadfce] bg-white shadow-sm">
+          <div className="flex flex-col justify-between gap-3 border-b border-[#eee5d9] p-5 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-bold">Danh sách phiếu xuất</h2>
+
+              <p className="mt-1 text-xs text-[#9a8876]">
+                Tra cứu lịch sử xuất nguyên liệu
+              </p>
+            </div>
+
+            <div className="relative w-full sm:max-w-xs">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a18d79]" />
 
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm mã phiếu, lý do, ghi chú"
-                className={`${inputCls} pl-9`}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Tìm mã phiếu, lý do..."
+                className="w-full rounded-xl border border-[#e6dacb] py-2.5 pl-10 pr-3 text-sm outline-none focus:border-[#9b7957]"
               />
             </div>
+          </div>
 
-            {loading ? (
-              <p className="py-12 text-center text-sm text-[#927b69]">
-                Đang tải...
-              </p>
-            ) : filtered.length === 0 ? (
-              <div className="rounded-2xl border border-[#eadfce] bg-white py-14 text-center">
-                <p className="font-semibold text-[#765640]">
-                  {search
-                    ? "Không tìm thấy phiếu phù hợp"
-                    : "Chưa có phiếu xuất"}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="bg-[#faf7f2] text-xs uppercase text-[#927d68]">
+                <tr>
+                  <th className="px-5 py-4">Mã phiếu</th>
+                  <th className="px-5 py-4">Ngày xuất</th>
+                  <th className="px-5 py-4">Lý do</th>
+                  <th className="px-5 py-4">Số nguyên liệu</th>
+                  <th className="px-5 py-4">Ghi chú</th>
+                  <th className="px-5 py-4 text-center">Chi tiết</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#f0e9df]">
+                {loading ? (
+                  <tr>
+                    <td colSpan="6" className="p-10 text-center text-[#998674]">
+                      Đang tải dữ liệu...
+                    </td>
+                  </tr>
+                ) : filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="p-10 text-center text-[#998674]">
+                      Không có phiếu xuất phù hợp.
+                    </td>
+                  </tr>
+                ) : filtered.map(p => (
+                  <tr key={p.id} className="hover:bg-[#fdfbf8]">
+                    <td className="px-5 py-4 font-semibold">
+                      {p.ma_phieu || `PX${p.id}`}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      {dateTimeText(p.ngay_xuat)}
+                    </td>
+
+                    <td className="px-5 py-4">
+                      <span className="rounded-full bg-[#f5eee4] px-3 py-1 text-xs">
+                        {reasonLabel(p.ly_do)}
+                      </span>
+                    </td>
+
+                    <td className="px-5 py-4">
+                      {p.items?.length || 0} dòng
+                    </td>
+
+                    <td className="max-w-[220px] truncate px-5 py-4 text-[#897765]">
+                      {p.ghi_chu || "—"}
+                    </td>
+
+                    <td className="px-5 py-4 text-center">
+                      <button
+                        onClick={() => showDetail(p)}
+                        className="rounded-lg border border-[#e5d8c7] p-2 text-[#76543d] hover:bg-[#f5eee4]"
+                        title="Xem chi tiết"
+                      >
+                        <FiEye />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* FORM TẠO PHIẾU XUẤT */}
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 py-8">
+          <form
+            onSubmit={submit}
+            className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b p-5">
+              <div>
+                <h2 className="text-xl font-bold">
+                  Tạo phiếu xuất kho
+                </h2>
+
+                <p className="mt-1 text-xs text-[#9a8876]">
+                  Chọn nguyên liệu, lô cần trừ và số lượng xuất
                 </p>
-
-                {!search && (
-                  <button
-                    type="button"
-                    onClick={() => setTab("tao")}
-                    className="mt-3 text-sm font-semibold text-[#8b6748] hover:underline"
-                  >
-                    Tạo phiếu đầu tiên
-                  </button>
-                )}
               </div>
-            ) : (
-              filtered.map((p) => {
-                const items = Array.isArray(p.items)
-                  ? p.items
+
+              <button
+                type="button"
+                onClick={closeCreate}
+                className="rounded-lg p-2 hover:bg-[#f5eee4]"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            <div className="space-y-5 p-5">
+              {error && (
+                <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                  <FiAlertTriangle className="mr-2 inline" />
+                  {error}
+                </div>
+              )}
+
+              <label className="block text-sm font-medium text-[#806c59]">
+                Lý do xuất
+
+                <select
+                  value={lyDo}
+                  onChange={e => setLyDo(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#e2d7c9] bg-white p-3"
+                >
+                  {reasons.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {lyDo === "het_han" && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  <FiAlertTriangle className="mr-2 inline" />
+                  Phiếu này dùng để ghi nhận nguyên liệu hết hạn.
+                  Không sử dụng nguyên liệu hết hạn để chế biến món ăn.
+                </div>
+              )}
+
+              {items.map((item, index) => {
+                const selectedIngredient = nguyenLieu.find(
+                  n => String(n.id) === String(item.nguyen_lieu_id)
+                );
+
+                const itemLots = selectedIngredient
+                  ? lotsOf(selectedIngredient.id)
                   : [];
 
-                const open = openId === p.id;
+                const selectedLot = itemLots.find(
+                  l => String(l.lo_id) === String(item.lo_id)
+                );
+
+                const stock = Number(selectedIngredient?.so_luong_ton || 0);
+                const remaining = selectedLot ? selectedLot.con : stock;
 
                 return (
                   <div
-                    key={p.id}
-                    className="overflow-hidden rounded-2xl border border-[#eadfce] bg-white shadow-sm"
+                    key={index}
+                    className="rounded-xl border border-[#e9dfd2] bg-[#fdfbf8] p-4"
                   >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenId(open ? null : p.id)
-                      }
-                      className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#fffaf3]"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#5c4033]">
-                          {p.ma_phieu || `PX${p.id}`}
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-sm font-semibold">
+                        Nguyên liệu {index + 1}
+                      </span>
 
-                          <span className="ml-2 rounded-full bg-[#f5eee3] px-2.5 py-0.5 text-xs font-semibold text-[#8b6748]">
-                            {LY_DO[p.ly_do] || p.ly_do || "—"}
+                      <button
+                        type="button"
+                        onClick={() => removeItem(index)}
+                        className="text-red-500 disabled:opacity-30"
+                        disabled={items.length === 1}
+                      >
+                        <FiTrash2 />
+                      </button>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="text-xs font-medium text-[#806c59]">
+                        Nguyên liệu
+
+                        <select
+                          required
+                          value={String(item.nguyen_lieu_id || "")}
+                          onChange={e =>
+                            updateItem(index, {
+                              nguyen_lieu_id: e.target.value,
+                              lo_id: ""
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-[#e2d7c9] bg-white p-2.5 text-sm"
+                        >
+                          <option value="">Chọn nguyên liệu</option>
+
+                          {nguyenLieu.map(n => (
+                            <option key={n.id} value={String(n.id)}>
+                              {n.ten} ({n.don_vi})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="text-xs font-medium text-[#806c59]">
+                        Số lượng xuất
+
+                        <input
+                          required
+                          type="number"
+                          min="0.001"
+                          step="0.001"
+                          max={remaining > 0 ? remaining : undefined}
+                          value={item.so_luong}
+                          onChange={e =>
+                            updateItem(index, { so_luong: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-[#e2d7c9] p-2.5 text-sm"
+                        />
+                      </label>
+                    </div>
+
+                    {/* CHỌN LÔ */}
+                    {selectedIngredient && (
+                      <label className="mt-3 block text-xs font-medium text-[#806c59]">
+                        Lô cần xuất
+
+                        <select
+                          value={String(item.lo_id || "")}
+                          onChange={e =>
+                            updateItem(index, { lo_id: e.target.value })
+                          }
+                          className="mt-1 w-full rounded-lg border border-[#e2d7c9] bg-white p-2.5 text-sm"
+                        >
+                          <option value="">
+                            Tự động: lô còn hạn gần nhất
+                          </option>
+
+                          {itemLots.map(l => {
+                            const d = daysLeft(l.han);
+                            const expired = d !== null && d < 0;
+
+                            return (
+                              <option key={l.lo_id} value={String(l.lo_id)}>
+                                Lô {l.so_lo || `#${l.lo_id}`}
+                                {" · "}HSD {hsdText(l.han)}
+                                {expired ? " (ĐÃ HẾT HẠN)" : ""}
+                                {" · "}còn {l.con} {l.don_vi || selectedIngredient.don_vi}
+                              </option>
+                            );
+                          })}
+                        </select>
+
+                        {itemLots.length === 0 && (
+                          <span className="mt-1 block text-[#927b69]">
+                            Chưa thấy lô còn hàng, hệ thống sẽ tự chọn lô khi lưu.
                           </span>
-                        </p>
+                        )}
+                      </label>
+                    )}
 
-                        <p className="mt-0.5 truncate text-sm text-[#927b69]">
-                          {formatDateTime(p.ngay_xuat)}
-                          {" · "}
-                          {items.length} nguyên liệu
-                        </p>
-                      </div>
+                    {selectedIngredient && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f5f1ea] p-3 text-sm">
+                        <span className="text-[#806c59]">
+                          {selectedLot ? "Lô này còn: " : "Tồn hiện tại: "}
+                          <strong>
+                            {remaining} {selectedIngredient.don_vi}
+                          </strong>
+                        </span>
 
-                      <FiChevronDown
-                        className={`shrink-0 text-[#a18b77] transition ${
-                          open ? "rotate-180" : ""
-                        }`}
-                      />
-                    </button>
-
-                    {open && (
-                      <div className="border-t border-[#f0e8dd] bg-[#fffdf9] px-5 py-4">
-                        <div className="flex flex-wrap gap-2">
-                          {items.length === 0 && (
-                            <span className="text-sm text-[#b6a697]">
-                              Không có chi tiết
-                            </span>
+                        <div className="flex items-center gap-3">
+                          {selectedLot && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateItem(index, {
+                                  so_luong: String(selectedLot.con)
+                                })
+                              }
+                              className="rounded-lg border border-[#dfd2c2] bg-white px-3 py-1 text-xs font-semibold text-[#765640] hover:bg-[#f8f1e7]"
+                            >
+                              Xuất cả lô
+                            </button>
                           )}
 
-                          {items.map((it, idx) => (
-                            <span
-                              key={it.id || idx}
-                              className="rounded-lg bg-[#f5eee3] px-3 py-1.5 text-sm text-[#765640]"
-                            >
-                              {it.nguyen_lieu_ten || "Nguyên liệu"}{" "}
-                              <strong>
-                                −{Number(it.so_luong)}
-                                {it.don_vi ? ` ${it.don_vi}` : ""}
-                              </strong>
-
-                              {it.lo_id && (
-                                <span className="ml-1 text-xs text-[#927b69]">
-                                  (lô {it.so_lo || `#${it.lo_id}`})
-                                </span>
-                              )}
+                          {Number(item.so_luong) > remaining && (
+                            <span className="text-red-600">
+                              <FiAlertTriangle className="mr-1 inline" />
+                              {selectedLot ? "Vượt số lượng lô" : "Vượt tồn kho"}
                             </span>
-                          ))}
+                          )}
                         </div>
-
-                        {p.ghi_chu && (
-                          <p className="mt-3 text-xs italic text-[#a18b77]">
-                            Ghi chú: {p.ghi_chu}
-                          </p>
-                        )}
                       </div>
                     )}
                   </div>
                 );
-              })
-            )}
-          </section>
-        )}
-      </div>
+              })}
+
+              <button
+                type="button"
+                onClick={addItem}
+                className="flex items-center gap-2 rounded-lg border border-dashed border-[#b99b7b] px-4 py-3 text-sm font-semibold text-[#76543d] hover:bg-[#faf6f0]"
+              >
+                <FiPlus /> Thêm nguyên liệu
+              </button>
+
+              <label className="block text-sm font-medium text-[#806c59]">
+                Ghi chú
+
+                <textarea
+                  rows="3"
+                  value={ghiChu}
+                  onChange={e => setGhiChu(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[#e2d7c9] p-3 text-sm"
+                  placeholder="Ghi chú phiếu xuất..."
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t p-5">
+              <button
+                type="button"
+                onClick={closeCreate}
+                className="rounded-xl border px-5 py-2.5"
+              >
+                Hủy
+              </button>
+
+              <button
+                disabled={saving}
+                className="rounded-xl bg-[#76543d] px-6 py-2.5 font-semibold text-white disabled:opacity-50"
+              >
+                {saving ? "Đang lưu..." : "Lưu phiếu xuất"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* CHI TIẾT PHIẾU */}
+      {detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3">
+          <div className="my-5 w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b p-5">
+              <div>
+                <h2 className="text-xl font-bold">
+                  Chi tiết phiếu xuất
+                </h2>
+
+                <p className="text-sm text-[#927d68]">
+                  {detail.ma_phieu}
+                </p>
+              </div>
+
+              <button
+                onClick={() => setDetail(null)}
+                className="rounded-lg p-2 hover:bg-[#f5eee4]"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <p className="text-sm text-[#806c59]">
+                Ngày xuất: {dateTimeText(detail.ngay_xuat)}
+                {" · "}
+                Lý do: {reasonLabel(detail.ly_do)}
+              </p>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-sm">
+                  <thead className="bg-[#faf7f2]">
+                    <tr>
+                      <th className="p-3 text-left">Nguyên liệu</th>
+                      <th className="p-3 text-left">Lô</th>
+                      <th className="p-3 text-right">Số lượng xuất</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y">
+                    {(detail.items || []).map((i, index) => (
+                      <tr key={index}>
+                        <td className="p-3">
+                          {i.nguyen_lieu_ten}
+                        </td>
+
+                        <td className="p-3 text-[#806c59]">
+                          {i.chi_tiet_nhap_id
+                            ? `${i.ma_phieu_nhap || `#${i.chi_tiet_nhap_id}`} · HSD ${hsdText(i.han_su_dung)}`
+                            : "—"}
+                        </td>
+
+                        <td className="p-3 text-right font-semibold">
+                          {i.so_luong} {i.don_vi}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="text-sm text-[#806c59]">
+                Ghi chú: {detail.ghi_chu || "Không có"}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

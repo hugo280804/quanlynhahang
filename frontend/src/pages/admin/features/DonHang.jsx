@@ -74,7 +74,6 @@ const STATUS_CONFIG = {
     icon: FiXCircle,
   },
 
-  // Trạng thái thanh toán
   da_thanh_toan: {
     label: "Đã thanh toán",
     className: "bg-green-100 text-green-700",
@@ -85,8 +84,6 @@ const STATUS_CONFIG = {
     className: "bg-amber-100 text-amber-700",
     icon: FiClock,
   },
-
-  // Trạng thái hoạt động
   dang_mo: {
     label: "Đang mở",
     className: "bg-green-100 text-green-700",
@@ -98,6 +95,7 @@ const STATUS_CONFIG = {
     icon: FiXCircle,
   },
 };
+
 const formatCurrency = (value) => {
   const number = Number(value || 0);
 
@@ -107,22 +105,45 @@ const formatCurrency = (value) => {
   });
 };
 
-const formatDate = (value) => {
-  if (!value) return "—";
+// Chuẩn hóa thời gian từ MySQL DATETIME
+const parseDateTime = (value) => {
+  if (!value) return null;
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  if (typeof value === "string") {
+    const normalizedValue = value.trim().replace(" ", "T");
+    const date = new Date(normalizedValue);
+
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return String(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+// Hiển thị ngày giờ
+const formatDate = (value) => {
+  if (!value) return "Chưa có thời gian";
+
+  const date = parseDateTime(value);
+
+  if (!date) return String(value);
 
   return date.toLocaleString("vi-VN", {
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
   });
 };
 
+// Lấy ID đơn hàng
 const getOrderId = (order) =>
   order?.id ??
   order?.don_hang_id ??
@@ -130,12 +151,16 @@ const getOrderId = (order) =>
   order?.ma_don_hang ??
   null;
 
+// Lấy mã đơn
 const getOrderCode = (order) =>
   order?.ma_don_hang ??
   order?.ma_don ??
   order?.ma_don_goi_mon ??
-  (getOrderId(order) ? `DH${String(getOrderId(order)).padStart(3, "0")}` : "—");
+  (getOrderId(order)
+    ? `DH${String(getOrderId(order)).padStart(3, "0")}`
+    : "—");
 
+// Lấy tên khách hàng
 const getCustomerName = (order) =>
   order?.ten_khach ??
   order?.ho_ten ??
@@ -143,6 +168,7 @@ const getCustomerName = (order) =>
   order?.khach_hang?.ho_ten ??
   "Khách tại bàn";
 
+// Lấy tên bàn
 const getTableName = (order) =>
   order?.ma_ban ??
   order?.ten_ban ??
@@ -150,12 +176,14 @@ const getTableName = (order) =>
   order?.ban?.ma_ban ??
   "Chưa xác định";
 
+// Lấy trạng thái đơn
 const getOrderStatus = (order) =>
   order?.trang_thai ??
   order?.trang_thai_don ??
   order?.trang_thai_don_hang ??
   "";
 
+// Lấy tổng tiền
 const getOrderTotal = (order) =>
   order?.tong_tien ??
   order?.thanh_tien ??
@@ -163,14 +191,21 @@ const getOrderTotal = (order) =>
   order?.tam_tinh ??
   0;
 
+// Lấy thời gian tạo đơn
 const getOrderDate = (order) =>
+  order?.gio_mo ??
   order?.ngay_tao ??
   order?.thoi_gian_tao ??
   order?.created_at ??
+  order?.createdAt ??
   order?.ngay_dat ??
   order?.thoi_gian_dat ??
+  order?.thoi_gian ??
+  order?.created_at_don ??
+  order?.ngay_gio_tao ??
   null;
 
+// Lấy danh sách món
 const getOrderItems = (order) => {
   const items =
     order?.chi_tiet_don_hang ??
@@ -183,6 +218,7 @@ const getOrderItems = (order) => {
   return Array.isArray(items) ? items : [];
 };
 
+// Lấy tên món
 const getItemName = (item) =>
   item?.ten_mon ??
   item?.ten_mon_an ??
@@ -192,9 +228,11 @@ const getItemName = (item) =>
   item?.ten ??
   "Món ăn";
 
+// Lấy số lượng
 const getItemQuantity = (item) =>
   item?.so_luong ?? item?.quantity ?? 1;
 
+// Lấy đơn giá
 const getItemPrice = (item) =>
   item?.don_gia ??
   item?.gia_ban ??
@@ -268,7 +306,7 @@ export default function DonHang() {
       : {};
   };
 
-  // Lấy danh sách đơn hàng từ staffController.getOrders
+  // Lấy danh sách đơn hàng
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
@@ -286,6 +324,9 @@ export default function DonHang() {
       }
 
       const result = response.data?.data;
+
+      // Kiểm tra dữ liệu thời gian API trả về
+      console.log("DỮ LIỆU ĐƠN HÀNG:", result);
 
       setOrders(Array.isArray(result) ? result : []);
     } catch (err) {
@@ -321,6 +362,7 @@ export default function DonHang() {
       const orderCode = String(getOrderCode(order)).toLowerCase();
       const customerName = String(getCustomerName(order)).toLowerCase();
       const tableName = String(getTableName(order)).toLowerCase();
+
       const phone = String(
         order?.so_dien_thoai ??
           order?.khach_hang?.so_dien_thoai ??
@@ -343,9 +385,9 @@ export default function DonHang() {
         const orderDate = getOrderDate(order);
 
         if (orderDate) {
-          const date = new Date(orderDate);
+          const date = parseDateTime(orderDate);
 
-          if (!Number.isNaN(date.getTime())) {
+          if (date) {
             const localDate = [
               date.getFullYear(),
               String(date.getMonth() + 1).padStart(2, "0"),
@@ -365,7 +407,7 @@ export default function DonHang() {
     });
   }, [orders, search, statusFilter, dateFilter]);
 
-  // Thống kê theo dữ liệu đang tải
+  // Thống kê
   const statistics = useMemo(() => {
     return {
       total: orders.length,
@@ -398,7 +440,7 @@ export default function DonHang() {
     setCurrentPage(1);
   }, [search, statusFilter, dateFilter]);
 
-  // Xem chi tiết: gọi staffController.getOrderById
+  // Xem chi tiết đơn hàng
   const handleViewDetail = async (order) => {
     const id = getOrderId(order);
 
@@ -425,11 +467,14 @@ export default function DonHang() {
         );
       }
 
-      setSelectedOrder(response.data?.data || order);
+      const detail = response.data?.data || order;
+
+      console.log("CHI TIẾT ĐƠN HÀNG:", detail);
+
+      setSelectedOrder(detail);
     } catch (err) {
       console.error("Lỗi lấy chi tiết đơn hàng:", err);
 
-      // Nếu API chi tiết gặp lỗi, vẫn hiển thị dữ liệu danh sách
       setSelectedOrder(order);
 
       setDetailError(
@@ -683,7 +728,10 @@ export default function DonHang() {
                           </td>
 
                           <td className="px-5 py-4 text-gray-500">
-                            {formatDate(getOrderDate(order))}
+                            <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                              <FiClock className="shrink-0 text-[#a67c52]" size={14} />
+                              {formatDate(getOrderDate(order))}
+                            </span>
                           </td>
 
                           <td className="px-5 py-4 text-right font-bold text-[#6b4b3e]">

@@ -302,6 +302,9 @@ export default function DatBan() {
   // Phần trăm đặt cọc lấy từ cấu hình Admin (0 = không đặt cọc).
   const [phanTramCoc, setPhanTramCoc] = useState(0);
 
+  // Số khách tối đa mỗi lượt đặt lấy từ cấu hình Admin.
+  const [soKhachToiDa, setSoKhachToiDa] = useState(20);
+
   // Ngày cuối cùng khách được phép chọn.
   const ngayToiDa = useMemo(
     () => layNgayToiDa(soNgayDatTruocToiDa),
@@ -373,6 +376,19 @@ export default function DatBan() {
           setPhanTramCoc(
             Number.isFinite(pt) && pt > 0 && pt <= 100 ? pt : 0
           );
+
+          // Số khách tối đa mỗi lượt đặt. Backend vẫn kiểm tra lại.
+          const sk = Number(quyDinhDatBan.so_khach_toi_da);
+
+          if (Number.isInteger(sk) && sk >= 1) {
+            setSoKhachToiDa(sk);
+
+            setForm((prev) =>
+              Number(prev.soKhach) > sk
+                ? { ...prev, soKhach: String(sk) }
+                : prev
+            );
+          }
 
           const gioMo = nhaHang.gio_mo_cua;
           const gioDong = nhaHang.gio_dong_cua;
@@ -640,8 +656,8 @@ export default function DatBan() {
           id,
           loai,
           ten: item.ten || item.ten_combo || "Món ăn",
-          gia: Number(item.gia ?? item.gia_combo ?? 0),
-          hinh_anh: item.hinh_anh || "",
+          gia: Number(item.gia ?? item.gia_combo ?? prev[key]?.gia ?? 0),
+          hinh_anh: item.hinh_anh || prev[key]?.hinh_anh || "",
           so_luong: soLuongMoi,
         };
       }
@@ -708,8 +724,8 @@ export default function DatBan() {
   const kiemTraBuoc1 = () => {
     const n = Number(form.soKhach);
 
-    if (!Number.isInteger(n) || n < 1 || n > 100) {
-      return "Số lượng khách phải từ 1 đến 100 người.";
+    if (!Number.isInteger(n) || n < 1 || n > soKhachToiDa) {
+      return `Số lượng khách phải từ 1 đến ${soKhachToiDa} người.`;
     }
 
     return "";
@@ -1058,35 +1074,31 @@ export default function DatBan() {
           {buoc === 1 && (
             <section className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="soKhach"
-                    className="mb-1.5 block text-sm font-semibold text-[#8b2635]"
-                  >
-                    Số lượng khách
-                  </label>
+             <div>
+              <label
+                htmlFor="soKhach"
+                className="mb-1.5 block text-sm font-semibold text-[#8b2635]"
+              >
+                Số lượng khách
+              </label>
 
-                  <select
-                    id="soKhach"
-                    name="soKhach"
-                    value={form.soKhach}
-                    onChange={capNhatForm}
-                    className={inputClass}
-                  >
-                    {Array.from({ length: 20 }, (_, i) => i + 1).map(
-                      (n) => (
-                        <option key={n} value={n}>
-                          {n} người
-                        </option>
-                      )
-                    )}
-                    <option value="25">25 người</option>
-                    <option value="30">30 người</option>
-                    <option value="50">50 người</option>
-                    <option value="100">Trên 50 người</option>
-                  </select>
-                </div>
-
+              <select
+                id="soKhach"
+                name="soKhach"
+                value={form.soKhach}
+                onChange={capNhatForm}
+                className={inputClass}
+              >
+                {Array.from(
+                  { length: soKhachToiDa },
+                  (_, i) => i + 1
+                ).map((so) => (
+                  <option key={so} value={String(so)}>
+                    {so} khách
+                  </option>
+                ))}
+              </select>
+            </div>
                 <div>
                   <label
                     htmlFor="khuVuc"
@@ -1620,7 +1632,7 @@ export default function DatBan() {
                     }}
                     className="text-sm font-semibold text-[#8b2635] underline underline-offset-2"
                   >
-                    Chỉnh sửa
+                    Thêm món khác
                   </button>
                 </div>
 
@@ -1630,14 +1642,14 @@ export default function DatBan() {
                   </p>
                 ) : (
                   <>
-                    <ul className="space-y-1.5 text-sm">
+                    <ul className="space-y-3 text-sm">
                       {cacMonDaChon.map((item) => (
                         <li
                           key={`${item.loai}-${item.id}`}
-                          className="flex justify-between gap-3"
+                          className="flex items-center justify-between gap-3"
                         >
-                          <span>
-                            {item.ten} × {item.so_luong}
+                          <span className="min-w-0 flex-1">
+                            {item.ten}
                             {item.loai === "combo" && (
                               <span className="ml-2 rounded bg-[#f3ede3] px-1.5 py-0.5 text-xs">
                                 Combo
@@ -1645,7 +1657,35 @@ export default function DatBan() {
                             )}
                           </span>
 
-                          <span className="shrink-0 font-semibold">
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={`Giảm số lượng ${item.ten}`}
+                              onClick={() =>
+                                capNhatSoLuong(item, item.loai, -1)
+                              }
+                              className="flex h-7 w-7 items-center justify-center rounded-full border border-[#d9cdbd] transition hover:bg-[#f3ede3]"
+                            >
+                              <FiMinus size={12} />
+                            </button>
+
+                            <span className="min-w-5 text-center font-semibold">
+                              {item.so_luong}
+                            </span>
+
+                            <button
+                              type="button"
+                              aria-label={`Thêm ${item.ten}`}
+                              onClick={() =>
+                                capNhatSoLuong(item, item.loai, 1)
+                              }
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#8b2635] text-white transition hover:bg-[#721f2b]"
+                            >
+                              <FiPlus size={12} />
+                            </button>
+                          </div>
+
+                          <span className="w-24 shrink-0 text-right font-semibold">
                             {formatTien(item.gia * item.so_luong)}
                           </span>
                         </li>

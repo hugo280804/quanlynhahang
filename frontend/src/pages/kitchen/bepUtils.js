@@ -164,8 +164,8 @@ const normalizeDish = (item, order = {}) => {
     _khuVuc: getValue(item, ["ten_khu_vuc", "khu_vuc", "ten_khu"],
       getValue(order, ["ten_khu_vuc", "khu_vuc"], "")),
     _soKhach: getValue(item, ["so_khach", "so_nguoi"], getValue(order, ["so_khach", "so_nguoi"], "")),
-    _thoiGian: getValue(item, ["ngay_tao", "thoi_gian_goi", "created_at", "ngay_dat"],
-      getValue(order, ["ngay_tao", "created_at", "ngay_dat"], "")),
+    _thoiGian: getValue(item, ["gio_chuyen_bep", "ngay_tao", "thoi_gian_goi", "created_at", "ngay_dat", "gio_mo"],
+      getValue(order, ["gio_chuyen_bep", "gio_mo", "ngay_tao", "created_at", "ngay_dat"], "")),
   };
 };
 

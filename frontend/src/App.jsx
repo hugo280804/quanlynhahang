@@ -17,6 +17,7 @@ import DatBanAdmin from './pages/admin/features/DatBan.jsx';
 import ProtectedAdminRoute from "./components/ProtectedAdminRoute";
 import ThongKe from "./pages/admin/features/ThongKe";
 import CaiDat from "./pages/admin/features/CaiDat";
+import Dashboard from "./pages/admin/features/Dashboard";
 
 import LoginNhanVien from "./pages/staff/LoginNhanVien";
 import GoiMon from "./pages/staff/GoiMon";
@@ -86,7 +87,7 @@ export default function App() {
       <Route element={<ProtectedAdminRoute />}>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<h2>Xin chào Admin</h2>} />
-
+          <Route path="features/Dashboard" element={<Dashboard />} />
           <Route path="features/banan" element={<BanAn />} />
           <Route path="features/monan" element={<MonAn />} />
           <Route path="features/combo" element={<Combo />} />

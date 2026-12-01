@@ -550,6 +550,7 @@ export default function ThanhToan() {
   // Đơn đặt bàn của hóa đơn đang chọn (để trừ tiền cọc).
   const [booking, setBooking] = useState(null);
   const [applyDeposit, setApplyDeposit] = useState(true);
+  const [bookingLoading, setBookingLoading] = useState(false);
 
   const promoTouchedRef = useRef(false);
 
@@ -734,18 +735,31 @@ export default function ThanhToan() {
   const selectedOrder =
     selectedRow?.type === "order" ? selectedRow.data : null;
 
-  // Khi chọn hóa đơn: tìm đơn đặt bàn của bàn đó để trừ tiền cọc.
+  // Khi chọn hóa đơn: xác định đơn đặt bàn để trừ tiền cọc.
+  // Ưu tiên dat_ban_id lưu trên đơn gọi món (chính xác tuyệt đối).
+  // Nếu đơn chưa gắn đặt bàn thì mới đoán theo bàn và thời gian.
   const invoiceIdForBooking = selectedInvoice?.id;
   const invoiceTableForBooking = selectedInvoice?.ma_ban;
   const invoiceOrderForBooking = selectedInvoice?.don_goi_mon_id;
+
+  const invoiceBookingLink = selectedInvoice?.dat_ban_id
+    ? Number(selectedInvoice.dat_ban_id)
+    : null;
+
+  const bookingLinked = invoiceBookingLink !== null;
 
   useEffect(() => {
     setBooking(null);
     setApplyDeposit(true);
 
-    if (!invoiceIdForBooking) return undefined;
+    if (!invoiceIdForBooking) {
+      setBookingLoading(false);
+      return undefined;
+    }
 
     let cancelled = false;
+
+    setBookingLoading(true);
 
     (async () => {
       try {
@@ -754,15 +768,23 @@ export default function ThanhToan() {
           ? result
           : result?.data || [];
 
-        const found = findBookingOfTable(
-          list,
-          invoiceTableForBooking,
-          invoiceOrderForBooking
-        );
+        const found = invoiceBookingLink
+          ? list.find(
+              (b) =>
+                Number(b.id) === invoiceBookingLink &&
+                b.trang_thai !== "da_huy"
+            ) || null
+          : findBookingOfTable(
+              list,
+              invoiceTableForBooking,
+              invoiceOrderForBooking
+            );
 
         if (!cancelled) setBooking(found);
       } catch {
         if (!cancelled) setBooking(null);
+      } finally {
+        if (!cancelled) setBookingLoading(false);
       }
     })();
 
@@ -773,6 +795,7 @@ export default function ThanhToan() {
     invoiceIdForBooking,
     invoiceTableForBooking,
     invoiceOrderForBooking,
+    invoiceBookingLink,
   ]);
 
   // Khuyến mãi cho đơn đang chọn.
@@ -901,12 +924,15 @@ export default function ThanhToan() {
     Boolean(booking) && booking.trang_thai_coc === "cho_thanh_toan";
 
   // Tiền cọc được trừ vào hóa đơn và số tiền còn phải thu tại quầy.
+  // Đơn đã gắn với đơn đặt bàn thì luôn trừ cọc (không cho bỏ).
+  const deductDeposit = applyDeposit || bookingLinked;
+
   const depositUsed =
-    selectedInvoice && applyDeposit
+    selectedInvoice && deductDeposit
       ? Math.min(bookingDeposit, total)
       : 0;
 
-  const depositExcess = applyDeposit
+  const depositExcess = deductDeposit
     ? Math.max(0, bookingDeposit - total)
     : 0;
 
@@ -1107,130 +1133,163 @@ export default function ThanhToan() {
     }
   };
 
-  const handlePay = async () => {
-    if (!selectedInvoice) {
-      setError("Vui lòng chọn hóa đơn cần thanh toán.");
-      return;
-    }
 
-    if (items.length === 0) {
-      setError(
-        "Hóa đơn chưa có chi tiết món, không thể thanh toán."
-      );
+const handlePay = async () => {
+  if (!selectedInvoice) {
+    setError("Vui lòng chọn hóa đơn cần thanh toán.");
+    return;
+  }
 
-      return;
-    }
+  if (items.length === 0) {
+    setError("Hóa đơn chưa có chi tiết món, không thể thanh toán.");
+    return;
+  }
 
-    if (method === "tien_mat" && moneyReceived < amountDue) {
-      setError("Tiền khách đưa chưa đủ thanh toán.");
-      return;
-    }
+  if (method === "tien_mat" && moneyReceived < amountDue) {
+    setError("Tiền khách đưa chưa đủ thanh toán.");
+    return;
+  }
 
-    const confirmed = window.confirm(
-      `Xác nhận thanh toán hóa đơn ${
-        selectedInvoice.ma_hoa_don || selectedInvoice.id
-      } với tổng tiền ${formatMoney(total)}?${
-        depositUsed > 0
-          ? `\nĐã trừ tiền cọc ${formatMoney(
-              depositUsed
-            )} (đơn đặt bàn ${booking?.ma_dat_ban}).\nCòn phải thu: ${formatMoney(
-              amountDue
-            )}`
-          : ""
-      }`
+  const invoiceToPay = selectedInvoice;
+  const paymentMethod = method;
+  const receivedAmount =
+    method === "tien_mat" ? moneyReceived : amountDue;
+  const changeAmount =
+    method === "tien_mat" ? change : 0;
+  const depositAmount = depositUsed;
+  const excessAmount = depositExcess;
+  const bookingToPay = booking;
+
+  const confirmed = window.confirm(
+    `Xác nhận thanh toán hóa đơn ${
+      invoiceToPay.ma_hoa_don || invoiceToPay.id
+    } với tổng tiền ${formatMoney(total)}?${
+      depositAmount > 0
+        ? `\nĐã trừ tiền cọc ${formatMoney(depositAmount)}.\nCòn phải thu: ${formatMoney(amountDue)}`
+        : ""
+    }`
+  );
+
+  if (!confirmed) return;
+
+  setPaying(true);
+  setError("");
+  setSuccess("");
+  setLastReceipt(null);
+
+  try {
+    const currentUser = JSON.parse(
+      sessionStorage.getItem("user") || "null"
     );
 
-    if (!confirmed) return;
+    const nguoiThuId =
+      Number(sessionStorage.getItem("nhan_vien_id")) ||
+      currentUser?.nhan_vien_id ||
+      currentUser?.id ||
+      currentUser?.nguoi_dung_id;
 
-    setPaying(true);
-    setError("");
-    setSuccess("");
-    setLastReceipt(null);
-
-    try {
-      const currentUser = JSON.parse(
-        sessionStorage.getItem("user") || "null"
+    if (!nguoiThuId) {
+      throw new Error(
+        "Không xác định được tài khoản thu ngân. Vui lòng đăng nhập lại."
       );
-
-      const nguoiThuId =
-        Number(sessionStorage.getItem("nhan_vien_id")) ||
-        currentUser?.nhan_vien_id ||
-        currentUser?.id ||
-        currentUser?.nguoi_dung_id;
-
-      if (!nguoiThuId) {
-        setError(
-          "Không xác định được tài khoản thu ngân. Vui lòng đăng nhập lại."
-        );
-
-        return;
-      }
-
-      // so_tien gửi lên backend là tổng khách đã trả cho hóa đơn,
-      // gồm cả tiền cọc đã nhận trước đó, để khớp với tổng hóa đơn.
-      // tien_coc_da_tru và dat_ban_id cho backend biết phần nào là tiền cọc.
-      await staffApi.pay(selectedInvoice.id, {
-        so_tien:
-          method === "tien_mat"
-            ? moneyReceived + depositUsed
-            : total,
-        phuong_thuc: method,
-        nguoi_thu_id: nguoiThuId,
-        tien_coc_da_tru: depositUsed,
-        dat_ban_id: depositUsed > 0 ? booking?.id ?? null : null,
-      });
-
-      const bookingWarning = await closeBookingOfTable(
-        selectedInvoice.ma_ban,
-        selectedInvoice.don_goi_mon_id
-      );
-
-      // Biên lai in ra thể hiện số tiền thu thực tế tại quầy.
-      const receipt = {
-        invoice: selectedInvoice,
-        payment: {
-          method,
-          received: method === "tien_mat" ? moneyReceived : amountDue,
-          change: method === "tien_mat" ? change : 0,
-          paidAt: new Date(),
-          deposit:
-            depositUsed > 0
-              ? { amount: depositUsed, code: booking?.ma_dat_ban }
-              : null,
-        },
-      };
-
-      setLastReceipt(receipt);
-
-      setSuccess(
-        `Đã thanh toán hóa đơn ${
-          selectedInvoice.ma_hoa_don || selectedInvoice.id
-        } thành công.${
-          depositUsed > 0
-            ? ` Đã trừ tiền cọc ${formatMoney(depositUsed)}.`
-            : ""
-        }${
-          depositExcess > 0
-            ? ` Tiền cọc vượt hóa đơn ${formatMoney(
-                depositExcess
-              )}, cần hoàn lại cho khách.`
-            : ""
-        }${bookingWarning}`
-      );
-
-      setCustomerMoney("");
-      setSelectedKey(null);
-
-      await reloadAll();
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Thanh toán thất bại. Vui lòng thử lại."
-      );
-    } finally {
-      setPaying(false);
     }
-  };
+
+    const paymentResponse = await staffApi.pay(invoiceToPay.id, {
+      so_tien: receivedAmount,
+      phuong_thuc: paymentMethod,
+      nguoi_thu_id: nguoiThuId,
+      dat_ban_id:
+        depositAmount > 0 ? bookingToPay?.id ?? null : null,
+    });
+
+    if (paymentResponse?.data?.success === false) {
+      throw new Error(
+        paymentResponse.data.message || "Thanh toán chưa thành công."
+      );
+    }
+
+    const bookingWarning =
+      invoiceToPay.dat_ban_id || depositAmount > 0
+        ? ""
+        : await closeBookingOfTable(
+            invoiceToPay.ma_ban,
+            invoiceToPay.don_goi_mon_id
+          );
+
+    const receipt = {
+      invoice: invoiceToPay,
+      payment: {
+        method: paymentMethod,
+        received: receivedAmount,
+        change: changeAmount,
+        paidAt: new Date(),
+        deposit:
+          depositAmount > 0
+            ? {
+                amount: depositAmount,
+                code: bookingToPay?.ma_dat_ban,
+              }
+            : null,
+      },
+    };
+
+    // Lưu hóa đơn đã thanh toán để hiển thị và in.
+    setLastReceipt(receipt);
+
+    // Hiển thị thông báo thành công độc lập với danh sách hóa đơn.
+    setSuccess(
+      `Đã thanh toán hóa đơn ${
+        invoiceToPay.ma_hoa_don || invoiceToPay.id
+      } thành công.${
+        paymentMethod === "chuyen_khoan"
+          ? " Giao dịch đã được ghi nhận."
+          : ""
+      }${
+        depositAmount > 0
+          ? ` Đã trừ tiền cọc ${formatMoney(depositAmount)}.`
+          : ""
+      }${
+        excessAmount > 0
+          ? ` Tiền cọc vượt hóa đơn ${formatMoney(excessAmount)}, cần hoàn lại cho khách.`
+          : ""
+      }${bookingWarning}`
+    );
+
+    // Ẩn QR và xóa dữ liệu thanh toán cũ.
+    setSelectedKey(null);
+    setCustomerMoney("");
+    setMethod("tien_mat");
+    setQrError(false);
+    setBooking(null);
+    setApplyDeposit(true);
+
+    // Tải lại danh sách nhưng không thay đổi thông báo thành công.
+    try {
+      const [invoiceData, orderData] = await Promise.all([
+        loadInvoices(),
+        loadOrders(),
+        loadPromos(),
+      ]);
+
+      setInvoices(invoiceData);
+      setOrders(orderData);
+    } catch (reloadError) {
+      console.error(
+        "Thanh toán thành công nhưng tải lại danh sách thất bại:",
+        reloadError
+      );
+    }
+  } catch (err) {
+    setError(
+      err.response?.data?.message ||
+        err.message ||
+        "Thanh toán thất bại. Vui lòng thử lại."
+    );
+  } finally {
+    setPaying(false);
+  }
+};
+
 
   const pendingTotal = invoices.reduce(
     (sum, invoice) => sum + Number(invoice.tong_tien || 0),
@@ -1925,28 +1984,42 @@ export default function ThanhToan() {
 
                           {bookingDeposit > 0 ? (
                             <>
-                              <label className="mt-2 flex cursor-pointer items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={applyDeposit}
-                                  onChange={(e) =>
-                                    setApplyDeposit(e.target.checked)
-                                  }
-                                  className="h-4 w-4 accent-[#805d3e]"
-                                />
-
-                                <span>
+                              {bookingLinked ? (
+                                <p className="mt-2">
+                                  Đơn gọi món này đã gắn với đơn đặt bàn.
                                   Trừ tiền cọc đã nhận{" "}
                                   <b className="text-emerald-700">
                                     {formatMoney(bookingDeposit)}
                                   </b>
-                                </span>
-                              </label>
+                                  .
+                                </p>
+                              ) : (
+                                <>
+                                  <label className="mt-2 flex cursor-pointer items-center gap-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={applyDeposit}
+                                      onChange={(e) =>
+                                        setApplyDeposit(e.target.checked)
+                                      }
+                                      className="h-4 w-4 accent-[#805d3e]"
+                                    />
 
-                              <p className="mt-1 text-xs text-[#988675]">
-                                Bỏ chọn nếu đơn đặt bàn này không phải của
-                                khách đang thanh toán.
-                              </p>
+                                    <span>
+                                      Trừ tiền cọc đã nhận{" "}
+                                      <b className="text-emerald-700">
+                                        {formatMoney(bookingDeposit)}
+                                      </b>
+                                    </span>
+                                  </label>
+
+                                  <p className="mt-1 text-xs text-[#988675]">
+                                    Hệ thống đoán đơn đặt bàn theo bàn và
+                                    giờ. Bỏ chọn nếu không phải của khách
+                                    đang thanh toán.
+                                  </p>
+                                </>
+                              )}
 
                               {depositExcess > 0 && (
                                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -2194,6 +2267,7 @@ export default function ThanhToan() {
                       onClick={handlePay}
                       disabled={
                         paying ||
+                        bookingLoading ||
                         items.length === 0 ||
                         (method === "tien_mat" &&
                           moneyReceived < amountDue)

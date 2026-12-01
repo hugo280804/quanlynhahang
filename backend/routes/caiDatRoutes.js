@@ -3,6 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const controller = require("../controllers/caiDatController");
+const uploadLogo = require("../middleware/uploadAvatar");
 
 const {
   authenticateToken,
@@ -34,7 +35,11 @@ router.put("/thue", controller.updateTax);
 router.put("/thong-bao", controller.updateNotification);
 
 // Upload logo
-router.post("/logo", controller.uploadLogo);
+router.post(
+  "/logo",
+  uploadLogo.single("logo"),
+  controller.uploadLogo
+);
 
 // Đổi mật khẩu
 router.put("/doi-mat-khau", controller.changePassword);

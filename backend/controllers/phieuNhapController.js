@@ -1,3 +1,4 @@
+
 const model = require("../models/phieuNhapModel");
 const {
   HttpError,
@@ -13,10 +14,12 @@ const nhanVienId = (req) =>
     1
   );
 
+// DANH SÁCH PHIẾU NHẬP
 exports.list = asyncHandler(async (req, res) => {
   res.json(await model.list());
 });
 
+// CHI TIẾT PHIẾU NHẬP
 exports.get = asyncHandler(async (req, res) => {
   const p = await model.get(req.params.id);
 
@@ -27,39 +30,44 @@ exports.get = asyncHandler(async (req, res) => {
   res.json(p);
 });
 
+// TẠO PHIẾU NHẬP
 exports.create = asyncHandler(async (req, res) => {
+  console.log(
+    "DỮ LIỆU NHẬP GỐC:",
+    JSON.stringify(req.body.items, null, 2)
+  );
+
   const items = parseNhapItems(req.body.items);
+
+  console.log(
+    "DỮ LIỆU SAU KHI KIỂM TRA:",
+    JSON.stringify(items, null, 2)
+  );
 
   if (!items.length) {
     throw new HttpError(400, "Phiếu nhập phải có nguyên liệu");
   }
 
-  // Kiểm tra thông tin hạn sử dụng từng nguyên liệu
-  for (const item of items) {
-    if (!item.han_su_dung) {
-      throw new HttpError(
-        400,
-        "Vui lòng nhập hạn sử dụng cho từng nguyên liệu"
-      );
-    }
-
-    if (
-      item.ngay_san_xuat &&
-      item.han_su_dung <= item.ngay_san_xuat
-    ) {
-      throw new HttpError(
-        400,
-        "Hạn sử dụng phải sau ngày sản xuất"
-      );
-    }
-  }
-
   const p = await model.create({
-    nha_cung_cap_id: req.body.nha_cung_cap_id,
     nhan_vien_id: nhanVienId(req),
-    ghi_chu: req.body.ghi_chu,
+    ghi_chu: req.body.ghi_chu || null,
     items,
   });
 
   res.status(201).json(p);
+});
+// LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
+exports.lichSuNhap = asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new HttpError(400, "ID nguyên liệu không hợp lệ");
+  }
+
+  const data = await model.lichSuNhap(id);
+
+  res.json({
+    success: true,
+    data
+  });
 });

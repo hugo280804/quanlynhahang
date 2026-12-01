@@ -28,18 +28,38 @@ import { layDanhSachDatBan } from "../services/datBanService";
 // ==============================
 // MENU SIDEBAR
 // ==============================
+
 export const NAV_ITEMS = [
+  // 1. Tổng quan
   {
     label: "Tổng quan",
-    to: "/admin",
+    to: "/admin/features/Dashboard",
     icon: FiHome,
     end: true,
   },
+
+  // 2. Quản lý kinh doanh
+  {
+    label: "Đơn hàng",
+    to: "/admin/features/donhang",
+    icon: FiShoppingBag,
+    badge: true,
+  },
+  {
+    label: "Đặt bàn",
+    to: "/admin/features/datban",
+    icon: FiCalendar,
+    bookingBadge: true,
+  },
+
+  // 3. Quản lý phục vụ
   {
     label: "Quản lý bàn ăn",
     to: "/admin/features/banan",
     icon: FiGrid,
   },
+
+  // 4. Quản lý thực đơn
   {
     label: "Quản lý món ăn",
     to: "/admin/features/monan",
@@ -55,6 +75,8 @@ export const NAV_ITEMS = [
     to: "/admin/features/khuyenmai",
     icon: FiTag,
   },
+
+  // 5. Quản lý kho nguyên liệu
   {
     label: "Quản lý kho",
     icon: FiPackage,
@@ -76,35 +98,29 @@ export const NAV_ITEMS = [
       },
     ],
   },
-  {
-    label: "Đơn hàng",
-    to: "/admin/features/donhang",
-    icon: FiShoppingBag,
-    badge: true,
-  },
-    {
-    label: "Đặt bàn",
-    to: "/admin/features/datban",
-    icon: FiCalendar,
-    bookingBadge: true,
-  },
+
+  // 6. Quản lý nhân sự
   {
     label: "Nhân viên",
     to: "/admin/features/nhanvien",
     icon: FiUsers,
   },
 
+  // 7. Báo cáo kinh doanh
   {
     label: "Thống kê",
     to: "/admin/features/thongke",
     icon: FiBarChart2,
   },
+
+  // 8. Cấu hình hệ thống
   {
     label: "Cài đặt",
     to: "/admin/features/caidat",
     icon: FiSettings,
   },
 ];
+
 
 // ==============================
 // KIỂM TRA NGÀY HIỆN TẠI

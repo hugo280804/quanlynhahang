@@ -101,9 +101,14 @@ const layQuyDinhDatBan = async (connection = db) => {
     ).trim(),
   };
 
+  // Nếu bật đặt cọc thì thời gian chờ cọc phải ít nhất 1 phút,
+  // nếu không đơn sẽ hết hạn ngay khi vừa tạo.
+  const toiThieuGiuBan =
+    quyDinh.phan_tram_dat_coc > 0 ? 1 : 0;
+
   if (
     !Number.isInteger(quyDinh.thoi_gian_giu_ban) ||
-    quyDinh.thoi_gian_giu_ban < 0
+    quyDinh.thoi_gian_giu_ban < toiThieuGiuBan
   ) {
     throw new LoiDatBan(
       "Thời gian giữ bàn trong cài đặt không hợp lệ.",
@@ -367,37 +372,19 @@ const kiemTraThoiGianDat = async (
     connection
   );
 
-  const parts = new Intl.DateTimeFormat("en-GB", {
+  // Hôm nay theo múi giờ Việt Nam, dạng YYYY-MM-DD
+  const homNay = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date());
+  }).format(new Date());
 
-  const hienTai = Object.fromEntries(
-    parts.map((part) => [
-      part.type,
-      part.value,
-    ])
+  // Ngày cuối cùng được phép đặt (tính theo ngày, không tính theo giờ)
+  const ngayCuoi = new Date(`${homNay}T00:00:00Z`);
+
+  ngayCuoi.setUTCDate(
+    ngayCuoi.getUTCDate() + quyDinh.thoi_gian_dat_truoc
   );
 
-  const hienTaiVN = Date.parse(
-    `${hienTai.year}-${hienTai.month}-${hienTai.day}` +
-    `T${hienTai.hour}:${hienTai.minute}:${hienTai.second}+07:00`
-  );
-
-  const gioiHan = new Date(hienTaiVN);
-
-  gioiHan.setUTCDate(
-    gioiHan.getUTCDate() +
-    quyDinh.thoi_gian_dat_truoc
-  );
-
-  if (thoiDiemDat > gioiHan.getTime()) {
+  if (ngayStr > ngayCuoi.toISOString().slice(0, 10)) {
     throw new LoiDatBan(
       `Chỉ nhận đặt trước tối đa ${quyDinh.thoi_gian_dat_truoc} ngày.`,
       400
@@ -1209,8 +1196,6 @@ const layTatCaDatBan = async ({
   return rows;
 };
 
-
-
 // =============================================
 // 18. TRA CỨU ĐẶT BÀN BẰNG SỐ ĐIỆN THOẠI
 // =============================================
@@ -1565,7 +1550,6 @@ const timMaDatBan = (giaoDich) => {
 
   return khop ? khop[0] : null;
 };
-
 
 const ghiNhanThanhToanCoc = async (giaoDich) => {
   const connection = await db.getConnection();

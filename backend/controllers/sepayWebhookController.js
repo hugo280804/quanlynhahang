@@ -1,12 +1,13 @@
+
 const crypto = require("crypto");
+
 const datBanModel = require("../models/datBanModel");
 const thongBaoModel = require("../models/thongBaoModel");
+const thanhToanModel = require("../models/thanhToanModel");
 
 // =============================================
 // XÁC THỰC API KEY
 // =============================================
-// SePay gửi header: Authorization: Apikey <API_KEY>
-// Đặt cùng giá trị này trong .env (SEPAY_API_KEY) và trên SePay.
 
 const apiKeyHopLe = (req) => {
   const apiKey = process.env.SEPAY_API_KEY || "";
@@ -28,7 +29,7 @@ const apiKeyHopLe = (req) => {
 };
 
 // =============================================
-// THÔNG BÁO CHO NHÀ HÀNG
+// THÔNG BÁO TIỀN CỌC
 // =============================================
 
 const guiThongBao = async (ketQua) => {
@@ -36,11 +37,15 @@ const guiThongBao = async (ketQua) => {
 
   const noiDungTheoKetQua = {
     khop: `Đã nhận cọc ${tien} ₫ cho đơn ${ketQua.maDatBan}. Có thể xác nhận đặt bàn.`,
+
     thieu_tien: `Đơn ${ketQua.maDatBan} chuyển thiếu cọc: nhận ${tien} ₫, cần ${Number(
       ketQua.tienCoc
     ).toLocaleString("vi-VN")} ₫. Cần xử lý thủ công.`,
+
     don_het_han: `Nhận ${tien} ₫ cho đơn ${ketQua.maDatBan} nhưng đơn đã hết hạn hoặc bị hủy. Cần hoàn tiền cho khách.`,
+
     da_xu_ly: `Đơn ${ketQua.maDatBan} đã cọc trước đó nhưng nhận thêm ${tien} ₫. Cần hoàn tiền cho khách.`,
+
     khong_khop_ma: `Nhận ${tien} ₫ nhưng không tìm thấy mã đặt bàn trong nội dung chuyển khoản. Xem bảng giao_dich_coc để đối soát.`,
   };
 
@@ -49,18 +54,19 @@ const guiThongBao = async (ketQua) => {
   if (!noiDung) return;
 
   try {
-    // Lưu ý: nếu cột "loai" của bảng thông báo là ENUM thì cần
-    // thêm 2 giá trị 'dat_coc_thanh_cong' và 'dat_coc_can_xu_ly'.
     await thongBaoModel.createIfEnabled({
       tieu_de:
         ketQua.ketQua === "khop"
           ? "Đã nhận tiền cọc"
           : "Giao dịch cọc cần xử lý",
+
       noi_dung: noiDung,
+
       loai:
         ketQua.ketQua === "khop"
           ? "dat_coc_thanh_cong"
           : "dat_coc_can_xu_ly",
+
       tham_chieu_id: ketQua.datBanId,
     });
   } catch (error) {
@@ -69,13 +75,44 @@ const guiThongBao = async (ketQua) => {
 };
 
 // =============================================
+// PHÂN LOẠI MÃ CHUYỂN KHOẢN
+// =============================================
+
+const phanLoaiGiaoDich = (giaoDich) => {
+  const noiDung = `${giaoDich.code || ""} ${
+    giaoDich.content || ""
+  }`
+    .toUpperCase()
+    .replace(/\s+/g, "");
+
+  const maDatBan = noiDung.match(/DB\d{13}/);
+  const maHoaDon = noiDung.match(/HD\d+/);
+
+  if (maDatBan) {
+    return {
+      loai: "dat_ban",
+      ma: maDatBan[0],
+    };
+  }
+
+  if (maHoaDon) {
+    return {
+      loai: "hoa_don",
+      ma: maHoaDon[0],
+    };
+  }
+
+  return {
+    loai: "khong_xac_dinh",
+    ma: null,
+  };
+};
+
+// =============================================
 // NHẬN WEBHOOK TỪ SEPAY
 // =============================================
-// SePay chỉ coi là thành công khi nhận HTTP 200/201 kèm
-// đúng body {"success": true} trong 30 giây.
 
 const nhanWebhookSepay = async (req, res) => {
-  // Ghi log mỗi lần SePay gọi tới (không in API Key) để dễ kiểm tra.
   console.log(
     "[SePay webhook] Nhận request:",
     JSON.stringify({
@@ -83,12 +120,14 @@ const nhanWebhookSepay = async (req, res) => {
       loai: req.body?.transferType,
       so_tien: req.body?.transferAmount,
       noi_dung: req.body?.content,
+      code: req.body?.code,
       co_header_xac_thuc: Boolean(req.headers.authorization),
     })
   );
 
+  // Kiểm tra cấu hình API Key.
   if (!process.env.SEPAY_API_KEY) {
-    console.error("Thiếu SEPAY_API_KEY trong .env, từ chối webhook.");
+    console.error("Thiếu SEPAY_API_KEY trong .env.");
 
     return res.status(500).json({
       success: false,
@@ -96,10 +135,9 @@ const nhanWebhookSepay = async (req, res) => {
     });
   }
 
+  // Xác thực request.
   if (!apiKeyHopLe(req)) {
-    console.error(
-      "[SePay webhook] Sai API Key: SEPAY_API_KEY trong .env khác với key nhập trên SePay."
-    );
+    console.error("[SePay webhook] API Key không hợp lệ.");
 
     return res.status(401).json({
       success: false,
@@ -109,16 +147,21 @@ const nhanWebhookSepay = async (req, res) => {
 
   const giaoDich = req.body || {};
 
-  // Chỉ quan tâm giao dịch tiền vào.
+  // Chỉ xử lý giao dịch tiền vào.
   if (giaoDich.transferType !== "in") {
-    return res.status(200).json({ success: true });
+    return res.status(200).json({
+      success: true,
+      message: "Bỏ qua giao dịch không phải tiền vào.",
+    });
   }
 
   const id = Number(giaoDich.id);
   const soTien = Number(giaoDich.transferAmount);
 
   if (
-    !Number.isInteger(id) ||
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    !Number.isFinite(soTien) ||
     !Number.isInteger(soTien) ||
     soTien <= 0
   ) {
@@ -129,24 +172,94 @@ const nhanWebhookSepay = async (req, res) => {
   }
 
   try {
-    const ketQua = await datBanModel.ghiNhanThanhToanCoc(giaoDich);
+    const phanLoai = phanLoaiGiaoDich(giaoDich);
 
-    // Giao dịch đã xử lý trước đó: vẫn trả OK để SePay không gọi lại.
     console.log(
-      "[SePay webhook] Kết quả:",
-      ketQua.trung ? "giao dịch đã xử lý trước đó" : ketQua.ketQua,
-      ketQua.maDatBan || ""
+      "[SePay webhook] Phân loại:",
+      phanLoai.loai,
+      phanLoai.ma || ""
     );
 
-    if (!ketQua.trung) {
-      await guiThongBao(ketQua);
+    // =========================================
+    // 1. THANH TOÁN TIỀN CỌC ĐẶT BÀN: DB...
+    // =========================================
+
+    if (phanLoai.loai === "dat_ban") {
+      const ketQua =
+        await datBanModel.ghiNhanThanhToanCoc(giaoDich);
+
+      console.log(
+        "[SePay webhook] Kết quả đặt cọc:",
+        ketQua.trung
+          ? "Giao dịch đã xử lý trước đó"
+          : ketQua.ketQua,
+        ketQua.maDatBan || ""
+      );
+
+      if (!ketQua.trung) {
+        await guiThongBao(ketQua);
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Đã tiếp nhận giao dịch đặt cọc.",
+      });
     }
 
-    return res.status(200).json({ success: true });
-  } catch (error) {
-    // Trả lỗi để SePay tự động gọi lại sau.
-    console.error("Lỗi xử lý webhook SePay:", error);
+    // =========================================
+    // 2. THANH TOÁN HÓA ĐƠN: HD...
+    // =========================================
 
+    if (phanLoai.loai === "hoa_don") {
+      const ketQua =
+        await thanhToanModel.ghiNhanThanhToanSepay(
+          giaoDich
+        );
+
+      console.log(
+        "[SePay webhook] Kết quả thanh toán hóa đơn:",
+        ketQua.trung
+          ? "Giao dịch đã xử lý trước đó"
+          : "Thành công",
+        ketQua.maHoaDon || phanLoai.ma,
+        ketQua.sepayId || id
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: ketQua.trung
+          ? "Giao dịch đã được xử lý trước đó."
+          : "Thanh toán hóa đơn thành công.",
+      });
+    }
+
+    // =========================================
+    // 3. KHÔNG CÓ MÃ ĐẶT BÀN / HÓA ĐƠN
+    // =========================================
+
+    console.warn(
+      "[SePay webhook] Không tìm thấy mã DB hoặc HD.",
+      {
+        id,
+        soTien,
+        noiDung: giaoDich.content,
+      }
+    );
+
+    // Không đưa giao dịch không xác định vào hàm xử lý cọc.
+    // Trả 200 để tránh SePay gửi lại vô hạn.
+    // Giao dịch này cần được kiểm tra thủ công.
+    return res.status(200).json({
+      success: true,
+      message: "Giao dịch chưa xác định được hóa đơn hoặc đặt bàn.",
+    });
+  } catch (error) {
+    console.error(
+      "[SePay webhook] Lỗi xử lý giao dịch:",
+      error
+    );
+
+    // Trả 500 để SePay có thể gửi lại webhook.
     return res.status(500).json({
       success: false,
       message: "Lỗi xử lý giao dịch.",

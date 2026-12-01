@@ -1,18 +1,17 @@
 const router = require('express').Router();
+
 const nl = require('../controllers/nguyenLieuController');
-const ncc = require('../controllers/nhaCungCapController');
 const pn = require('../controllers/phieuNhapController');
 const px = require('../controllers/phieuXuatController');
 const mon = require('../controllers/monNguyenLieuController');
-
 
 router.get('/nguyen-lieu', nl.list);
 router.post('/nguyen-lieu', nl.create);
 router.put('/nguyen-lieu/:id', nl.update);
 router.delete('/nguyen-lieu/:id', nl.remove);
 
-router.get('/nha-cung-cap', ncc.list);
-router.post('/nha-cung-cap', ncc.create);
+// Lịch sử nhập theo nguyên liệu
+router.get('/nguyen-lieu/:id/lich-su-nhap', pn.lichSuNhap);
 
 router.get('/phieu-nhap', pn.list);
 router.get('/phieu-nhap/:id', pn.get);

@@ -6,15 +6,21 @@ import {
   FiClock,
   FiMail,
   FiSend,
+  FiCheckCircle,
+  FiAlertCircle,
+  FiLoader,
 } from "react-icons/fi";
 
 const SERVER_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
-const API_URL = SERVER_URL.endsWith("/api")
-  ? `${SERVER_URL}/cai-dat/cong-khai`
-  : `${SERVER_URL}/api/cai-dat/cong-khai`;
+const API_BASE_URL = SERVER_URL.endsWith("/api")
+  ? SERVER_URL
+  : `${SERVER_URL}/api`;
+
+const API_URL = `${API_BASE_URL}/cai-dat/cong-khai`;
+const CONTACT_API_URL = `${API_BASE_URL}/lien-he`;
 
 const DEFAULT_INFO = {
   ten_nha_hang: "Cơm Việt",
@@ -28,6 +34,7 @@ const DEFAULT_INFO = {
 export default function LienHe() {
   const [thongTin, setThongTin] = useState(DEFAULT_INFO);
   const [dangTai, setDangTai] = useState(true);
+  const [dangGui, setDangGui] = useState(false);
 
   const [form, setForm] = useState({
     hoTen: "",
@@ -88,6 +95,7 @@ export default function LienHe() {
     };
   }, []);
 
+  // Xử lý thay đổi form
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -99,22 +107,71 @@ export default function LienHe() {
     setThongBao("");
   };
 
-  const handleSubmit = (e) => {
+  // Gửi liên hệ đến email nhà hàng thông qua Backend
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!form.hoTen.trim() || !form.email.trim() || !form.noiDung.trim()) {
+    if (dangGui) return;
+
+    if (
+      !form.hoTen.trim() ||
+      !form.email.trim() ||
+      !form.noiDung.trim()
+    ) {
       setLoaiThongBao("error");
       setThongBao("Vui lòng nhập đầy đủ thông tin.");
       return;
     }
 
-    // Hiện tại chưa kết nối API lưu liên hệ
-    setLoaiThongBao("success");
-    setThongBao(
-      "Thông tin đã được kiểm tra. Chức năng gửi liên hệ hiện chưa được kết nối với hệ thống."
-    );
+    try {
+      setDangGui(true);
+      setThongBao("");
+
+      const response = await fetch(CONTACT_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          hoTen: form.hoTen.trim(),
+          email: form.email.trim(),
+          noiDung: form.noiDung.trim(),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Không thể gửi liên hệ."
+        );
+      }
+
+      setLoaiThongBao("success");
+      setThongBao(
+        result.message ||
+          "Gửi liên hệ thành công! Nhà hàng sẽ sớm phản hồi bạn."
+      );
+
+      // Xóa form sau khi gửi thành công
+      setForm({
+        hoTen: "",
+        email: "",
+        noiDung: "",
+      });
+    } catch (error) {
+      console.error("Lỗi gửi liên hệ:", error);
+
+      setLoaiThongBao("error");
+      setThongBao(
+        error.message || "Không thể gửi liên hệ. Vui lòng thử lại."
+      );
+    } finally {
+      setDangGui(false);
+    }
   };
 
+  // Địa chỉ bản đồ
   const diaChiBanDo = thongTin.dia_chi?.trim()
     ? thongTin.dia_chi
     : "Thành phố Hồ Chí Minh, Việt Nam";
@@ -123,6 +180,7 @@ export default function LienHe() {
     diaChiBanDo
   )}&output=embed`;
 
+  // Danh sách thông tin liên hệ
   const thongTinLienHe = [
     {
       icon: <FiMapPin />,
@@ -141,7 +199,9 @@ export default function LienHe() {
       icon: <FiMail />,
       title: "Email",
       text: thongTin.email || "Chưa cập nhật email",
-      href: thongTin.email ? `mailto:${thongTin.email}` : "",
+      href: thongTin.email
+        ? `mailto:${thongTin.email}`
+        : "",
     },
     {
       icon: <FiClock />,
@@ -153,25 +213,35 @@ export default function LienHe() {
   return (
     <div className="min-h-screen bg-[#fffaf3] text-[#3f3028]">
       {/* Banner */}
-      <section className="bg-[#f1e5d4] px-5 py-16 text-center md:py-20">
-        <p className="text-sm font-semibold uppercase tracking-[4px] text-[#a67c52]">
-          Chúng tôi luôn sẵn sàng
-        </p>
+      <section className="relative overflow-hidden bg-[#f1e5d4] px-5 py-16 text-center md:py-20">
+        <div className="absolute -left-16 -top-20 h-56 w-56 rounded-full bg-white/20 blur-3xl" />
+        <div className="absolute -bottom-24 -right-16 h-64 w-64 rounded-full bg-[#c8a97e]/20 blur-3xl" />
 
-        <h1 className="mt-4 font-serif text-4xl font-bold md:text-6xl">
-          Liên hệ {thongTin.ten_nha_hang}
-        </h1>
+        <div className="relative">
+          <p className="text-sm font-semibold uppercase tracking-[4px] text-[#a67c52]">
+            Chúng tôi luôn sẵn sàng
+          </p>
 
-        <p className="mx-auto mt-5 max-w-xl leading-7 text-[#806b59]">
-          Gửi lời nhắn hoặc liên hệ với nhà hàng để được hỗ trợ.
-          Chúng tôi luôn sẵn sàng lắng nghe ý kiến của bạn.
-        </p>
+          <h1 className="mt-4 font-serif text-4xl font-bold md:text-6xl">
+            Liên hệ {thongTin.ten_nha_hang}
+          </h1>
+
+          <p className="mx-auto mt-5 max-w-xl leading-7 text-[#806b59]">
+            Gửi lời nhắn hoặc liên hệ với nhà hàng để được hỗ trợ.
+            Chúng tôi luôn sẵn sàng lắng nghe ý kiến của bạn.
+          </p>
+        </div>
       </section>
 
       {/* Thông tin và biểu mẫu */}
       <section className="mx-auto grid max-w-7xl gap-10 px-5 py-14 md:grid-cols-2 md:py-20">
+        {/* Thông tin nhà hàng */}
         <div>
-          <h2 className="font-serif text-3xl font-bold">
+          <span className="inline-block rounded-full bg-[#f1e5d4] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#a67c52]">
+            Kết nối với chúng tôi
+          </span>
+
+          <h2 className="mt-5 font-serif text-3xl font-bold">
             Thông tin liên hệ
           </h2>
 
@@ -182,8 +252,11 @@ export default function LienHe() {
 
           <div className="mt-8 space-y-6">
             {thongTinLienHe.map((item) => (
-              <div key={item.title} className="flex gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f1e5d4] text-xl text-[#a67c52]">
+              <div
+                key={item.title}
+                className="group flex gap-4 rounded-2xl border border-transparent p-3 transition hover:border-[#eadfce] hover:bg-white"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f1e5d4] text-xl text-[#a67c52] transition group-hover:bg-[#5c4033] group-hover:text-white">
                   {item.icon}
                 </div>
 
@@ -208,7 +281,8 @@ export default function LienHe() {
           </div>
 
           {dangTai && (
-            <p className="mt-6 text-sm text-[#a67c52]">
+            <p className="mt-6 flex items-center gap-2 text-sm text-[#a67c52]">
+              <FiLoader className="animate-spin" />
               Đang cập nhật thông tin nhà hàng...
             </p>
           )}
@@ -217,17 +291,23 @@ export default function LienHe() {
         {/* Form liên hệ */}
         <form
           onSubmit={handleSubmit}
-          className="rounded-3xl border border-[#eadfce] bg-white p-6 shadow-sm md:p-9"
+          className="rounded-3xl border border-[#eadfce] bg-white p-6 shadow-[0_15px_50px_rgba(92,64,51,0.06)] md:p-9"
         >
-          <h2 className="font-serif text-2xl font-bold">
-            Gửi lời nhắn
-          </h2>
+          <div className="mb-7">
+            <span className="text-xs font-bold uppercase tracking-[3px] text-[#a67c52]">
+              Gửi tin nhắn
+            </span>
 
-          <p className="mt-2 text-sm leading-6 text-[#806b59]">
-            Hãy để lại thông tin, chúng tôi rất trân trọng ý kiến của bạn.
-          </p>
+            <h2 className="mt-3 font-serif text-2xl font-bold">
+              Gửi lời nhắn
+            </h2>
 
-          <label className="mt-6 block text-sm font-semibold">
+            <p className="mt-2 text-sm leading-6 text-[#806b59]">
+              Hãy để lại thông tin, chúng tôi rất trân trọng ý kiến của bạn.
+            </p>
+          </div>
+
+          <label className="block text-sm font-semibold">
             Họ và tên
             <input
               name="hoTen"
@@ -235,8 +315,10 @@ export default function LienHe() {
               onChange={handleChange}
               required
               maxLength={100}
+              autoComplete="name"
               placeholder="Nhập họ và tên"
-              className="mt-2 w-full rounded-xl border border-[#e5d6c4] bg-[#fffdf9] px-4 py-3 outline-none transition focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10"
+              disabled={dangGui}
+              className="mt-2 w-full rounded-xl border border-[#e5d6c4] bg-[#fffdf9] px-4 py-3 outline-none transition placeholder:text-[#b5a697] focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10 disabled:opacity-60"
             />
           </label>
 
@@ -249,8 +331,10 @@ export default function LienHe() {
               onChange={handleChange}
               required
               maxLength={150}
+              autoComplete="email"
               placeholder="email@example.com"
-              className="mt-2 w-full rounded-xl border border-[#e5d6c4] bg-[#fffdf9] px-4 py-3 outline-none transition focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10"
+              disabled={dangGui}
+              className="mt-2 w-full rounded-xl border border-[#e5d6c4] bg-[#fffdf9] px-4 py-3 outline-none transition placeholder:text-[#b5a697] focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10 disabled:opacity-60"
             />
           </label>
 
@@ -264,30 +348,60 @@ export default function LienHe() {
               rows={5}
               maxLength={2000}
               placeholder="Bạn muốn nhắn điều gì đến Cơm Việt?"
-              className="mt-2 w-full resize-y rounded-xl border border-[#e5d6c4] bg-[#fffdf9] px-4 py-3 outline-none transition focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10"
+              disabled={dangGui}
+              className="mt-2 w-full resize-y rounded-xl border border-[#e5d6c4] bg-[#fffdf9] px-4 py-3 outline-none transition placeholder:text-[#b5a697] focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10 disabled:opacity-60"
             />
+            <span className="mt-1 block text-right text-xs font-normal text-[#a89583]">
+              {form.noiDung.length}/2000 ký tự
+            </span>
           </label>
 
+          {/* Thông báo */}
           {thongBao && (
-            <p
+            <div
               role="status"
-              className={`mt-5 rounded-xl p-4 text-sm leading-6 ${
+              aria-live="polite"
+              className={`mt-5 flex items-start gap-3 rounded-xl p-4 text-sm leading-6 ${
                 loaiThongBao === "error"
-                  ? "bg-red-50 text-red-700"
-                  : "bg-[#f8efe2] text-[#806b59]"
+                  ? "border border-red-100 bg-red-50 text-red-700"
+                  : "border border-[#eadfce] bg-[#f8efe2] text-[#806b59]"
               }`}
             >
-              {thongBao}
-            </p>
+              <span className="mt-0.5 shrink-0">
+                {loaiThongBao === "error" ? (
+                  <FiAlertCircle className="text-lg" />
+                ) : (
+                  <FiCheckCircle className="text-lg" />
+                )}
+              </span>
+
+              <span>{thongBao}</span>
+            </div>
           )}
 
+          {/* Nút gửi */}
           <button
             type="submit"
-            className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#5c4033] px-6 py-4 font-semibold text-white transition hover:bg-[#765440] active:scale-[0.99]"
+            disabled={dangGui}
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-[#5c4033] px-6 py-4 font-semibold text-white shadow-lg shadow-[#5c4033]/10 transition hover:bg-[#765440] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <FiSend />
-            Gửi liên hệ
+            {dangGui ? (
+              <>
+                <FiLoader className="animate-spin" />
+                Đang gửi liên hệ...
+              </>
+            ) : (
+              <>
+                <FiSend />
+                Gửi liên hệ
+              </>
+            )}
           </button>
+
+          <p className="mt-4 text-center text-xs leading-5 text-[#a89583]">
+            Thông tin của bạn sẽ được gửi đến email nhà hàng để tiếp nhận
+            và hỗ trợ.
+          </p>
         </form>
       </section>
 
@@ -296,7 +410,11 @@ export default function LienHe() {
         <div className="overflow-hidden rounded-3xl border border-[#eadfce] bg-white p-6 shadow-sm md:p-8">
           <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
             <div>
-              <h2 className="font-serif text-2xl font-bold">
+              <span className="text-xs font-bold uppercase tracking-[3px] text-[#a67c52]">
+                Tìm đường đến chúng tôi
+              </span>
+
+              <h2 className="mt-3 font-serif text-2xl font-bold">
                 Vị trí nhà hàng
               </h2>
 
@@ -313,8 +431,9 @@ export default function LienHe() {
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-sm font-semibold text-[#a67c52] hover:text-[#5c4033]"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-[#a67c52] transition hover:text-[#5c4033]"
               >
+                <FiMapPin />
                 Xem đường đi
               </a>
             )}

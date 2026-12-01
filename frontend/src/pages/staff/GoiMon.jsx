@@ -54,7 +54,25 @@ const parseTime = (v) => {
 };
 
 const formatHM = (d) => d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+const formatElapsedTime = (startTime, currentTime = Date.now()) => {
+  const start = parseTime(startTime);
 
+  if (!start) return "";
+
+  const elapsedMinutes = Math.max(
+    0,
+    Math.floor((currentTime - start.getTime()) / 60000)
+  );
+
+  const hours = Math.floor(elapsedMinutes / 60);
+  const minutes = elapsedMinutes % 60;
+
+  if (hours > 0) {
+    return `${hours} giờ ${minutes} phút`;
+  }
+
+  return `${minutes} phút`;
+};
 // Lấy đơn đặt gần nhất chưa quá 60 phút so với giờ hẹn
 const pickNextBooking = (list = []) => {
   const now = Date.now();
@@ -350,6 +368,14 @@ export default function GoiMon() {
   useEffect(() => {
     loadData();
   }, []);
+  // Cập nhật thời gian khách đã ngồi mỗi phút
+useEffect(() => {
+  const timer = setInterval(() => {
+    setClockNow(Date.now());
+  }, 60000);
+
+  return () => clearInterval(timer);
+}, []);
 
   // Tự làm mới sơ đồ bàn mỗi 10 giây để thấy món bếp vừa xong / đơn đặt mới
   useEffect(() => {
@@ -629,7 +655,7 @@ export default function GoiMon() {
     setLoading(false);
   }
 }
-
+const [clockNow, setClockNow] = useState(Date.now());
   function markWalkIn(orderId) {
     try {
       const links = JSON.parse(localStorage.getItem(BOOKING_LINK_KEY)) || {};
@@ -963,9 +989,21 @@ export default function GoiMon() {
                   const status = getStatus(table);
 
                   // Đơn gọi món của bàn
-                  const tableOrder = table.don_id ? ordersById.get(Number(table.don_id)) : null;
+                  const tableOrder = table.don_id
+                    ? ordersById.get(Number(table.don_id))
+                    : null;
+
                   const info = getTableOrderInfo(tableOrder);
                   const hasReady = info?.ready > 0;
+
+                  // Thời gian bắt đầu mở đơn gọi món
+                  const startTime = tableOrder?.gio_mo;
+
+                  // Chỉ hiển thị khi bàn đang phục vụ
+                  const elapsedTime =
+                    status.key === "dang_phuc_vu" && startTime
+                      ? formatElapsedTime(startTime, clockNow)
+                      : "";
 
                   // Đơn đặt bàn của bàn (không hiện khi bàn đang phục vụ)
                   const bookingList =
@@ -1021,10 +1059,29 @@ export default function GoiMon() {
                         {status.label}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-[#8a7566]">
-                        {[areaName, seats ? `${seats} chỗ` : ""].filter(Boolean).join(" · ")}
-                      </p>
+                          {[areaName, seats ? `${seats} chỗ` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
 
-                      {/* Đơn đặt bàn */}
+                        {/* THỜI GIAN KHÁCH ĐÃ NGỒI */}
+                        {elapsedTime && (
+                          <div className="mt-2 flex w-full items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                            <span className="text-xl">⏱️</span>
+
+                            <div className="min-w-0 text-left">
+                              <p className="text-[10px] font-medium text-amber-700">
+                                Khách đã ngồi
+                              </p>
+
+                              <p className="text-sm font-bold tabular-nums text-amber-900">
+                                {elapsedTime}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                                              {/* Đơn đặt bàn */}
                       {booking && (
                         <div className={`mt-2 w-full rounded-lg border px-2 py-1.5 text-left ${tone.box}`}>
                           <p className="flex items-center justify-between gap-1 text-[11px] font-bold">

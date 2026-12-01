@@ -32,7 +32,7 @@ function validDate(value) {
   );
 }
 
-// Phiếu nhập: giữ từng dòng và thông tin lô nguyên liệu
+
 function parseNhapItems(items) {
   if (!Array.isArray(items) || !items.length) {
     throw new HttpError(400, "Phiếu phải có ít nhất 1 dòng");
@@ -44,8 +44,12 @@ function parseNhapItems(items) {
     const don_gia = Number(it.don_gia ?? 0);
 
     const so_lo = String(it.so_lo || "").trim() || null;
-    const ngay_san_xuat = it.ngay_san_xuat || null;
-    const han_su_dung = it.han_su_dung || null;
+
+    const ngay_san_xuat =
+      it.ngay_san_xuat?.trim?.() || null;
+
+    const han_su_dung =
+      it.han_su_dung?.trim?.() || null;
 
     if (
       !Number.isInteger(nguyen_lieu_id) ||
@@ -61,25 +65,25 @@ function parseNhapItems(items) {
       );
     }
 
-    if (!validDate(han_su_dung)) {
+    // Chỉ kiểm tra khi người dùng có nhập hạn sử dụng
+    if (han_su_dung && !validDate(han_su_dung)) {
       throw new HttpError(
         400,
-        "Hạn sử dụng không hợp lệ"
+        `Hạn sử dụng không hợp lệ: ${han_su_dung}`
+      );
+    }
+
+    // Chỉ kiểm tra khi người dùng có nhập ngày sản xuất
+    if (ngay_san_xuat && !validDate(ngay_san_xuat)) {
+      throw new HttpError(
+        400,
+        `Ngày sản xuất không hợp lệ: ${ngay_san_xuat}`
       );
     }
 
     if (
       ngay_san_xuat &&
-      !validDate(ngay_san_xuat)
-    ) {
-      throw new HttpError(
-        400,
-        "Ngày sản xuất không hợp lệ"
-      );
-    }
-
-    if (
-      ngay_san_xuat &&
+      han_su_dung &&
       han_su_dung <= ngay_san_xuat
     ) {
       throw new HttpError(
