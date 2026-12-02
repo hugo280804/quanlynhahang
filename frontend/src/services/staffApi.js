@@ -106,7 +106,10 @@ const staffApi = {
     api.put(`/staff/chi-tiet/${id}/trang-thai`, {
       trang_thai,
     }),
-
+updateBookingKitchenStatus: (id, trang_thai) =>
+  api.put(`/staff/dat-ban-chi-tiet/${id}/trang-thai`, {
+    trang_thai,
+  }),
   // =========================
   // CHUYỂN BÀN, GỘP BÀN
   // =========================

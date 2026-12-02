@@ -66,6 +66,9 @@ exports.pay = async (req, res) => {
       so_tien,
       phuong_thuc,
       ma_giao_dich = null,
+      dat_ban_id = null,
+      ten_khach = null,
+      so_dien_thoai = null,
     } = req.body || {};
 
     // Lấy nhân viên thu ngân từ token.
@@ -108,11 +111,14 @@ exports.pay = async (req, res) => {
 
     // Thực hiện thanh toán.
     const data = await thanhToanModel.pay(invoiceId, {
-      so_tien,
-      phuong_thuc,
-      nguoi_thu_id: nguoiThuId,
-      ma_giao_dich,
-    });
+  so_tien,
+  phuong_thuc,
+  nguoi_thu_id: nguoiThuId,
+  ma_giao_dich,
+  dat_ban_id,
+  ten_khach,
+  so_dien_thoai,
+});
 
     // =========================================
     // TẠO THÔNG BÁO ĐƠN HÀNG HOÀN THÀNH

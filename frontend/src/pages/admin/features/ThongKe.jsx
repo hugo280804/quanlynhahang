@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -93,6 +92,7 @@ const formatDate = (value) => {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
+// SỬA: chỉ số đúng là parts[1] (tháng) và parts[0] (năm)
 const formatMonth = (value) => {
   if (!value) return "--";
 
@@ -100,7 +100,7 @@ const formatMonth = (value) => {
 
   if (parts.length !== 2) return value;
 
-  return `T${parts[2]}/${parts[0]}`;
+  return `T${parts[1]}/${parts[0]}`;
 };
 
 const formatMoney = (value) => {
@@ -138,6 +138,15 @@ const getGrowth = (current, previous) => {
     type: value > 0 ? "up" : value < 0 ? "down" : "equal",
     isNew: false,
   };
+};
+
+const getGrowthLabel = (growth) => {
+  if (growth.isNew) return "Mới";
+
+  const sign =
+    growth.type === "up" ? "+" : growth.type === "down" ? "-" : "";
+
+  return `${sign}${growth.value.toFixed(1)}%`;
 };
 
 // ======================================================
@@ -178,9 +187,9 @@ function StatCard({
           </p>
         </div>
 
+        {/* SỬA: template literal không còn bị ngắt dòng */}
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl $
-            {colors[color]}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${colors[color]}`}
         >
           <Icon size={21} />
         </div>
@@ -191,7 +200,9 @@ function StatCard({
           {growth.type === "up" ? (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
               <FiTrendingUp />
-              Tăng {growth.value.toFixed(1)}%
+              {growth.isNew
+                ? "Mới phát sinh"
+                : `Tăng ${growth.value.toFixed(1)}%`}
             </span>
           ) : growth.type === "down" ? (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-500">
@@ -209,6 +220,48 @@ function StatCard({
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+// ======================================================
+// THANH SO SÁNH HAI KỲ (CÙNG THANG ĐO)
+// ======================================================
+
+function CompareBars({ currentValue, previousValue, currentColor }) {
+  const current = Math.abs(Number(currentValue || 0));
+  const previous = Math.abs(Number(previousValue || 0));
+  const max = Math.max(current, previous, 1);
+
+  const rows = [
+    {
+      label: "Kỳ này",
+      value: current,
+      color: currentColor,
+    },
+    {
+      label: "Kỳ trước",
+      value: previous,
+      color: "bg-[#d9cbb8]",
+    },
+  ];
+
+  return (
+    <div className="mt-3 space-y-2">
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-center gap-3">
+          <span className="w-16 shrink-0 text-xs text-[#8b7968]">
+            {row.label}
+          </span>
+
+          <div className="h-3 flex-1 overflow-hidden rounded-full bg-[#eee6dc]">
+            <div
+              className={`h-full rounded-full transition-all ${row.color}`}
+              style={{ width: `${(row.value / max) * 100}%` }}
+            />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -590,6 +643,7 @@ export default function ThongKe() {
       return;
     }
 
+    setError("");
     setQuickFilter("custom");
     setAppliedFilter({ ...filter });
   };
@@ -705,12 +759,14 @@ export default function ThongKe() {
         "Doanh thu": Number(item.doanh_thu || 0),
       }));
 
+      // Top món và đơn hàng là dữ liệu toàn thời gian (không theo kỳ lọc)
       const dishRows = monBanChay.map((item, index) => ({
         "Xếp hạng": index + 1,
         "Tên món": item.ten_mon,
         "Danh mục": item.danh_muc || "",
         "Số lượng bán": Number(item.so_luong_ban || 0),
         "Doanh thu": Number(item.doanh_thu || 0),
+        "Ghi chú": index === 0 ? "Dữ liệu toàn thời gian" : "",
       }));
 
       const orderRows = donHang.map((item, index) => ({
@@ -719,49 +775,35 @@ export default function ThongKe() {
         "ID đơn gọi món": item.don_goi_mon_id,
         "ID bàn": item.ban_id,
         "Tạm tính": Number(item.tam_tinh || 0),
+        "Ghi chú": index === 0 ? "Dữ liệu toàn thời gian" : "",
       }));
 
       const workbook = XLSX.utils.book_new();
 
-      const addSheet = (rows, name) => {
-        const worksheet = XLSX.utils.aoa_to_sheet(rows);
-        XLSX.utils.book_append_sheet(workbook, worksheet, name);
+      const addAoaSheet = (rows, name) => {
+        XLSX.utils.book_append_sheet(
+          workbook,
+          XLSX.utils.aoa_to_sheet(rows),
+          name
+        );
       };
 
-      addSheet(overviewRows, "Tong quan");
+      const addJsonSheet = (rows, name) => {
+        XLSX.utils.book_append_sheet(
+          workbook,
+          XLSX.utils.json_to_sheet(rows),
+          name
+        );
+      };
 
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(dailyRows),
-        "Doanh thu ngay"
-      );
+      addAoaSheet(overviewRows, "Tong quan");
+      addJsonSheet(dailyRows, "Doanh thu ngay");
+      addJsonSheet(profitRows, "Loi nhuan");
+      addJsonSheet(monthlyRows, "Doanh thu thang");
+      addJsonSheet(dishRows, "Mon ban chay");
+      addJsonSheet(orderRows, "Don hang");
 
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(profitRows),
-        "Loi nhuan"
-      );
-
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(monthlyRows),
-        "Doanh thu thang"
-      );
-
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(dishRows),
-        "Mon ban chay"
-      );
-
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(orderRows),
-        "Don hang"
-      );
-
-      const fileName =
-        `Bao_cao_Com_Viet_${appliedFilter.tu_ngay}_${appliedFilter.den_ngay}.xlsx`;
+      const fileName = `Bao_cao_Com_Viet_${appliedFilter.tu_ngay}_${appliedFilter.den_ngay}.xlsx`;
 
       XLSX.writeFile(workbook, fileName);
     } catch (err) {
@@ -792,8 +834,16 @@ export default function ThongKe() {
   // RENDER
   // ====================================================
 
+  const previousPeriod = getPreviousPeriod(
+    appliedFilter.tu_ngay,
+    appliedFilter.den_ngay
+  );
+
   return (
-    <div className="min-h-screen bg-[#f8f5ef] p-4 md:p-6 lg:p-8">
+    <div
+      id="thong-ke-print"
+      className="min-h-screen bg-[#f8f5ef] p-4 md:p-6 lg:p-8"
+    >
       <div className="mx-auto max-w-[1600px] space-y-6">
 
         {/* HEADER */}
@@ -1101,20 +1151,9 @@ export default function ThongKe() {
 
                 {previousData && (
                   <span className="w-fit rounded-lg bg-[#f8f1e7] px-3 py-2 text-xs text-[#8b684b]">
-                    Kỳ trước:{" "}
-                    {formatDate(
-                      getPreviousPeriod(
-                        appliedFilter.tu_ngay,
-                        appliedFilter.den_ngay
-                      ).tu_ngay
-                    )}
+                    Kỳ trước: {formatDate(previousPeriod.tu_ngay)}
                     {" – "}
-                    {formatDate(
-                      getPreviousPeriod(
-                        appliedFilter.tu_ngay,
-                        appliedFilter.den_ngay
-                      ).den_ngay
-                    )}
+                    {formatDate(previousPeriod.den_ngay)}
                   </span>
                 )}
               </div>
@@ -1162,6 +1201,7 @@ export default function ThongKe() {
                   </div>
 
                   <div className="md:col-span-2">
+                    {/* Mức thay đổi doanh thu */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className="text-sm font-medium text-[#6b5547]">
                         Mức thay đổi doanh thu
@@ -1182,35 +1222,24 @@ export default function ThongKe() {
                           <FiArrowDownRight />
                         ) : null}
 
-                        {revenueGrowth.type === "up"
-                          ? "+"
-                          : revenueGrowth.type === "down"
-                            ? "-"
-                            : ""}
-                        {revenueGrowth.value.toFixed(1)}%
+                        {getGrowthLabel(revenueGrowth)}
                       </span>
                     </div>
 
-                    <div className="mt-3 h-3 overflow-hidden rounded-full bg-[#eee6dc]">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          revenueGrowth.type === "down"
-                            ? "bg-red-400"
-                            : "bg-gradient-to-r from-[#a67c52] to-[#c8a97e]"
-                        }`}
-                        style={{
-                          width: `${Math.min(revenueGrowth.value, 100)}%`,
-                        }}
-                      />
-                    </div>
+                    <CompareBars
+                      currentValue={tongQuan.doanh_thu}
+                      previousValue={previousOverview.doanh_thu}
+                      currentColor="bg-gradient-to-r from-[#a67c52] to-[#c8a97e]"
+                    />
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    {/* Mức thay đổi lợi nhuận */}
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
                       <p className="text-sm font-medium text-[#6b5547]">
                         Mức thay đổi lợi nhuận
                       </p>
 
                       <span
-                        className={`rounded-full px-3 py-1.5 text-sm font-bold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold ${
                           profitGrowth.type === "up"
                             ? "bg-emerald-50 text-emerald-700"
                             : profitGrowth.type === "down"
@@ -1218,27 +1247,21 @@ export default function ThongKe() {
                               : "bg-gray-100 text-gray-600"
                         }`}
                       >
-                        {profitGrowth.type === "up"
-                          ? "+"
-                          : profitGrowth.type === "down"
-                            ? "-"
-                            : ""}
-                        {profitGrowth.value.toFixed(1)}%
+                        {profitGrowth.type === "up" ? (
+                          <FiArrowUpRight />
+                        ) : profitGrowth.type === "down" ? (
+                          <FiArrowDownRight />
+                        ) : null}
+
+                        {getGrowthLabel(profitGrowth)}
                       </span>
                     </div>
 
-                    <div className="mt-3 h-3 overflow-hidden rounded-full bg-[#eee6dc]">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          profitGrowth.type === "down"
-                            ? "bg-red-400"
-                            : "bg-gradient-to-r from-emerald-500 to-emerald-300"
-                        }`}
-                        style={{
-                          width: `${Math.min(profitGrowth.value, 100)}%`,
-                        }}
-                      />
-                    </div>
+                    <CompareBars
+                      currentValue={tongLoiNhuan.loi_nhuan}
+                      previousValue={previousProfit}
+                      currentColor="bg-gradient-to-r from-emerald-500 to-emerald-300"
+                    />
                   </div>
                 </div>
               ) : (
@@ -1354,7 +1377,7 @@ export default function ThongKe() {
 
                       return (
                         <tr
-                          key={item.id}
+                          key={item.id ?? `${item.ten_mon}-${index}`}
                           className="transition hover:bg-[#fffaf3]"
                         >
                           <td className="px-5 py-4">
@@ -1468,7 +1491,7 @@ export default function ThongKe() {
                   <tbody className="divide-y divide-[#f0e8dd]">
                     {paginatedOrders.map((item, index) => (
                       <tr
-                        key={item.don_goi_mon_id}
+                        key={item.don_goi_mon_id ?? `${item.ma_don}-${index}`}
                         className="transition hover:bg-[#fffaf3]"
                       >
                         <td className="px-5 py-4 text-[#8b7968]">
@@ -1576,9 +1599,18 @@ export default function ThongKe() {
               visibility: hidden;
             }
 
-            #root,
-            #root * {
+            #thong-ke-print,
+            #thong-ke-print * {
               visibility: visible;
+            }
+
+            #thong-ke-print {
+              position: absolute;
+              left: 0;
+              top: 0;
+              width: 100%;
+              min-height: 0 !important;
+              background: white !important;
             }
 
             button,

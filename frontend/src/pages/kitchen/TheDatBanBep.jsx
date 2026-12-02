@@ -83,8 +83,24 @@ export default function TheDatBanBep({ booking, donDangCapNhat, onCapNhat }) {
                   <button
                     type="button"
                     disabled={!!donDangCapNhat || !itemId}
-                    onClick={() => onCapNhat(booking, item, canStart ? TRANG_THAI.DANG_LAM : TRANG_THAI.HOAN_THANH)}
-                    className={`inline-flex min-w-[170px] shrink-0 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${canStart ? "bg-blue-600 hover:bg-blue-700" : "bg-emerald-600 hover:bg-emerald-700"}`}
+                   onClick={() => {
+                            console.log("DEBUG MÓN ĐẶT TRƯỚC:", {
+                              bookingId: booking?.id,
+                              item,
+                              itemId: getBookingItemId(item),
+                              trangThaiCu: itemStatus,
+                              trangThaiMoi: canStart
+                                ? TRANG_THAI.DANG_LAM
+                                : TRANG_THAI.HOAN_THANH,
+                            });
+
+                            onCapNhat(
+                              booking,
+                              item,
+                              canStart ? TRANG_THAI.DANG_LAM : TRANG_THAI.HOAN_THANH
+                            );
+                          }}
+                  className={`inline-flex min-w-[170px] shrink-0 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${canStart ? "bg-blue-600 hover:bg-blue-700" : "bg-emerald-600 hover:bg-emerald-700"}`}
                   >
                     {isUpdating ? <FiLoader className="animate-spin" /> : canStart ? <FiPlay /> : <FiCheck />}
                     {isUpdating ? "Đang lưu..." : canStart ? "Bắt đầu chế biến" : "Hoàn thành món"}

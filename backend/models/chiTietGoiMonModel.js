@@ -685,10 +685,10 @@ const TRANG_THAI_DAT_TRUOC = {
   CHO: "cho_che_bien",
   DANG: "dang_che_bien",
   XONG: "hoan_thanh",
+  DA_PHUC_VU: "da_phuc_vu",
   DA_HUY: "da_huy",
   DA_CHUYEN: "da_chuyen_don",
 };
-
 // Lấy định mức nguyên liệu cho một dòng đặt trước (món lẻ hoặc combo).
 async function layDinhMucDatTruoc(conn, item) {
   const soPhan = Number(item.so_luong);
@@ -968,10 +968,15 @@ async function getBookingKitchenItems() {
 }
 
 async function updateBookingKitchenStatus(id, trangThai, nhanVienId = null) {
-  if (![TRANG_THAI_DAT_TRUOC.DANG, TRANG_THAI_DAT_TRUOC.XONG].includes(trangThai)) {
-    throw new Error("Trạng thái chế biến món đặt trước không hợp lệ.");
-  }
-
+  if (
+  ![
+    TRANG_THAI_DAT_TRUOC.DANG,
+    TRANG_THAI_DAT_TRUOC.XONG,
+    TRANG_THAI_DAT_TRUOC.DA_PHUC_VU,
+  ].includes(trangThai)
+) {
+  throw new Error("Trạng thái món đặt trước không hợp lệ.");
+}
   const conn = await db.getConnection();
   let warnings = [];
 
@@ -1000,7 +1005,38 @@ async function updateBookingKitchenStatus(id, trangThai, nhanVienId = null) {
     if (item.trang_thai === TRANG_THAI_DAT_TRUOC.DA_HUY) {
       throw new Error("Món đặt trước đã bị hủy.");
     }
+    // Xác nhận món đặt trước đã được mang ra phục vụ.
+if (trangThai === TRANG_THAI_DAT_TRUOC.DA_PHUC_VU) {
+  if (item.trang_thai === TRANG_THAI_DAT_TRUOC.DA_PHUC_VU) {
+    await conn.commit();
 
+    return {
+      id: Number(id),
+      trang_thai: TRANG_THAI_DAT_TRUOC.DA_PHUC_VU,
+      already_done: true,
+    };
+  }
+
+  if (item.trang_thai !== TRANG_THAI_DAT_TRUOC.XONG) {
+    throw new Error(
+      "Chỉ món đã hoàn thành chế biến mới được xác nhận đã phục vụ."
+    );
+  }
+
+  await conn.query(
+    `UPDATE chi_tiet_dat_ban
+     SET trang_thai = 'da_phuc_vu'
+     WHERE id = ?`,
+    [id]
+  );
+
+  await conn.commit();
+
+  return {
+    id: Number(id),
+    trang_thai: TRANG_THAI_DAT_TRUOC.DA_PHUC_VU,
+  };
+}
     if (trangThai === TRANG_THAI_DAT_TRUOC.DANG) {
       if (![TRANG_THAI_DAT_TRUOC.CHO, TRANG_THAI_DAT_TRUOC.DANG].includes(item.trang_thai)) {
         throw new Error("Chỉ món đang chờ mới có thể bắt đầu chế biến.");
@@ -1144,12 +1180,17 @@ async function addPreorderDishToOrder(orderId, data) {
       ]
     );
 
-    if (source.trang_thai === TRANG_THAI_DAT_TRUOC.CHO) {
-      await conn.query(
-        `UPDATE chi_tiet_dat_ban SET trang_thai = 'da_chuyen_don' WHERE id = ?`,
-        [preorderId]
-      );
-    }
+ if (
+  !String(source.trang_thai || "").trim() ||
+  source.trang_thai === TRANG_THAI_DAT_TRUOC.CHO
+) {
+  await conn.query(
+    `UPDATE chi_tiet_dat_ban
+     SET trang_thai = 'da_chuyen_don'
+     WHERE id = ?`,
+    [preorderId]
+  );
+}
 
     await conn.commit();
     return result.insertId;
@@ -1204,12 +1245,19 @@ async function addPreorderComboToOrder(orderId, data) {
       [values.map((v) => [...v, new Date()])]
     );
 
-    if (source.trang_thai === TRANG_THAI_DAT_TRUOC.CHO) {
-      await conn.query(
-        `UPDATE chi_tiet_dat_ban SET trang_thai = 'da_chuyen_don' WHERE id = ?`,
-        [preorderId]
-      );
-    }
+   const currentStatus = String(source.trang_thai || "").trim();
+
+if (
+  currentStatus === "" ||
+  currentStatus === TRANG_THAI_DAT_TRUOC.CHO
+) {
+  await conn.query(
+    `UPDATE chi_tiet_dat_ban
+     SET trang_thai = ?
+     WHERE id = ?`,
+    [TRANG_THAI_DAT_TRUOC.DA_CHUYEN, preorderId]
+  );
+}
 
     await conn.commit();
     return { combo_id: source.combo_id, chi_tiet_dat_ban_id: preorderId, so_mon: values.length };

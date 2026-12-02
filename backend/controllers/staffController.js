@@ -786,13 +786,18 @@ exports.updateBookingKitchenStatus = async (req, res) => {
       });
     }
 
-    if (!["dang_che_bien", "hoan_thanh"].includes(trangThai)) {
-      return res.status(400).json({
-        success: false,
-        message: "Trạng thái chế biến không hợp lệ.",
-      });
-    }
-
+   if (
+  ![
+    "dang_che_bien",
+    "hoan_thanh",
+    "da_phuc_vu",
+  ].includes(trangThai)
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Trạng thái món đặt trước không hợp lệ.",
+  });
+}
     const data = await chiTietModel.updateBookingKitchenStatus(
       id,
       trangThai,

@@ -20,17 +20,23 @@ import {
   FiPhone,
   FiFileText,
   FiAlertCircle,
+  FiDollarSign,
 } from "react-icons/fi";
 
-// VITE_API_URL thường có dạng: http://localhost:5000/api
+// =====================================================
+// CẤU HÌNH API
+// =====================================================
+
 const API_BASE = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 ).replace(/\/+$/, "");
 
-// Staff router đang chứa các API quản lý đơn gọi món
 const ORDER_API = `${API_BASE}/staff/don-hang`;
-
 const PAGE_SIZE = 8;
+
+// =====================================================
+// TRẠNG THÁI
+// =====================================================
 
 const STATUS_OPTIONS = [
   { value: "", label: "Tất cả trạng thái" },
@@ -73,7 +79,6 @@ const STATUS_CONFIG = {
     className: "bg-red-100 text-red-700",
     icon: FiXCircle,
   },
-
   da_thanh_toan: {
     label: "Đã thanh toán",
     className: "bg-green-100 text-green-700",
@@ -96,16 +101,17 @@ const STATUS_CONFIG = {
   },
 };
 
-const formatCurrency = (value) => {
-  const number = Number(value || 0);
+// =====================================================
+// HÀM HỖ TRỢ
+// =====================================================
 
-  return number.toLocaleString("vi-VN", {
+const formatCurrency = (value) => {
+  return Number(value || 0).toLocaleString("vi-VN", {
     style: "currency",
     currency: "VND",
   });
 };
 
-// Chuẩn hóa thời gian từ MySQL DATETIME
 const parseDateTime = (value) => {
   if (!value) return null;
 
@@ -116,21 +122,17 @@ const parseDateTime = (value) => {
   if (typeof value === "string") {
     const normalizedValue = value.trim().replace(" ", "T");
     const date = new Date(normalizedValue);
-
     return Number.isNaN(date.getTime()) ? null : date;
   }
 
   const date = new Date(value);
-
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-// Hiển thị ngày giờ
 const formatDate = (value) => {
   if (!value) return "Chưa có thời gian";
 
   const date = parseDateTime(value);
-
   if (!date) return String(value);
 
   return date.toLocaleString("vi-VN", {
@@ -143,7 +145,6 @@ const formatDate = (value) => {
   });
 };
 
-// Lấy ID đơn hàng
 const getOrderId = (order) =>
   order?.id ??
   order?.don_hang_id ??
@@ -151,7 +152,6 @@ const getOrderId = (order) =>
   order?.ma_don_hang ??
   null;
 
-// Lấy mã đơn
 const getOrderCode = (order) =>
   order?.ma_don_hang ??
   order?.ma_don ??
@@ -160,7 +160,6 @@ const getOrderCode = (order) =>
     ? `DH${String(getOrderId(order)).padStart(3, "0")}`
     : "—");
 
-// Lấy tên khách hàng
 const getCustomerName = (order) =>
   order?.ten_khach ??
   order?.ho_ten ??
@@ -168,7 +167,16 @@ const getCustomerName = (order) =>
   order?.khach_hang?.ho_ten ??
   "Khách tại bàn";
 
-// Lấy tên bàn
+const getCustomerPhone = (order) =>
+  order?.so_dien_thoai ??
+  order?.khach_hang?.so_dien_thoai ??
+  "";
+
+const getEmployeeName = (order) =>
+  order?.ten_nhan_vien ??
+  order?.nhan_vien?.ho_ten ??
+  "Chưa xác định";
+
 const getTableName = (order) =>
   order?.ma_ban ??
   order?.ten_ban ??
@@ -176,22 +184,21 @@ const getTableName = (order) =>
   order?.ban?.ma_ban ??
   "Chưa xác định";
 
-// Lấy trạng thái đơn
 const getOrderStatus = (order) =>
   order?.trang_thai ??
   order?.trang_thai_don ??
   order?.trang_thai_don_hang ??
   "";
 
-// Lấy tổng tiền
 const getOrderTotal = (order) =>
-  order?.tong_tien ??
-  order?.thanh_tien ??
-  order?.tong_thanh_toan ??
-  order?.tam_tinh ??
-  0;
+  Number(
+    order?.tong_tien ??
+    order?.hoa_don?.tong_tien ??
+    order?.tong_tien_mon ??
+    order?.tam_tinh ??
+    0
+  );
 
-// Lấy thời gian tạo đơn
 const getOrderDate = (order) =>
   order?.gio_mo ??
   order?.ngay_tao ??
@@ -205,7 +212,6 @@ const getOrderDate = (order) =>
   order?.ngay_gio_tao ??
   null;
 
-// Lấy danh sách món
 const getOrderItems = (order) => {
   const items =
     order?.chi_tiet_don_hang ??
@@ -218,7 +224,6 @@ const getOrderItems = (order) => {
   return Array.isArray(items) ? items : [];
 };
 
-// Lấy tên món
 const getItemName = (item) =>
   item?.ten_mon ??
   item?.ten_mon_an ??
@@ -228,17 +233,21 @@ const getItemName = (item) =>
   item?.ten ??
   "Món ăn";
 
-// Lấy số lượng
 const getItemQuantity = (item) =>
-  item?.so_luong ?? item?.quantity ?? 1;
+  Number(item?.so_luong ?? item?.quantity ?? 1);
 
-// Lấy đơn giá
 const getItemPrice = (item) =>
-  item?.don_gia ??
-  item?.gia_ban ??
-  item?.gia ??
-  item?.thanh_tien ??
-  0;
+  Number(
+    item?.don_gia ??
+    item?.gia_ban ??
+    item?.gia ??
+    item?.thanh_tien ??
+    0
+  );
+
+// =====================================================
+// COMPONENT TRẠNG THÁI
+// =====================================================
 
 function StatusBadge({ status }) {
   const config = STATUS_CONFIG[status] || {
@@ -259,6 +268,10 @@ function StatusBadge({ status }) {
   );
 }
 
+// =====================================================
+// COMPONENT THỐNG KÊ
+// =====================================================
+
 function StatCard({ title, value, icon: Icon, description }) {
   return (
     <div className="rounded-2xl border border-[#eee5d9] bg-white p-5 shadow-sm">
@@ -268,7 +281,9 @@ function StatCard({ title, value, icon: Icon, description }) {
           <p className="mt-2 text-2xl font-bold text-[#5c4033]">
             {value}
           </p>
-          <p className="mt-1 text-xs text-gray-400">{description}</p>
+          <p className="mt-1 text-xs text-gray-400">
+            {description}
+          </p>
         </div>
 
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f5f1ea] text-[#8b654b]">
@@ -278,6 +293,154 @@ function StatCard({ title, value, icon: Icon, description }) {
     </div>
   );
 }
+
+// =====================================================
+// COMPONENT CHI TIẾT THANH TOÁN
+// =====================================================
+
+function PaymentDetails({ order }) {
+  const invoice = order?.hoa_don;
+
+  if (!invoice) {
+    return (
+      <div className="rounded-xl border border-[#e8ded2] bg-[#fffaf3] p-4">
+        <h3 className="mb-4 flex items-center gap-2 font-bold text-lg text-[#5c4033]">
+          <FiDollarSign className="text-[#a67c52]" />
+          Chi tiết thanh toán
+        </h3>
+
+        <div className="flex justify-between gap-3 text-sm">
+          <span className="text-gray-600">
+            Tổng tiền món tạm tính
+          </span>
+
+          <span className="font-bold text-[#6b4b3e]">
+            {formatCurrency(
+              order?.tam_tinh ?? getOrderTotal(order)
+            )}
+          </span>
+        </div>
+
+        <p className="mt-3 text-xs text-amber-700">
+          Đơn hàng chưa có hóa đơn. Khuyến mãi, phụ thu và thuế
+          sẽ được cập nhật khi hóa đơn được tạo.
+        </p>
+      </div>
+    );
+  }
+
+  const tamTinh = Number(invoice.tam_tinh || 0);
+  const tienGiam = Number(invoice.tien_giam || 0);
+  const tienPhuThu = Number(invoice.tien_phu_thu || 0);
+  const tienThue = Number(invoice.tien_thue || 0);
+  const tienCoc = Number(invoice.tien_coc_da_tru || 0);
+  const tongTien = Number(invoice.tong_tien || 0);
+  const daThanhToan = Number(invoice.da_thanh_toan || 0);
+  const conPhaiTra = Math.max(0, tongTien - daThanhToan);
+
+  return (
+    <div className="rounded-xl border border-[#e8ded2] bg-[#fffaf3] p-4">
+      <h3 className="mb-4 flex items-center gap-2 font-bold text-lg text-[#5c4033]">
+        <FiDollarSign className="text-[#a67c52]" />
+        Chi tiết thanh toán
+      </h3>
+
+      {invoice.ma_hoa_don && (
+        <p className="mb-3 text-xs text-gray-500">
+          Mã hóa đơn:{" "}
+          <span className="font-semibold text-[#8b654b]">
+            {invoice.ma_hoa_don}
+          </span>
+        </p>
+      )}
+
+      <div className="space-y-3 text-sm">
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">Tổng tiền món</span>
+          <span className="font-medium">
+            {formatCurrency(tamTinh)}
+          </span>
+        </div>
+
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">Khuyến mãi</span>
+          <span className="font-medium text-green-700">
+            - {formatCurrency(tienGiam)}
+          </span>
+        </div>
+
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">
+            Phụ thu
+            {invoice.ty_le_phu_thu
+              ? ` (${Number(invoice.ty_le_phu_thu)}%)`
+              : ""}
+          </span>
+          <span className="font-medium">
+            {formatCurrency(tienPhuThu)}
+          </span>
+        </div>
+
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">
+            Thuế VAT
+            {invoice.ty_le_thue
+              ? ` (${Number(invoice.ty_le_thue)}%)`
+              : ""}
+          </span>
+          <span className="font-medium">
+            {formatCurrency(tienThue)}
+          </span>
+        </div>
+
+        <div className="flex justify-between gap-3">
+          <span className="text-gray-600">Tiền cọc đã trừ</span>
+          <span className="font-medium text-green-700">
+            - {formatCurrency(tienCoc)}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-4 border-t border-[#e8ded2] pt-4">
+        <div className="flex justify-between gap-3">
+          <span className="font-bold text-[#5c4033]">
+            Tổng hóa đơn
+          </span>
+
+          <span className="text-xl font-bold text-[#9a673c]">
+            {formatCurrency(tongTien)}
+          </span>
+        </div>
+
+        <div className="mt-3 flex justify-between gap-3 text-sm">
+          <span className="text-gray-600">Đã thanh toán</span>
+
+          <span className="font-semibold text-green-700">
+            {formatCurrency(daThanhToan)}
+          </span>
+        </div>
+
+        <div className="mt-2 flex justify-between gap-3 text-sm">
+          <span className="text-gray-600">
+            Còn phải thanh toán
+          </span>
+
+          <span
+            className={`font-bold ${
+              conPhaiTra > 0 ? "text-red-600" : "text-green-700"
+            }`}
+          >
+            {formatCurrency(conPhaiTra)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =====================================================
+// COMPONENT CHÍNH
+// =====================================================
 
 export default function DonHang() {
   const [orders, setOrders] = useState([]);
@@ -306,7 +469,10 @@ export default function DonHang() {
       : {};
   };
 
-  // Lấy danh sách đơn hàng
+  // =====================================================
+  // LẤY DANH SÁCH ĐƠN HÀNG
+  // =====================================================
+
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
@@ -319,13 +485,13 @@ export default function DonHang() {
 
       if (response.data?.success === false) {
         throw new Error(
-          response.data?.message || "Không thể lấy danh sách đơn hàng."
+          response.data?.message ||
+            "Không thể lấy danh sách đơn hàng."
         );
       }
 
       const result = response.data?.data;
 
-      // Kiểm tra dữ liệu thời gian API trả về
       console.log("DỮ LIỆU ĐƠN HÀNG:", result);
 
       setOrders(Array.isArray(result) ? result : []);
@@ -354,7 +520,10 @@ export default function DonHang() {
     fetchOrders();
   }, [fetchOrders]);
 
-  // Lọc đơn hàng
+  // =====================================================
+  // LỌC ĐƠN HÀNG
+  // =====================================================
+
   const filteredOrders = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
@@ -362,22 +531,20 @@ export default function DonHang() {
       const orderCode = String(getOrderCode(order)).toLowerCase();
       const customerName = String(getCustomerName(order)).toLowerCase();
       const tableName = String(getTableName(order)).toLowerCase();
-
-      const phone = String(
-        order?.so_dien_thoai ??
-          order?.khach_hang?.so_dien_thoai ??
-          ""
-      ).toLowerCase();
+      const phone = String(getCustomerPhone(order)).toLowerCase();
+      const employeeName = String(getEmployeeName(order)).toLowerCase();
 
       const matchesSearch =
         !keyword ||
         orderCode.includes(keyword) ||
         customerName.includes(keyword) ||
         tableName.includes(keyword) ||
-        phone.includes(keyword);
+        phone.includes(keyword) ||
+        employeeName.includes(keyword);
 
       const matchesStatus =
-        !statusFilter || getOrderStatus(order) === statusFilter;
+        !statusFilter ||
+        getOrderStatus(order) === statusFilter;
 
       let matchesDate = true;
 
@@ -407,23 +574,36 @@ export default function DonHang() {
     });
   }, [orders, search, statusFilter, dateFilter]);
 
-  // Thống kê
+  // =====================================================
+  // THỐNG KÊ
+  // =====================================================
+
   const statistics = useMemo(() => {
     return {
       total: orders.length,
+
       waiting: orders.filter((order) =>
-        ["chua_gui", "cho_che_bien"].includes(getOrderStatus(order))
+        ["chua_gui", "cho_che_bien"].includes(
+          getOrderStatus(order)
+        )
       ).length,
+
       processing: orders.filter(
         (order) => getOrderStatus(order) === "dang_che_bien"
       ).length,
+
       completed: orders.filter((order) =>
-        ["hoan_thanh", "da_phuc_vu"].includes(getOrderStatus(order))
+        ["hoan_thanh", "da_phuc_vu"].includes(
+          getOrderStatus(order)
+        )
       ).length,
     };
   }, [orders]);
 
-  // Phân trang
+  // =====================================================
+  // PHÂN TRANG
+  // =====================================================
+
   const totalPages = Math.max(
     1,
     Math.ceil(filteredOrders.length / PAGE_SIZE)
@@ -440,7 +620,10 @@ export default function DonHang() {
     setCurrentPage(1);
   }, [search, statusFilter, dateFilter]);
 
-  // Xem chi tiết đơn hàng
+  // =====================================================
+  // XEM CHI TIẾT ĐƠN HÀNG
+  // =====================================================
+
   const handleViewDetail = async (order) => {
     const id = getOrderId(order);
 
@@ -463,7 +646,8 @@ export default function DonHang() {
 
       if (response.data?.success === false) {
         throw new Error(
-          response.data?.message || "Không thể lấy chi tiết đơn hàng."
+          response.data?.message ||
+            "Không thể lấy chi tiết đơn hàng."
         );
       }
 
@@ -502,10 +686,15 @@ export default function DonHang() {
     ? getOrderItems(selectedOrder)
     : [];
 
+  // =====================================================
+  // GIAO DIỆN
+  // =====================================================
+
   return (
     <div className="min-h-screen bg-[#faf8f4] p-4 md:p-6">
       <div className="mx-auto max-w-[1500px] space-y-6">
-        {/* Tiêu đề */}
+
+        {/* TIÊU ĐỀ */}
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <p className="text-sm font-medium text-[#a67c52]">
@@ -535,18 +724,21 @@ export default function DonHang() {
           </button>
         </div>
 
-        {/* Thông báo lỗi */}
+        {/* THÔNG BÁO LỖI */}
         {error && (
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <FiAlertCircle className="mt-0.5 shrink-0" size={18} />
+
             <div>
-              <p className="font-semibold">Không thể tải đơn hàng</p>
+              <p className="font-semibold">
+                Không thể tải đơn hàng
+              </p>
               <p className="mt-1">{error}</p>
             </div>
           </div>
         )}
 
-        {/* Thống kê */}
+        {/* THỐNG KÊ */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Tổng đơn hàng"
@@ -577,11 +769,13 @@ export default function DonHang() {
           />
         </div>
 
-        {/* Bộ lọc */}
+        {/* BỘ LỌC */}
         <div className="rounded-2xl border border-[#eee5d9] bg-white p-4 shadow-sm md:p-5">
           <div className="mb-4 flex items-center gap-2 text-[#5c4033]">
             <FiFilter size={18} />
-            <h2 className="font-semibold">Tìm kiếm và lọc đơn hàng</h2>
+            <h2 className="font-semibold">
+              Tìm kiếm và lọc đơn hàng
+            </h2>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_auto]">
@@ -595,7 +789,7 @@ export default function DonHang() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm mã đơn, tên khách, số bàn..."
+                placeholder="Tìm mã đơn, tên khách, số điện thoại, nhân viên..."
                 className="w-full rounded-xl border border-[#e8dfd4] bg-[#fffdfa] py-3 pl-10 pr-4 text-sm outline-none transition focus:border-[#a67c52] focus:ring-2 focus:ring-[#a67c52]/10"
               />
             </div>
@@ -636,7 +830,7 @@ export default function DonHang() {
           </div>
         </div>
 
-        {/* Bảng đơn hàng */}
+        {/* BẢNG ĐƠN HÀNG */}
         <div className="overflow-hidden rounded-2xl border border-[#eee5d9] bg-white shadow-sm">
           <div className="flex flex-col justify-between gap-2 border-b border-[#eee5d9] p-5 sm:flex-row sm:items-center">
             <div>
@@ -657,7 +851,9 @@ export default function DonHang() {
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-gray-400">
               <FiRefreshCw className="mb-3 animate-spin" size={28} />
-              <p className="text-sm">Đang tải danh sách đơn hàng...</p>
+              <p className="text-sm">
+                Đang tải danh sách đơn hàng...
+              </p>
             </div>
           ) : paginatedOrders.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-20 text-center">
@@ -676,20 +872,17 @@ export default function DonHang() {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
+                <table className="w-full min-w-[1050px] text-left text-sm">
                   <thead className="bg-[#f8f5ef] text-xs uppercase text-[#806b5b]">
                     <tr>
                       <th className="px-5 py-4 font-semibold">Mã đơn</th>
                       <th className="px-5 py-4 font-semibold">Khách hàng</th>
+                      <th className="px-5 py-4 font-semibold">Nhân viên phục vụ</th>
                       <th className="px-5 py-4 font-semibold">Bàn</th>
                       <th className="px-5 py-4 font-semibold">Thời gian</th>
-                      <th className="px-5 py-4 text-right font-semibold">
-                        Tổng tiền
-                      </th>
+                      <th className="px-5 py-4 text-right font-semibold">Tổng hóa đơn</th>
                       <th className="px-5 py-4 font-semibold">Trạng thái</th>
-                      <th className="px-5 py-4 text-center font-semibold">
-                        Thao tác
-                      </th>
+                      <th className="px-5 py-4 text-center font-semibold">Thao tác</th>
                     </tr>
                   </thead>
 
@@ -714,10 +907,15 @@ export default function DonHang() {
                             </p>
 
                             <p className="mt-1 text-xs text-gray-400">
-                              {order?.so_dien_thoai ??
-                                order?.khach_hang?.so_dien_thoai ??
-                                "Khách tại nhà hàng"}
+                              {getCustomerPhone(order) || "Chưa có số điện thoại"}
                             </p>
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span className="inline-flex items-center gap-2 text-gray-600">
+                              <FiUser size={14} className="shrink-0 text-[#a67c52]" />
+                              {getEmployeeName(order)}
+                            </span>
                           </td>
 
                           <td className="px-5 py-4">
@@ -759,7 +957,7 @@ export default function DonHang() {
                 </table>
               </div>
 
-              {/* Phân trang */}
+              {/* PHÂN TRANG */}
               <div className="flex flex-col items-center justify-between gap-3 border-t border-[#eee5d9] px-5 py-4 sm:flex-row">
                 <p className="text-xs text-gray-500">
                   Trang {safePage} / {totalPages}
@@ -826,15 +1024,21 @@ export default function DonHang() {
         </div>
       </div>
 
-      {/* Modal chi tiết đơn hàng */}
+      {/* =====================================================
+          MODAL CHI TIẾT ĐƠN HÀNG
+      ===================================================== */}
+
       {(detailLoading || selectedOrder) && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 backdrop-blur-[2px] md:p-6"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeDetail();
+            if (e.target === e.currentTarget) {
+              closeDetail();
+            }
           }}
         >
           <div className="max-h-[92vh] w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            {/* HEADER MODAL */}
             <div className="flex items-center justify-between border-b border-[#eee5d9] bg-[#faf8f4] px-5 py-4 md:px-6">
               <div>
                 <h2 className="text-lg font-bold text-[#5c4033]">
@@ -870,10 +1074,10 @@ export default function DonHang() {
                   </div>
                 )}
 
-                {/* Thông tin chung */}
+                {/* THÔNG TIN CHUNG */}
                 <div className="grid grid-cols-1 gap-4 rounded-xl bg-[#faf8f4] p-4 sm:grid-cols-2">
                   <div className="flex items-start gap-3">
-                    <FiUser className="mt-1 text-[#a67c52]" size={18} />
+                    <FiUser className="mt-1 shrink-0 text-[#a67c52]" size={18} />
                     <div>
                       <p className="text-xs text-gray-400">Khách hàng</p>
                       <p className="mt-1 font-semibold text-gray-700">
@@ -883,19 +1087,27 @@ export default function DonHang() {
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiPhone className="mt-1 text-[#a67c52]" size={18} />
+                    <FiPhone className="mt-1 shrink-0 text-[#a67c52]" size={18} />
                     <div>
                       <p className="text-xs text-gray-400">Số điện thoại</p>
                       <p className="mt-1 font-semibold text-gray-700">
-                        {selectedOrder?.so_dien_thoai ??
-                          selectedOrder?.khach_hang?.so_dien_thoai ??
-                          "—"}
+                        {getCustomerPhone(selectedOrder) || "Chưa có số điện thoại"}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiMapPin className="mt-1 text-[#a67c52]" size={18} />
+                    <FiUser className="mt-1 shrink-0 text-[#a67c52]" size={18} />
+                    <div>
+                      <p className="text-xs text-gray-400">Nhân viên phục vụ</p>
+                      <p className="mt-1 font-semibold text-gray-700">
+                        {getEmployeeName(selectedOrder)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <FiMapPin className="mt-1 shrink-0 text-[#a67c52]" size={18} />
                     <div>
                       <p className="text-xs text-gray-400">Bàn ăn</p>
                       <p className="mt-1 font-semibold text-gray-700">
@@ -905,7 +1117,7 @@ export default function DonHang() {
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiCalendar className="mt-1 text-[#a67c52]" size={18} />
+                    <FiCalendar className="mt-1 shrink-0 text-[#a67c52]" size={18} />
                     <div>
                       <p className="text-xs text-gray-400">Thời gian tạo</p>
                       <p className="mt-1 font-semibold text-gray-700">
@@ -922,7 +1134,7 @@ export default function DonHang() {
                   </div>
                 </div>
 
-                {/* Danh sách món */}
+                {/* DANH SÁCH MÓN */}
                 <div>
                   <div className="mb-3 flex items-center gap-2">
                     <FiFileText className="text-[#a67c52]" size={18} />
@@ -943,6 +1155,7 @@ export default function DonHang() {
                             <th className="px-4 py-3 text-left">Tên món</th>
                             <th className="px-4 py-3 text-center">Số lượng</th>
                             <th className="px-4 py-3 text-right">Đơn giá</th>
+                            <th className="px-4 py-3 text-right">Thành tiền</th>
                           </tr>
                         </thead>
 
@@ -965,8 +1178,14 @@ export default function DonHang() {
                                 {getItemQuantity(item)}
                               </td>
 
-                              <td className="px-4 py-3 text-right font-medium text-[#6b4b3e]">
+                              <td className="px-4 py-3 text-right text-gray-600">
                                 {formatCurrency(getItemPrice(item))}
+                              </td>
+
+                              <td className="px-4 py-3 text-right font-semibold text-[#6b4b3e]">
+                                {formatCurrency(
+                                  getItemQuantity(item) * getItemPrice(item)
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -976,28 +1195,21 @@ export default function DonHang() {
                   )}
                 </div>
 
-                {/* Ghi chú và tổng tiền */}
-                <div className="space-y-3 rounded-xl border border-[#eee5d9] p-4">
-                  <div>
-                    <p className="text-xs text-gray-400">Ghi chú đơn hàng</p>
-                    <p className="mt-1 text-sm text-gray-700">
-                      {selectedOrder?.ghi_chu || "Không có ghi chú"}
-                    </p>
-                  </div>
+                {/* CHI TIẾT THANH TOÁN */}
+                <PaymentDetails order={selectedOrder} />
 
-                  <div className="border-t border-dashed border-[#e8dfd4] pt-3">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-gray-600">
-                        Tổng tiền
-                      </span>
+                {/* GHI CHÚ */}
+                <div className="rounded-xl border border-[#eee5d9] p-4">
+                  <p className="text-xs text-gray-400">
+                    Ghi chú đơn hàng
+                  </p>
 
-                      <span className="text-xl font-bold text-[#8b654b]">
-                        {formatCurrency(getOrderTotal(selectedOrder))}
-                      </span>
-                    </div>
-                  </div>
+                  <p className="mt-1 text-sm text-gray-700">
+                    {selectedOrder?.ghi_chu || "Không có ghi chú"}
+                  </p>
                 </div>
 
+                {/* ĐÓNG */}
                 <div className="flex justify-end">
                   <button
                     type="button"

@@ -1,6 +1,6 @@
 
 import { Routes, Route, Navigate } from "react-router-dom";
-
+import QrGoiMon from "./pages/qr/QrGoiMon";
 import AdminLayout from "./layouts/AdminLayout";
 import StaffLayout from "./layouts/StaffLayout";
 
@@ -51,6 +51,8 @@ import TraCuuDatBan from "./pages/user/TraCuuDatBan";
 export default function App() {
   return (
     <Routes>
+      {/* Khách gọi món bằng QR - không cần đăng nhập */}
+      <Route path="/qr/:token" element={<QrGoiMon />} />
       {/* Website khách hàng */}
       <Route element={<UserLayout />}>
         <Route path="/" element={<TrangChu />} />

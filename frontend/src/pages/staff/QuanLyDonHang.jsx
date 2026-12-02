@@ -79,12 +79,28 @@ const ITEM_STATUSES = [
 ];
 
 const getItemStatus = (status) =>
-  ITEM_STATUSES.find((item) => item.value === status) ||
-  ITEM_STATUSES[0];
-
+  ITEM_STATUSES.find((item) => item.value === status) || {
+    value: "khong_xac_dinh",
+    label: "Chưa xác định",
+    className: "bg-stone-100 text-stone-600 ring-stone-200",
+    dot: "bg-stone-400",
+  };
+// Gắn loại chi tiết để gọi đúng API khi cập nhật trạng thái.
+// chi_tiet: món gọi thêm tại bàn (chi_tiet_goi_mon)
+// mon_dat_truoc: món khách đã đặt trước cùng đặt bàn (chi_tiet_dat_ban)
 const getOrderItems = (order) => [
-  ...(Array.isArray(order?.chi_tiet) ? order.chi_tiet : []),
-  ...(Array.isArray(order?.mon_dat_truoc) ? order.mon_dat_truoc : []),
+  ...(Array.isArray(order?.chi_tiet)
+    ? order.chi_tiet.map((item) => ({
+        ...item,
+        loai_chi_tiet: "goi_mon",
+      }))
+    : []),
+  ...(Array.isArray(order?.mon_dat_truoc)
+    ? order.mon_dat_truoc.map((item) => ({
+        ...item,
+        loai_chi_tiet: "dat_truoc",
+      }))
+    : []),
 ];
 
 const getOrderProgress = (order) => {
@@ -412,11 +428,26 @@ export default function QuanLyDonHang() {
       setServingItemId(item.id);
       setMessage("");
 
-      // Cập nhật trạng thái món
-      await staffApi.updateKitchenStatus(
-        item.id,
-        "da_phuc_vu"
-      );
+      // Gọi đúng API theo nguồn của món:
+      // - Món gọi thêm: chi_tiet_goi_mon
+      // - Món đặt trước: chi_tiet_dat_ban
+      if (item.loai_chi_tiet === "dat_truoc") {
+        if (typeof staffApi.updateBookingKitchenStatus !== "function") {
+          throw new Error(
+            "staffApi chưa khai báo updateBookingKitchenStatus. Vui lòng bổ sung API món đặt trước."
+          );
+        }
+
+        await staffApi.updateBookingKitchenStatus(
+          item.id,
+          "da_phuc_vu"
+        );
+      } else {
+        await staffApi.updateKitchenStatus(
+          item.id,
+          "da_phuc_vu"
+        );
+      }
 
       // Tải lại danh sách đơn
       await load(true);

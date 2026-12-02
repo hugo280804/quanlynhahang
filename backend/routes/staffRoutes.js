@@ -164,9 +164,14 @@ router.get(
 );
 
 // Cập nhật trạng thái chế biến món đặt trước
+// router.put(
+//   "/dat-ban-chi-tiet/:itemId/trang-thai",
+//   ...chiBep,
+//   controller.updateBookingKitchenStatus
+// );
 router.put(
   "/dat-ban-chi-tiet/:itemId/trang-thai",
-  ...chiBep,
+  ...capNhatTrangThaiMon,
   controller.updateBookingKitchenStatus
 );
 

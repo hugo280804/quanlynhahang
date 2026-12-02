@@ -563,94 +563,111 @@ useEffect(() => {
   }
 
   // ========== TẠO ĐƠN ==========
-  async function createOrder() {
+async function createOrder() {
   if (!tableId) {
-    return setMessage({
-      type: "error",
-      text: "Vui lòng chọn bàn trước.",
-    });
+    setMessage({ type: "error", text: "Vui lòng chọn bàn." });
+    return;
   }
 
-  if (!employeeId || !Number.isFinite(Number(employeeId))) {
-    return setMessage({
-      type: "error",
-      text: "Không tìm thấy mã nhân viên. Vui lòng đăng nhập lại.",
-    });
+  if (!employeeId) {
+    setMessage({ type: "error", text: "Không xác định được nhân viên đăng nhập." });
+    return;
   }
 
-  // Đợi tải xong món đặt trước trước khi tạo đơn.
-  if (activeBooking && selectedPreItems === null) {
-    return setMessage({
-      type: "error",
-      text: "Đang tải món khách đặt trước, vui lòng thử lại sau.",
-    });
+  if (activeBooking && selectedPreItems == null) {
+    setMessage({ type: "error", text: "Đang tải món đặt trước, vui lòng thử lại." });
+    return;
   }
 
   setLoading(true);
   setMessage(null);
 
-  const noteToSave = note.trim();
-
   try {
+    const bookingId = activeBooking ? Number(activeBooking.id) : null;
+
+    // 1. Tạo đơn gọi món
     const response = await staffApi.createOrder({
       ban_id: Number(tableId),
       nhan_vien_id: Number(employeeId),
       so_khach: Number(activeBooking?.so_nguoi) || 1,
-      ghi_chu: noteToSave,
-
-      // Chỉ liên kết đơn đặt bàn, không sao chép món đặt trước.
-      dat_ban_id: activeBooking?.id || null,
+      ghi_chu: note.trim(),
+      dat_ban_id: bookingId,
     });
 
     const created = response.data?.data;
 
     if (!created?.id) {
-      throw new Error("Không nhận được thông tin đơn hàng sau khi tạo.");
+      throw new Error("Tạo đơn thất bại: không nhận được mã đơn.");
     }
 
-    let addedInfo = "";
+    let transferErrors = [];
 
-    // Khách đã vào bàn: cập nhật trạng thái đơn đặt.
-    if (activeBooking) {
-      const seatError = await markBookingSeated(
-        activeBooking.id,
-        created.id
-      );
+    // 2. Chuyển món đặt trước vào đơn gọi món
+    if (activeBooking && addPreItems && selectedPreItems?.length > 0) {
+      for (const item of selectedPreItems) {
+        try {
+          const payload = {
+            chi_tiet_dat_ban_id: Number(item.id),
+            so_luong: Number(item.so_luong) || 1,
+          };
 
-      if (seatError) {
-        addedInfo = ` Lưu ý: chưa cập nhật được trạng thái đơn đặt bàn (${seatError}).`;
+          if (item.combo_id || item.loai === "combo" || item.loai_chi_tiet === "combo") {
+            await staffApi.addCombo(created.id, {
+              ...payload,
+              combo_id: Number(item.combo_id || item.mon_an_id),
+            });
+          } else {
+            await staffApi.addItem(created.id, {
+              ...payload,
+              mon_an_id: Number(item.mon_an_id),
+            });
+          }
+        } catch (error) {
+          transferErrors.push(
+            `${getItemName(item)}: ${
+              error.response?.data?.message || error.message
+            }`
+          );
+        }
       }
     }
 
-    // Khách vãng lai: không đóng đơn đặt bàn sắp tới.
-    if (!activeBooking && selectedBooking) {
-      markWalkIn(created.id);
+    // 3. Đánh dấu khách đã nhận bàn
+    if (activeBooking) {
+      const seatError = await markBookingSeated(activeBooking.id, created.id);
+
+      if (seatError) {
+        transferErrors.push(`Cập nhật nhận bàn: ${seatError}`);
+      }
     }
 
-    // Lấy chi tiết đơn sau khi tạo.
-    let full = created;
-
-    try {
-      const detail = await staffApi.getOrder(created.id);
-      full = detail.data?.data || created;
-    } catch {
-      // Giữ dữ liệu đơn vừa tạo nếu tải chi tiết thất bại.
-    }
+    // 4. Tải lại đơn mới nhất
+    const detail = await staffApi.getOrder(created.id);
+    const full = detail.data?.data || created;
 
     setOrder(full);
     setTableId(String(full.ban_id ?? tableId));
 
-    const finalNote = full.ghi_chu ?? created.ghi_chu ?? noteToSave;
-
-    setNote(finalNote);
-    setSavedNote(finalNote);
-
     await loadData();
 
-    ok(`Đã tạo đơn thành công.${addedInfo} Bạn có thể chọn thêm món từ thực đơn.`);
+    if (transferErrors.length > 0) {
+      setMessage({
+        type: "error",
+        text: `Đơn đã tạo nhưng có lỗi: ${transferErrors.join("; ")}`,
+      });
+    } else {
+      setMessage({
+        type: "success",
+        text: "Tạo đơn gọi món thành công.",
+      });
+    }
+
     setTab("menu");
   } catch (error) {
-    fail(error, "Không tạo được đơn hàng.");
+    setMessage({
+      type: "error",
+      text: error.response?.data?.message || error.message || "Không thể tạo đơn.",
+    });
   } finally {
     setLoading(false);
   }

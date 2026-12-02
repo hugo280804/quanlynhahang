@@ -536,6 +536,8 @@ export default function ThanhToan() {
   const [lastReceipt, setLastReceipt] = useState(null);
   const [method, setMethod] = useState("tien_mat");
   const [customerMoney, setCustomerMoney] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [promos, setPromos] = useState([]);
   const [promoLoadError, setPromoLoadError] = useState("");
   const [selectedPromoId, setSelectedPromoId] = useState("");
@@ -797,7 +799,36 @@ export default function ThanhToan() {
     invoiceOrderForBooking,
     invoiceBookingLink,
   ]);
+useEffect(() => {
+  setCustomerName(
+    String(
+      booking?.ten_khach ||
+      selectedInvoice?.ten_khach ||
+      selectedOrder?.ten_khach ||
+      ""
+    )
+  );
 
+  setCustomerPhone(
+    String(
+      booking?.so_dien_thoai ||
+      selectedInvoice?.so_dien_thoai ||
+      selectedOrder?.so_dien_thoai ||
+      ""
+    )
+  );
+}, [
+  selectedKey,
+  booking?.id,
+  booking?.ten_khach,
+  booking?.so_dien_thoai,
+  selectedInvoice?.id,
+  selectedInvoice?.ten_khach,
+  selectedInvoice?.so_dien_thoai,
+  selectedOrder?.id,
+  selectedOrder?.ten_khach,
+  selectedOrder?.so_dien_thoai,
+]);
   // Khuyến mãi cho đơn đang chọn.
   const orderSubtotal = Number(selectedOrder?.tam_tinh || 0);
 
@@ -841,24 +872,31 @@ export default function ThanhToan() {
   }, [selectedKey]);
 
   // Tự chọn khuyến mãi có mức giảm cao nhất.
-  useEffect(() => {
-    if (!selectedOrder || promoTouchedRef.current) return;
+useEffect(() => {
+  if (!selectedOrder || promoTouchedRef.current) return;
 
-    const best = promoOptions
-      .filter(({ ev }) => ev.ok)
-      .sort((a, b) => b.ev.discount - a.ev.discount)[0];
+  // Tự động chọn khuyến mãi có mức giảm cao nhất
+  const best = promoOptions
+    .filter(({ ev }) => ev.ok)
+    .sort((a, b) => b.ev.discount - a.ev.discount)[0];
 
-    if (best) {
-      setSelectedPromoId(String(best.promo.id));
+  if (best) {
+    setSelectedPromoId(String(best.promo.id));
 
-      setPromoMessage({
-        type: "success",
-        text: `Tự động áp dụng ${best.promo.ma}: giảm ${formatMoney(
-          best.ev.discount
-        )}. Có thể đổi hoặc bỏ.`,
-      });
-    }
-  }, [selectedKey, promoOptions]);
+    setPromoMessage({
+      type: "success",
+      text: `Tự động áp dụng ${best.promo.ma}: giảm ${formatMoney(
+        best.ev.discount
+      )}. Có thể đổi hoặc bỏ.`,
+    });
+  } else {
+    setSelectedPromoId("");
+    setPromoMessage({
+      type: "info",
+      text: "Đơn hàng hiện không có khuyến mãi phù hợp.",
+    });
+  }
+}, [selectedKey, promoOptions, selectedOrder]);
 
   const handleApplyPromoCode = () => {
     promoTouchedRef.current = true;
@@ -1194,13 +1232,14 @@ const handlePay = async () => {
       );
     }
 
-    const paymentResponse = await staffApi.pay(invoiceToPay.id, {
-      so_tien: receivedAmount,
-      phuong_thuc: paymentMethod,
-      nguoi_thu_id: nguoiThuId,
-      dat_ban_id:
-        depositAmount > 0 ? bookingToPay?.id ?? null : null,
-    });
+const paymentResponse = await staffApi.pay(invoiceToPay.id, {
+  so_tien: receivedAmount,
+  phuong_thuc: paymentMethod,
+  nguoi_thu_id: nguoiThuId,
+  dat_ban_id: bookingToPay?.id ?? invoiceToPay.dat_ban_id ?? null,
+  ten_khach: customerName.trim(),
+  so_dien_thoai: customerPhone.trim(),
+});
 
     if (paymentResponse?.data?.success === false) {
       throw new Error(
@@ -2136,15 +2175,54 @@ const handlePay = async () => {
                   </div>
 
                   {/* XÁC NHẬN THANH TOÁN */}
-                  <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5 shadow-sm">
-                    <h3 className="mb-4 font-bold">
-                      Xác nhận thanh toán
-                    </h3>
+                      <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5 shadow-sm">
+  <h3 className="mb-4 font-bold">
+    Xác nhận thanh toán
+  </h3>
 
-                    <label className="mb-2 block text-sm font-medium">
-                      Phương thức thanh toán
-                    </label>
+  {/* THÔNG TIN KHÁCH HÀNG */}
+  <div className="mb-5 space-y-3 rounded-xl border border-[#e9dfd3] bg-[#fcfaf7] p-4">
+    <h4 className="text-sm font-bold text-[#805d3e]">
+      Thông tin khách hàng
+    </h4>
 
+    {/* TÊN KHÁCH HÀNG */}
+    <div>
+      <label className="mb-1.5 block text-sm font-medium">
+        Tên khách hàng
+      </label>
+
+      <input
+        type="text"
+        value={customerName}
+        onChange={(e) => setCustomerName(e.target.value)}
+        placeholder="Nhập tên khách hàng"
+        className="w-full rounded-xl border border-[#e2d5c7] bg-white px-4 py-3 text-sm outline-none focus:border-[#b18a61] focus:ring-2 focus:ring-[#b18a61]/15"
+      />
+    </div>
+
+    {/* SỐ ĐIỆN THOẠI */}
+    <div>
+      <label className="mb-1.5 block text-sm font-medium">
+        Số điện thoại
+      </label>
+
+      <input
+        type="tel"
+        value={customerPhone}
+        onChange={(e) => setCustomerPhone(e.target.value)}
+        placeholder="Nhập số điện thoại"
+        className="w-full rounded-xl border border-[#e2d5c7] bg-white px-4 py-3 text-sm outline-none focus:border-[#b18a61] focus:ring-2 focus:ring-[#b18a61]/15"
+      />
+    </div>
+  </div>
+
+  {/* PHƯƠNG THỨC THANH TOÁN */}
+  <label className="mb-2 block text-sm font-medium">
+    Phương thức thanh toán
+  </label>
+
+  {/* Giữ nguyên phần chọn phương thức thanh toán hiện tại ở bên dưới */}
                     <div className="grid grid-cols-2 gap-3">
                       <button
                         type="button"

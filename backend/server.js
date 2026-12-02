@@ -25,7 +25,7 @@ const thongKeRoutes = require("./routes/thongKeRoutes");
 const caiDatRoutes = require("./routes/caiDatRoutes");
 const sepayRoutes = require("./routes/sepayRoutes");
 const lienHeRoutes = require("./routes/lienHeRoutes");
-
+const qrBanRoutes = require("./routes/qrBanRoutes");
 // Middleware
 app.use(cors());
 app.use(express.json());
@@ -81,6 +81,7 @@ app.use("/api/khuyen-mai", khuyenMaiRoutes);
 
 app.use("/api/khach-hang", khachHangRoutes);
 
+
 app.use("/api/dat-ban", datBanRoutes);
 console.log("KHO ROUTER:", typeof KhoNguyenLieuRoutes);
 
@@ -104,6 +105,7 @@ app.use("/api/lien-he", lienHeRoutes);
 // URL cấu hình trên SePay: https://TEN-MIEN/api/webhook/sepay
 app.use("/api/webhook", sepayRoutes);
 
+app.use("/api/qr-ban", qrBanRoutes);
 app.use(
   "/uploads",
   express.static(path.join(__dirname, "uploads"))

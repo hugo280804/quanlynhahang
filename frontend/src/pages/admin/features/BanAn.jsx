@@ -1,5 +1,5 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 
 const API_URL = `${import.meta.env.VITE_API_URL}/ban-an`;
 const AREA_API_URL = `${import.meta.env.VITE_API_URL}/khu-vuc`;
@@ -293,6 +293,12 @@ function Field({ label, htmlFor, required, children }) {
 export default function BanAn() {
   const [tables, setTables] = useState([]);
   const [khuVucList, setKhuVucList] = useState([]);
+
+  // QUẢN LÝ MÃ QR
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [selectedQrTable, setSelectedQrTable] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrError, setQrError] = useState("");
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Tất cả");
@@ -781,850 +787,1082 @@ export default function BanAn() {
       setDeletingAreaId(null);
     }
   }
+// =====================================================
+// QUẢN LÝ MÃ QR BÀN
+// =====================================================
+
+const handleCreateQr = async (table) => {
+  if (!table?.id) {
+    setQrError("Không tìm thấy thông tin bàn.");
+    return;
+  }
+
+  setQrError("");
+  setQrLoading(true);
+
+  try {
+    let token = table.qr_token;
+    let qrUrl = "";
+
+    // Nếu chưa có token thì yêu cầu backend tạo
+    if (!token) {
+      const staffToken = sessionStorage.getItem("token");
+
+      if (!staffToken) {
+        throw new Error(
+          "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại."
+        );
+      }
+
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL}/qr-ban/ban/${encodeURIComponent(
+          table.id
+        )}/tao-token`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${staffToken}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      const result = await readResponse(response);
+
+      if (!response.ok || result?.success === false) {
+        throw new Error(
+          getErrorMessage(result, "Không thể tạo mã QR cho bàn.")
+        );
+      }
+
+      token = result?.data?.token;
+      qrUrl = result?.data?.url || "";
+
+      if (!token) {
+        throw new Error("Backend không trả về mã QR.");
+      }
+
+      // Cập nhật danh sách bàn
+      setTables((current) =>
+        current.map((item) =>
+          String(item.id) === String(table.id)
+            ? { ...item, qr_token: token }
+            : item
+        )
+      );
+    }
+
+    // Nếu bàn đã có token nhưng chưa có URL
+    if (!qrUrl) {
+      qrUrl = `${window.location.origin}/qr/${token}`;
+    }
+
+    setSelectedQrTable({
+      ...table,
+      qr_token: token,
+      qr_url: qrUrl,
+    });
+
+    setQrModalOpen(true);
+  } catch (error) {
+    setQrError(error.message || "Có lỗi khi tạo mã QR.");
+  } finally {
+    setQrLoading(false);
+  }
+};
+
+const handleCopyQrLink = async () => {
+  if (!selectedQrTable?.qr_url) return;
+
+  try {
+    await navigator.clipboard.writeText(selectedQrTable.qr_url);
+    setNotice("Đã sao chép đường dẫn QR.");
+  } catch {
+    setNotice("Không thể sao chép đường dẫn QR.");
+  }
+};
+
+const handlePrintQr = () => {
+  if (!selectedQrTable?.qr_token) return;
+
+  const printWindow = window.open(
+    "",
+    "_blank",
+    "width=600,height=700"
+  );
+
+  if (!printWindow) {
+    setNotice("Trình duyệt đã chặn cửa sổ in.");
+    return;
+  }
+
+  const qrElement = document.getElementById("qr-code-print");
+
+  if (!qrElement) {
+    printWindow.close();
+    setNotice("Không tìm thấy hình ảnh QR.");
+    return;
+  }
+
+  const svg = qrElement.innerHTML;
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html lang="vi">
+      <head>
+        <meta charset="UTF-8" />
+        <title>QR bàn ${selectedQrTable.ma_ban}</title>
+        <style>
+          body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 30px;
+          }
+
+          .qr-wrapper {
+            display: inline-block;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+          }
+
+          svg {
+            width: 260px;
+            height: 260px;
+          }
+
+          p {
+            color: #555;
+            font-size: 14px;
+          }
+        </style>
+      </head>
+
+      <body>
+        <h2>CƠM VIỆT</h2>
+        <h3>Bàn ${selectedQrTable.ma_ban}</h3>
+
+        <div class="qr-wrapper">
+          ${svg}
+        </div>
+
+        <p>Quét mã QR để xem thực đơn và gọi món</p>
+
+        <script>
+          window.onload = function() {
+            window.print();
+          };
+        </script>
+      </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+};
+
 
   // GIAO DIỆN
 
-  return (
-    <div className="min-h-screen bg-[#f7f4ee] p-3 text-stone-800 sm:p-5 lg:p-7">
-      <div className="mx-auto max-w-[1600px] space-y-5 sm:space-y-6">
+  
+return (
+  <div className="min-h-screen bg-[#f7f4ee] p-3 text-stone-800 sm:p-5 lg:p-7">
+    <div className="mx-auto max-w-[1600px] space-y-5 sm:space-y-6">
 
-        {/* THÔNG BÁO */}
-        {notice && (
-          <div
-            role="status"
-            className="flex items-start justify-between gap-3 rounded-xl border border-[#e7d6bd] bg-[#fffaf2] px-4 py-3 text-sm text-[#604432]"
-          >
-            <span>{notice}</span>
-
-            <button
-              type="button"
-              onClick={() => setNotice("")}
-              className="shrink-0 rounded-lg px-2 text-lg hover:bg-[#f5eee3]"
-              aria-label="Đóng thông báo"
-            >
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* KHU VỰC THU GỌN */}
-        <section className="overflow-hidden rounded-2xl border border-[#e8dfd2] bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-            <button
-              type="button"
-              onClick={() => setShowAreas((prev) => !prev)}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
-              aria-expanded={showAreas}
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5eee3] text-[#795638]">
-                <Icon name="table" />
-              </div>
-
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-bold text-[#493326]">
-                    Khu vực nhà hàng
-                  </h2>
-
-                  <span className="rounded-full bg-[#f5eee3] px-2.5 py-1 text-xs font-semibold text-[#795638]">
-                    {khuVucList.length} khu vực
-                  </span>
-                </div>
-
-                <p className="mt-0.5 text-xs text-stone-500">
-                  Phân chia tầng và vị trí bàn ăn
-                </p>
-              </div>
-
-              <span className="ml-auto shrink-0 text-stone-400">
-                <Icon
-                  name="chevron"
-                  className={`h-4 w-4 transition-transform ${
-                    showAreas ? "rotate-180" : ""
-                  }`}
-                />
-              </span>
-            </button>
-
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={loadAreas}
-                disabled={loadingAreas}
-                title="Làm mới khu vực"
-                className={`${buttonClass} border border-[#e5dbcf] px-3 text-[#604432] hover:bg-[#faf5ed]`}
-              >
-                <Icon
-                  name="refresh"
-                  className={`h-4 w-4 ${loadingAreas ? "animate-spin" : ""}`}
-                />
-                <span className="hidden sm:inline">Làm mới</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={openCreateArea}
-                className={`${buttonClass} bg-[#5c4033] px-3.5 text-white hover:bg-[#463025]`}
-              >
-                <span className="text-lg leading-none">+</span>
-                Thêm khu vực
-              </button>
-            </div>
-          </div>
-
-          {showAreas && (
-            <div className="border-t border-[#eee6dc] bg-[#fcfaf6] p-4 sm:p-5">
-              {areaError && (
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  <span>{areaError}</span>
-
-                  <button
-                    type="button"
-                    onClick={loadAreas}
-                    className="font-semibold underline"
-                  >
-                    Thử lại
-                  </button>
-                </div>
-              )}
-
-              {loadingAreas ? (
-                <div className="py-8 text-center text-sm text-stone-500">
-                  Đang tải danh sách khu vực...
-                </div>
-              ) : khuVucList.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#dfd1be] bg-white px-4 py-8 text-center">
-                  <Icon
-                    name="location"
-                    className="mx-auto h-8 w-8 text-[#a67c52]"
-                  />
-
-                  <p className="mt-3 font-semibold text-[#493326]">
-                    Chưa có khu vực nào
-                  </p>
-
-                  <p className="mt-1 text-sm text-stone-500">
-                    Tạo khu vực trước khi thêm bàn ăn.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={openCreateArea}
-                    className={`${buttonClass} mt-4 bg-[#5c4033] text-white hover:bg-[#463025]`}
-                  >
-                    + Tạo khu vực đầu tiên
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {khuVucList.map((area) => {
-                    const tableCount = getTableCount(area.id);
-                    const deleting = deletingAreaId === area.id;
-
-                    return (
-                      <article
-                        key={area.id}
-                        className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e9e0d4] bg-white p-3.5 transition hover:border-[#c8a97e] hover:shadow-sm"
-                      >
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f5eee3] text-[#795638]">
-                          <Icon name="table" />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-sm font-bold text-[#493326]">
-                            {area.ten}
-                          </h3>
-
-                          <p className="mt-1 truncate text-xs text-stone-500">
-                            {area.mo_ta || "Chưa có mô tả"}
-                          </p>
-
-                          <span className="mt-2 inline-flex rounded-md bg-[#f7f2e9] px-2 py-1 text-xs font-semibold text-[#795638]">
-                            {tableCount} bàn
-                          </span>
-                        </div>
-
-                        <div className="flex shrink-0 flex-col gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditArea(area)}
-                            disabled={deleting}
-                            title="Sửa khu vực"
-                            aria-label={`Sửa khu vực ${area.ten}`}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#795638] transition hover:bg-[#f5eee3] disabled:opacity-50"
-                          >
-                            <Icon name="edit" className="h-4 w-4" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteArea(area)}
-                            disabled={deleting}
-                            title="Xóa khu vực"
-                            aria-label={`Xóa khu vực ${area.ten}`}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-red-500 transition hover:bg-red-50 disabled:opacity-50"
-                          >
-                            {deleting ? (
-                              <span className="text-xs">...</span>
-                            ) : (
-                              <Icon name="trash" className="h-4 w-4" />
-                            )}
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* THỐNG KÊ */}
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Tổng số bàn"
-            value={stats.total}
-            description="Tất cả bàn trong hệ thống"
-            color="bg-[#f5eee3] text-[#8a6543]"
-            icon="table"
-          />
-
-          <StatCard
-            title="Bàn trống"
-            value={stats.empty}
-            description="Sẵn sàng đón khách"
-            color="bg-emerald-50 text-emerald-700"
-            icon="check"
-          />
-
-          <StatCard
-            title="Đang phục vụ"
-            value={stats.serving}
-            description="Bàn đang có khách"
-            color="bg-amber-50 text-amber-700"
-            icon="serving"
-          />
-
-          <StatCard
-            title="Đã đặt"
-            value={stats.reserved}
-            description="Bàn được đặt trước"
-            color="bg-blue-50 text-blue-700"
-            icon="calendar"
-          />
-        </section>
-
-        {/* NÚT THÊM BÀN */}
-        <div className="flex justify-end">
+      {/* THÔNG BÁO */}
+      {notice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-xl border border-[#e7d6bd] bg-[#fffaf2] px-4 py-3 text-sm text-[#604432]"
+        >
+          <span>{notice}</span>
           <button
             type="button"
-            onClick={openCreate}
-            disabled={loadingAreas || khuVucList.length === 0}
-            className={`${buttonClass} bg-[#5c4033] px-5 py-3 text-white shadow-sm hover:bg-[#463025]`}
+            onClick={() => setNotice("")}
+            className="shrink-0 rounded-lg px-2 text-lg hover:bg-[#f5eee3]"
+            aria-label="Đóng thông báo"
           >
-            <span className="text-xl leading-none">+</span>
-            Thêm bàn mới
+            ×
           </button>
         </div>
+      )}
 
-        {/* DANH SÁCH BÀN */}
-        <section className="overflow-hidden rounded-2xl border border-[#e9e0d4] bg-white shadow-sm">
-          <div className="border-b border-[#eee6dc] p-4 sm:p-5">
-            <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-              <div>
-                <h2 className="text-lg font-bold text-[#493326] sm:text-xl">
-                  Danh sách bàn ăn
-                </h2>
-
-                <p className="mt-1 text-sm text-stone-500">
-                  Quản lý trạng thái và thông tin bàn.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
-                  <Icon
-                    name="search"
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
-                  />
-
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Tìm mã bàn, khu vực..."
-                    aria-label="Tìm kiếm bàn ăn"
-                    className={`${inputClass} pl-10`}
-                  />
-                </div>
-
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  aria-label="Lọc theo trạng thái"
-                  className={`${inputClass} sm:w-48`}
-                >
-                  <option value="Tất cả">Tất cả trạng thái</option>
-
-                  {STATUS_OPTIONS.map((status) => (
-                    <option key={status.value} value={status.value}>
-                      {status.label}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex shrink-0 items-center rounded-xl border border-[#e5dbcf] bg-[#fffdf9] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("grid")}
-                    title="Xem dạng thẻ"
-                    aria-label="Xem dạng thẻ"
-                    aria-pressed={viewMode === "grid"}
-                    className={`flex h-9 w-10 items-center justify-center rounded-lg transition ${
-                      viewMode === "grid"
-                        ? "bg-[#5c4033] text-white"
-                        : "text-stone-500 hover:bg-stone-100"
-                    }`}
-                  >
-                    <Icon name="grid" className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("list")}
-                    title="Xem dạng bảng"
-                    aria-label="Xem dạng bảng"
-                    aria-pressed={viewMode === "list"}
-                    className={`flex h-9 w-10 items-center justify-center rounded-lg transition ${
-                      viewMode === "list"
-                        ? "bg-[#5c4033] text-white"
-                        : "text-stone-500 hover:bg-stone-100"
-                    }`}
-                  >
-                    <Icon name="list" className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* LỖI TẢI DỮ LIỆU */}
-          {error && (
-            <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 sm:m-5">
-              <p className="font-semibold">
-                Không tải được dữ liệu bàn ăn
-              </p>
-
-              <p className="mt-1">{error}</p>
-
-              <button
-                type="button"
-                onClick={loadTables}
-                className="mt-3 rounded-lg bg-red-700 px-3 py-2 font-semibold text-white hover:bg-red-800"
-              >
-                Thử lại
-              </button>
-            </div>
-          )}
-
-          {/* ĐANG TẢI */}
-          {loading ? (
-            <div className="flex min-h-64 flex-col items-center justify-center gap-3 p-8">
-              <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#eadfce] border-t-[#5c4033]" />
-
-              <p className="text-sm text-stone-500">
-                Đang tải dữ liệu bàn ăn...
-              </p>
-            </div>
-          ) : !error && filteredTables.length === 0 ? (
-            /* KHÔNG CÓ DỮ LIỆU */
-            <div className="flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f5eee3] text-[#8a6543]">
-                <Icon name="table" className="h-7 w-7" />
-              </div>
-
-              <h3 className="mt-4 font-bold text-[#493326]">
-                {tables.length === 0
-                  ? "Chưa có bàn ăn"
-                  : "Không tìm thấy bàn phù hợp"}
-              </h3>
-
-              <p className="mt-2 max-w-sm text-sm text-stone-500">
-                {tables.length === 0
-                  ? "Thêm bàn mới để bắt đầu quản lý."
-                  : "Thử thay đổi từ khóa hoặc bộ lọc trạng thái."}
-              </p>
-
-              {tables.length === 0 && khuVucList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={openCreate}
-                  className={`${buttonClass} mt-5 bg-[#5c4033] text-white hover:bg-[#463025]`}
-                >
-                  + Thêm bàn đầu tiên
-                </button>
-              )}
-            </div>
-          ) : !error && viewMode === "grid" ? (
-            /* XEM DẠNG THẺ */
-            <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-              {paginatedTables.map((table) => (
-                <article
-                  key={table.id}
-                  className="group min-w-0 rounded-2xl border border-[#e9e0d4] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#c8a97e] hover:shadow-md"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f5eee3] text-[#8a6543]">
-                      <Icon name="table" className="h-6 w-6" />
-                    </div>
-
-                    <StatusBadge status={table.trang_thai} />
-                  </div>
-
-                  <h3 className="mt-4 break-words text-xl font-bold text-[#493326]">
-                    {table.ma_ban}
-                  </h3>
-
-                  <div className="mt-3 space-y-2.5 text-sm text-stone-500">
-                    <p className="flex items-start gap-2">
-                      <Icon
-                        name="location"
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#a67c52]"
-                      />
-
-                      <span className="break-words">
-                        {getAreaName(table)}
-                      </span>
-                    </p>
-
-                    <p className="flex items-center gap-2">
-                      <Icon
-                        name="users"
-                        className="h-4 w-4 shrink-0 text-[#a67c52]"
-                      />
-
-                      Sức chứa: {table.suc_chua} người
-                    </p>
-
-                    {table.ghi_chu && (
-                      <p className="break-words border-t border-[#f0e9df] pt-2 text-xs leading-5">
-                        {table.ghi_chu}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex gap-2 border-t border-[#f0e9df] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(table)}
-                      className={`${buttonClass} flex-1 border border-[#e5dbcf] px-3 py-2 text-[#604432] hover:bg-[#faf5ed]`}
-                    >
-                      <Icon name="edit" className="h-4 w-4" />
-                      Sửa
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(table)}
-                      disabled={deletingTableId === table.id}
-                      title="Xóa bàn"
-                      aria-label={`Xóa bàn ${table.ma_ban}`}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-100 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                    >
-                      {deletingTableId === table.id ? (
-                        <span>...</span>
-                      ) : (
-                        <Icon name="trash" className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : !error ? (
-            /* XEM DẠNG BẢNG */
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-[#faf7f1] text-xs uppercase tracking-wider text-stone-500">
-                  <tr>
-                    <th className="px-5 py-4">Mã bàn</th>
-                    <th className="px-5 py-4">Khu vực</th>
-                    <th className="px-5 py-4">Sức chứa</th>
-                    <th className="px-5 py-4">Trạng thái</th>
-                    <th className="px-5 py-4">Ghi chú</th>
-                    <th className="px-5 py-4 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-[#f0e9df]">
-                  {paginatedTables.map((table) => (
-                    <tr
-                      key={table.id}
-                      className="transition hover:bg-[#fffcf7]"
-                    >
-                      <td className="px-5 py-4 font-bold text-[#493326]">
-                        {table.ma_ban}
-                      </td>
-
-                      <td className="px-5 py-4 text-stone-600">
-                        {getAreaName(table)}
-                      </td>
-
-                      <td className="px-5 py-4 text-stone-600">
-                        {table.suc_chua} người
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <StatusBadge status={table.trang_thai} />
-                      </td>
-
-                      <td className="max-w-48 truncate px-5 py-4 text-stone-500">
-                        {table.ghi_chu || "—"}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(table)}
-                            className="rounded-lg border border-[#e5dbcf] px-3 py-2 font-medium text-[#604432] hover:bg-[#faf5ed]"
-                          >
-                            Sửa
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(table)}
-                            disabled={deletingTableId === table.id}
-                            className="rounded-lg border border-red-100 px-3 py-2 font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            {deletingTableId === table.id
-                              ? "Đang xóa..."
-                              : "Xóa"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          {/* FOOTER VÀ PHÂN TRANG */}
-          {!loading && !error && (
-            <footer className="border-t border-[#eee6dc] bg-[#fffdf9] px-4 py-4 sm:px-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-
-                {/* THÔNG TIN SỐ LƯỢNG */}
-                <div className="text-sm text-stone-500">
-                  Hiển thị{" "}
-                  <span className="font-bold text-[#493326]">
-                    {startItem}-{endItem}
-                  </span>{" "}
-                  trong tổng số{" "}
-                  <span className="font-bold text-[#493326]">
-                    {filteredTables.length}
-                  </span>{" "}
-                  bàn
-
-                  {filteredTables.length !== tables.length && (
-                    <span>
-                      {" "}(đã lọc từ {tables.length} bàn)
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-
-                  {/* CÁC NÚT CHUYỂN TRANG */}
-                  {totalPages > 1 && (
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => goToPage(currentPage - 1)}
-                        disabled={currentPage === 1}
-                        className="flex h-9 items-center gap-1 rounded-lg border border-[#e5dbcf] px-3 text-sm font-medium text-[#604432] transition hover:bg-[#f5eee3] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <span>‹</span>
-                        <span className="hidden sm:inline">Trước</span>
-                      </button>
-
-                      {Array.from(
-                        { length: totalPages },
-                        (_, index) => index + 1
-                      ).map((page) => (
-                        <button
-                          key={page}
-                          type="button"
-                          onClick={() => goToPage(page)}
-                          aria-current={
-                            currentPage === page ? "page" : undefined
-                          }
-                          className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
-                            currentPage === page
-                              ? "bg-[#5c4033] text-white shadow-sm"
-                              : "border border-[#e5dbcf] bg-white text-[#604432] hover:bg-[#f5eee3]"
-                          }`}
-                        >
-                          {page}
-                        </button>
-                      ))}
-
-                      <button
-                        type="button"
-                        onClick={() => goToPage(currentPage + 1)}
-                        disabled={currentPage === totalPages}
-                        className="flex h-9 items-center gap-1 rounded-lg border border-[#e5dbcf] px-3 text-sm font-medium text-[#604432] transition hover:bg-[#f5eee3] disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <span className="hidden sm:inline">Sau</span>
-                        <span>›</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {/* LÀM MỚI */}
-                  <button
-                    type="button"
-                    onClick={loadTables}
-                    disabled={loading}
-                    className="inline-flex items-center justify-center gap-2 self-start rounded-lg px-3 py-2 text-sm font-semibold text-[#604432] transition hover:bg-[#f5eee3] disabled:opacity-50 sm:self-auto"
-                  >
-                    <Icon
-                      name="refresh"
-                      className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                    />
-
-                    Làm mới dữ liệu
-                  </button>
-                </div>
-              </div>
-
-              {totalPages > 1 && (
-                <p className="mt-2 text-center text-xs text-stone-400 lg:text-right">
-                  Trang {currentPage} / {totalPages} · Mỗi trang{" "}
-                  {ITEMS_PER_PAGE} bàn
-                </p>
-              )}
-            </footer>
-          )}
-        </section>
-      </div>
-
-      {/* MODAL THÊM / SỬA BÀN */}
-      {modalOpen && (
-        <Modal
-          title={editingId != null ? "Cập nhật bàn ăn" : "Thêm bàn ăn mới"}
-          onClose={() => {
-            if (!saving) setModalOpen(false);
-          }}
+      {/* LỖI QR */}
+      {qrError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
-          <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
-            {areaError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                {areaError}
+          <span>{qrError}</span>
+          <button
+            type="button"
+            onClick={() => setQrError("")}
+            className="shrink-0 font-bold"
+            aria-label="Đóng thông báo lỗi QR"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
+      {/* KHU VỰC THU GỌN */}
+      <section className="overflow-hidden rounded-2xl border border-[#e8dfd2] bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+          <button
+            type="button"
+            onClick={() => setShowAreas((prev) => !prev)}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            aria-expanded={showAreas}
+          >
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f5eee3] text-[#795638]">
+              <Icon name="table" />
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-bold text-[#493326]">
+                  Khu vực nhà hàng
+                </h2>
+                <span className="rounded-full bg-[#f5eee3] px-2.5 py-1 text-xs font-semibold text-[#795638]">
+                  {khuVucList.length} khu vực
+                </span>
+              </div>
+
+              <p className="mt-0.5 text-xs text-stone-500">
+                Phân chia tầng và vị trí bàn ăn
+              </p>
+            </div>
+
+            <span className="ml-auto shrink-0 text-stone-400">
+              <Icon
+                name="chevron"
+                className={`h-4 w-4 transition-transform ${
+                  showAreas ? "rotate-180" : ""
+                }`}
+              />
+            </span>
+          </button>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAreas}
+              disabled={loadingAreas}
+              title="Làm mới khu vực"
+              className={`${buttonClass} border border-[#e5dbcf] px-3 text-[#604432] hover:bg-[#faf5ed]`}
+            >
+              <Icon
+                name="refresh"
+                className={`h-4 w-4 ${loadingAreas ? "animate-spin" : ""}`}
+              />
+              <span className="hidden sm:inline">Làm mới</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openCreateArea}
+              className={`${buttonClass} bg-[#5c4033] px-3.5 text-white hover:bg-[#463025]`}
+            >
+              <span className="text-lg leading-none">+</span>
+              Thêm khu vực
+            </button>
+          </div>
+        </div>
+
+        {showAreas && (
+          <div className="border-t border-[#eee6dc] bg-[#fcfaf6] p-4 sm:p-5">
+            {areaError && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <span>{areaError}</span>
                 <button
                   type="button"
                   onClick={loadAreas}
-                  className="ml-2 font-bold underline"
+                  className="font-semibold underline"
                 >
-                  Tải lại
+                  Thử lại
                 </button>
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Mã bàn" htmlFor="ma_ban" required>
-                <input
-                  id="ma_ban"
-                  name="ma_ban"
-                  value={form.ma_ban}
-                  onChange={updateField}
-                  required
-                  maxLength={50}
-                  placeholder="Ví dụ: B01"
-                  className={inputClass}
+            {loadingAreas ? (
+              <div className="py-8 text-center text-sm text-stone-500">
+                Đang tải danh sách khu vực...
+              </div>
+            ) : khuVucList.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#dfd1be] bg-white px-4 py-8 text-center">
+                <Icon
+                  name="location"
+                  className="mx-auto h-8 w-8 text-[#a67c52]"
                 />
-              </Field>
-
-              <Field label="Khu vực" htmlFor="khu_vuc_id" required>
-                <select
-                  id="khu_vuc_id"
-                  name="khu_vuc_id"
-                  value={form.khu_vuc_id}
-                  onChange={updateField}
-                  required
-                  disabled={loadingAreas || khuVucList.length === 0}
-                  className={inputClass}
+                <p className="mt-3 font-semibold text-[#493326]">
+                  Chưa có khu vực nào
+                </p>
+                <p className="mt-1 text-sm text-stone-500">
+                  Tạo khu vực trước khi thêm bàn ăn.
+                </p>
+                <button
+                  type="button"
+                  onClick={openCreateArea}
+                  className={`${buttonClass} mt-4 bg-[#5c4033] text-white hover:bg-[#463025]`}
                 >
-                  <option value="">
-                    {loadingAreas
-                      ? "Đang tải khu vực..."
-                      : khuVucList.length
-                        ? "-- Chọn khu vực --"
-                        : "Chưa có khu vực"}
-                  </option>
+                  + Tạo khu vực đầu tiên
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {khuVucList.map((area) => {
+                  const tableCount = getTableCount(area.id);
+                  const deleting = deletingAreaId === area.id;
 
-                  {khuVucList.map((area) => (
-                    <option key={area.id} value={String(area.id)}>
-                      {area.ten}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+                  return (
+                    <article
+                      key={area.id}
+                      className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e9e0d4] bg-white p-3.5 transition hover:border-[#c8a97e] hover:shadow-sm"
+                    >
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f5eee3] text-[#795638]">
+                        <Icon name="table" />
+                      </div>
 
-              <Field label="Sức chứa" htmlFor="suc_chua" required>
-                <input
-                  id="suc_chua"
-                  name="suc_chua"
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={form.suc_chua}
-                  onChange={updateField}
-                  required
-                  className={inputClass}
-                />
-              </Field>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-bold text-[#493326]">
+                          {area.ten}
+                        </h3>
+                        <p className="mt-1 truncate text-xs text-stone-500">
+                          {area.mo_ta || "Chưa có mô tả"}
+                        </p>
+                        <span className="mt-2 inline-flex rounded-md bg-[#f7f2e9] px-2 py-1 text-xs font-semibold text-[#795638]">
+                          {tableCount} bàn
+                        </span>
+                      </div>
 
-              <Field label="Trạng thái" htmlFor="trang_thai">
-                <select
-                  id="trang_thai"
-                  name="trang_thai"
-                  value={form.trang_thai}
-                  onChange={updateField}
-                  required
-                  className={inputClass}
-                >
-                  {STATUS_OPTIONS.map((status) => (
-                    <option key={status.value} value={status.value}>
-                      {status.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+                      <div className="flex shrink-0 flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditArea(area)}
+                          disabled={deleting}
+                          title="Sửa khu vực"
+                          aria-label={`Sửa khu vực ${area.ten}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#795638] transition hover:bg-[#f5eee3] disabled:opacity-50"
+                        >
+                          <Icon name="edit" className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteArea(area)}
+                          disabled={deleting}
+                          title="Xóa khu vực"
+                          aria-label={`Xóa khu vực ${area.ten}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-red-500 transition hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {deleting ? (
+                            <span className="text-xs">...</span>
+                          ) : (
+                            <Icon name="trash" className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* THỐNG KÊ */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Tổng số bàn"
+          value={stats.total}
+          description="Tất cả bàn trong hệ thống"
+          color="bg-[#f5eee3] text-[#8a6543]"
+          icon="table"
+        />
+        <StatCard
+          title="Bàn trống"
+          value={stats.empty}
+          description="Sẵn sàng đón khách"
+          color="bg-emerald-50 text-emerald-700"
+          icon="check"
+        />
+        <StatCard
+          title="Đang phục vụ"
+          value={stats.serving}
+          description="Bàn đang có khách"
+          color="bg-amber-50 text-amber-700"
+          icon="serving"
+        />
+        <StatCard
+          title="Đã đặt"
+          value={stats.reserved}
+          description="Bàn được đặt trước"
+          color="bg-blue-50 text-blue-700"
+          icon="calendar"
+        />
+      </section>
+
+      {/* NÚT THÊM BÀN */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={openCreate}
+          disabled={loadingAreas || khuVucList.length === 0}
+          className={`${buttonClass} bg-[#5c4033] px-5 py-3 text-white shadow-sm hover:bg-[#463025]`}
+        >
+          <span className="text-xl leading-none">+</span>
+          Thêm bàn mới
+        </button>
+      </div>
+
+      {/* DANH SÁCH BÀN */}
+      <section className="overflow-hidden rounded-2xl border border-[#e9e0d4] bg-white shadow-sm">
+        <div className="border-b border-[#eee6dc] p-4 sm:p-5">
+          <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
+            <div>
+              <h2 className="text-lg font-bold text-[#493326] sm:text-xl">
+                Danh sách bàn ăn
+              </h2>
+              <p className="mt-1 text-sm text-stone-500">
+                Quản lý trạng thái và thông tin bàn.
+              </p>
             </div>
 
-            <Field label="Ghi chú" htmlFor="ghi_chu">
-              <textarea
-                id="ghi_chu"
-                name="ghi_chu"
-                value={form.ghi_chu}
-                onChange={updateField}
-                rows={3}
-                maxLength={500}
-                placeholder="Nhập ghi chú cho bàn nếu có..."
-                className={`${inputClass} resize-y`}
-              />
-            </Field>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
+                <Icon
+                  name="search"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Tìm mã bàn, khu vực..."
+                  aria-label="Tìm kiếm bàn ăn"
+                  className={`${inputClass} pl-10`}
+                />
+              </div>
 
-            <div className="flex flex-col-reverse gap-3 border-t border-[#eee6dc] pt-5 sm:flex-row sm:justify-end">
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                aria-label="Lọc theo trạng thái"
+                className={`${inputClass} sm:w-48`}
+              >
+                <option value="Tất cả">Tất cả trạng thái</option>
+                {STATUS_OPTIONS.map((status) => (
+                  <option key={status.value} value={status.value}>
+                    {status.label}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex shrink-0 items-center rounded-xl border border-[#e5dbcf] bg-[#fffdf9] p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  title="Xem dạng thẻ"
+                  aria-label="Xem dạng thẻ"
+                  aria-pressed={viewMode === "grid"}
+                  className={`flex h-9 w-10 items-center justify-center rounded-lg transition ${
+                    viewMode === "grid"
+                      ? "bg-[#5c4033] text-white"
+                      : "text-stone-500 hover:bg-stone-100"
+                  }`}
+                >
+                  <Icon name="grid" className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  title="Xem dạng bảng"
+                  aria-label="Xem dạng bảng"
+                  aria-pressed={viewMode === "list"}
+                  className={`flex h-9 w-10 items-center justify-center rounded-lg transition ${
+                    viewMode === "list"
+                      ? "bg-[#5c4033] text-white"
+                      : "text-stone-500 hover:bg-stone-100"
+                  }`}
+                >
+                  <Icon name="list" className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* LỖI TẢI DỮ LIỆU */}
+        {error && (
+          <div className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 sm:m-5">
+            <p className="font-semibold">Không tải được dữ liệu bàn ăn</p>
+            <p className="mt-1">{error}</p>
+            <button
+              type="button"
+              onClick={loadTables}
+              className="mt-3 rounded-lg bg-red-700 px-3 py-2 font-semibold text-white hover:bg-red-800"
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        {/* ĐANG TẢI */}
+        {loading ? (
+          <div className="flex min-h-64 flex-col items-center justify-center gap-3 p-8">
+            <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#eadfce] border-t-[#5c4033]" />
+            <p className="text-sm text-stone-500">
+              Đang tải dữ liệu bàn ăn...
+            </p>
+          </div>
+        ) : !error && filteredTables.length === 0 ? (
+          <div className="flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f5eee3] text-[#8a6543]">
+              <Icon name="table" className="h-7 w-7" />
+            </div>
+            <h3 className="mt-4 font-bold text-[#493326]">
+              {tables.length === 0
+                ? "Chưa có bàn ăn"
+                : "Không tìm thấy bàn phù hợp"}
+            </h3>
+            <p className="mt-2 max-w-sm text-sm text-stone-500">
+              {tables.length === 0
+                ? "Thêm bàn mới để bắt đầu quản lý."
+                : "Thử thay đổi từ khóa hoặc bộ lọc trạng thái."}
+            </p>
+            {tables.length === 0 && khuVucList.length > 0 && (
               <button
                 type="button"
-                disabled={saving}
-                onClick={() => setModalOpen(false)}
-                className={`${buttonClass} border border-[#e5dbcf] text-stone-600 hover:bg-stone-50`}
+                onClick={openCreate}
+                className={`${buttonClass} mt-5 bg-[#5c4033] text-white hover:bg-[#463025]`}
               >
-                Hủy
+                + Thêm bàn đầu tiên
               </button>
-
-              <button
-                type="submit"
-                disabled={
-                  saving || loadingAreas || khuVucList.length === 0
-                }
-                className={`${buttonClass} bg-[#5c4033] px-6 text-white hover:bg-[#463025]`}
+            )}
+          </div>
+        ) : !error && viewMode === "grid" ? (
+          <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            {paginatedTables.map((table) => (
+              <article
+                key={table.id}
+                className="group min-w-0 rounded-2xl border border-[#e9e0d4] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#c8a97e] hover:shadow-md"
               >
-                {saving
-                  ? "Đang lưu..."
-                  : editingId != null
-                    ? "Lưu thay đổi"
-                    : "Thêm bàn"}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f5eee3] text-[#8a6543]">
+                    <Icon name="table" className="h-6 w-6" />
+                  </div>
+                  <StatusBadge status={table.trang_thai} />
+                </div>
+
+                <h3 className="mt-4 break-words text-xl font-bold text-[#493326]">
+                  {table.ma_ban}
+                </h3>
+
+                <div className="mt-3 space-y-2.5 text-sm text-stone-500">
+                  <p className="flex items-start gap-2">
+                    <Icon
+                      name="location"
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#a67c52]"
+                    />
+                    <span className="break-words">
+                      {getAreaName(table)}
+                    </span>
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Icon
+                      name="users"
+                      className="h-4 w-4 shrink-0 text-[#a67c52]"
+                    />
+                    Sức chứa: {table.suc_chua} người
+                  </p>
+                  {table.ghi_chu && (
+                    <p className="break-words border-t border-[#f0e9df] pt-2 text-xs leading-5">
+                      {table.ghi_chu}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-[#f0e9df] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => handleCreateQr(table)}
+                    disabled={qrLoading}
+                    className={`${buttonClass} flex-1 border border-[#d8c4a8] px-3 py-2 text-[#795638] hover:bg-[#f5eee3] disabled:opacity-50`}
+                  >
+                    <span>▦</span>
+                    QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(table)}
+                    className={`${buttonClass} flex-1 border border-[#e5dbcf] px-3 py-2 text-[#604432] hover:bg-[#faf5ed]`}
+                  >
+                    <Icon name="edit" className="h-4 w-4" />
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(table)}
+                    disabled={deletingTableId === table.id}
+                    title="Xóa bàn"
+                    aria-label={`Xóa bàn ${table.ma_ban}`}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-100 text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                  >
+                    {deletingTableId === table.id ? (
+                      <span>...</span>
+                    ) : (
+                      <Icon name="trash" className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : !error ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-[#faf7f1] text-xs uppercase tracking-wider text-stone-500">
+                <tr>
+                  <th className="px-5 py-4">Mã bàn</th>
+                  <th className="px-5 py-4">Khu vực</th>
+                  <th className="px-5 py-4">Sức chứa</th>
+                  <th className="px-5 py-4">Trạng thái</th>
+                  <th className="px-5 py-4">Ghi chú</th>
+                  <th className="px-5 py-4 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f0e9df]">
+                {paginatedTables.map((table) => (
+                  <tr
+                    key={table.id}
+                    className="transition hover:bg-[#fffcf7]"
+                  >
+                    <td className="px-5 py-4 font-bold text-[#493326]">
+                      {table.ma_ban}
+                    </td>
+                    <td className="px-5 py-4 text-stone-600">
+                      {getAreaName(table)}
+                    </td>
+                    <td className="px-5 py-4 text-stone-600">
+                      {table.suc_chua} người
+                    </td>
+                    <td className="px-5 py-4">
+                      <StatusBadge status={table.trang_thai} />
+                    </td>
+                    <td className="max-w-48 truncate px-5 py-4 text-stone-500">
+                      {table.ghi_chu || "—"}
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCreateQr(table)}
+                          disabled={qrLoading}
+                          className="rounded-lg border border-[#d8c4a8] px-3 py-2 font-medium text-[#795638] hover:bg-[#f5eee3] disabled:opacity-50"
+                        >
+                          QR
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(table)}
+                          className="rounded-lg border border-[#e5dbcf] px-3 py-2 font-medium text-[#604432] hover:bg-[#faf5ed]"
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(table)}
+                          disabled={deletingTableId === table.id}
+                          className="rounded-lg border border-red-100 px-3 py-2 font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {deletingTableId === table.id
+                            ? "Đang xóa..."
+                            : "Xóa"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        {/* FOOTER VÀ PHÂN TRANG */}
+        {!loading && !error && (
+          <footer className="border-t border-[#eee6dc] bg-[#fffdf9] px-4 py-4 sm:px-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="text-sm text-stone-500">
+                Hiển thị{" "}
+                <span className="font-bold text-[#493326]">
+                  {startItem}-{endItem}
+                </span>{" "}
+                trong tổng số{" "}
+                <span className="font-bold text-[#493326]">
+                  {filteredTables.length}
+                </span>{" "}
+                bàn
+                {filteredTables.length !== tables.length && (
+                  <span> (đã lọc từ {tables.length} bàn)</span>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                {totalPages > 1 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => goToPage(currentPage - 1)}
+                      disabled={currentPage === 1}
+                      className="flex h-9 items-center gap-1 rounded-lg border border-[#e5dbcf] px-3 text-sm font-medium text-[#604432] transition hover:bg-[#f5eee3] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span>‹</span>
+                      <span className="hidden sm:inline">Trước</span>
+                    </button>
+
+                    {Array.from(
+                      { length: totalPages },
+                      (_, index) => index + 1
+                    ).map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        onClick={() => goToPage(page)}
+                        aria-current={
+                          currentPage === page ? "page" : undefined
+                        }
+                        className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
+                          currentPage === page
+                            ? "bg-[#5c4033] text-white shadow-sm"
+                            : "border border-[#e5dbcf] bg-white text-[#604432] hover:bg-[#f5eee3]"
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      onClick={() => goToPage(currentPage + 1)}
+                      disabled={currentPage === totalPages}
+                      className="flex h-9 items-center gap-1 rounded-lg border border-[#e5dbcf] px-3 text-sm font-medium text-[#604432] transition hover:bg-[#f5eee3] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span className="hidden sm:inline">Sau</span>
+                      <span>›</span>
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={loadTables}
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-2 self-start rounded-lg px-3 py-2 text-sm font-semibold text-[#604432] transition hover:bg-[#f5eee3] disabled:opacity-50 sm:self-auto"
+                >
+                  <Icon
+                    name="refresh"
+                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                  />
+                  Làm mới dữ liệu
+                </button>
+              </div>
+            </div>
+
+            {totalPages > 1 && (
+              <p className="mt-2 text-center text-xs text-stone-400 lg:text-right">
+                Trang {currentPage} / {totalPages} · Mỗi trang{" "}
+                {ITEMS_PER_PAGE} bàn
+              </p>
+            )}
+          </footer>
+        )}
+      </section>
+    </div>
+
+    {/* MODAL THÊM / SỬA BÀN */}
+    {modalOpen && (
+      <Modal
+        title={editingId != null ? "Cập nhật bàn ăn" : "Thêm bàn ăn mới"}
+        onClose={() => {
+          if (!saving) setModalOpen(false);
+        }}
+      >
+        <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
+          {areaError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {areaError}
+              <button
+                type="button"
+                onClick={loadAreas}
+                className="ml-2 font-bold underline"
+              >
+                Tải lại
               </button>
             </div>
-          </form>
-        </Modal>
-      )}
+          )}
 
-      {/* MODAL THÊM / SỬA KHU VỰC */}
-      {areaModalOpen && (
-        <Modal
-          title={
-            editingAreaId != null
-              ? "Cập nhật khu vực"
-              : "Thêm khu vực mới"
-          }
-          onClose={() => {
-            if (!savingArea) setAreaModalOpen(false);
-          }}
-        >
-          <form
-            onSubmit={handleAreaSubmit}
-            className="space-y-5 p-5 sm:p-6"
-          >
-            <Field label="Tên khu vực" htmlFor="area_ten" required>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Mã bàn" htmlFor="ma_ban" required>
               <input
-                id="area_ten"
-                name="ten"
-                value={areaForm.ten}
-                onChange={(event) =>
-                  setAreaForm((current) => ({
-                    ...current,
-                    ten: event.target.value,
-                  }))
-                }
+                id="ma_ban"
+                name="ma_ban"
+                value={form.ma_ban}
+                onChange={updateField}
                 required
-                maxLength={100}
-                placeholder="Ví dụ: Tầng trệt, Tầng 1, VIP..."
+                maxLength={50}
+                placeholder="Ví dụ: B01"
                 className={inputClass}
               />
             </Field>
 
-            <Field label="Mô tả" htmlFor="area_mo_ta">
-              <textarea
-                id="area_mo_ta"
-                name="mo_ta"
-                value={areaForm.mo_ta}
-                onChange={(event) =>
-                  setAreaForm((current) => ({
-                    ...current,
-                    mo_ta: event.target.value,
-                  }))
-                }
-                rows={4}
-                maxLength={500}
-                placeholder="Nhập mô tả khu vực nếu có..."
-                className={`${inputClass} resize-y`}
+            <Field label="Khu vực" htmlFor="khu_vuc_id" required>
+              <select
+                id="khu_vuc_id"
+                name="khu_vuc_id"
+                value={form.khu_vuc_id}
+                onChange={updateField}
+                required
+                disabled={loadingAreas || khuVucList.length === 0}
+                className={inputClass}
+              >
+                <option value="">
+                  {loadingAreas
+                    ? "Đang tải khu vực..."
+                    : khuVucList.length
+                      ? "-- Chọn khu vực --"
+                      : "Chưa có khu vực"}
+                </option>
+                {khuVucList.map((area) => (
+                  <option key={area.id} value={String(area.id)}>
+                    {area.ten}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Sức chứa" htmlFor="suc_chua" required>
+              <input
+                id="suc_chua"
+                name="suc_chua"
+                type="number"
+                min="1"
+                max="100"
+                value={form.suc_chua}
+                onChange={updateField}
+                required
+                className={inputClass}
               />
             </Field>
 
-            <div className="flex flex-col-reverse gap-3 border-t border-[#eee6dc] pt-5 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                disabled={savingArea}
-                onClick={() => setAreaModalOpen(false)}
-                className={`${buttonClass} border border-[#e5dbcf] text-stone-600 hover:bg-stone-50`}
+            <Field label="Trạng thái" htmlFor="trang_thai">
+              <select
+                id="trang_thai"
+                name="trang_thai"
+                value={form.trang_thai}
+                onChange={updateField}
+                required
+                className={inputClass}
               >
-                Hủy
-              </button>
+                {STATUS_OPTIONS.map((status) => (
+                  <option key={status.value} value={status.value}>
+                    {status.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
 
-              <button
-                type="submit"
-                disabled={savingArea}
-                className={`${buttonClass} bg-[#5c4033] px-6 text-white hover:bg-[#463025]`}
+          <Field label="Ghi chú" htmlFor="ghi_chu">
+            <textarea
+              id="ghi_chu"
+              name="ghi_chu"
+              value={form.ghi_chu}
+              onChange={updateField}
+              rows={3}
+              maxLength={500}
+              placeholder="Nhập ghi chú cho bàn nếu có..."
+              className={`${inputClass} resize-y`}
+            />
+          </Field>
+
+          <div className="flex flex-col-reverse gap-3 border-t border-[#eee6dc] pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setModalOpen(false)}
+              className={`${buttonClass} border border-[#e5dbcf] text-stone-600 hover:bg-stone-50`}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={saving || loadingAreas || khuVucList.length === 0}
+              className={`${buttonClass} bg-[#5c4033] px-6 text-white hover:bg-[#463025]`}
+            >
+              {saving
+                ? "Đang lưu..."
+                : editingId != null
+                  ? "Lưu thay đổi"
+                  : "Thêm bàn"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    )}
+
+    {/* MODAL THÊM / SỬA KHU VỰC */}
+    {areaModalOpen && (
+      <Modal
+        title={
+          editingAreaId != null
+            ? "Cập nhật khu vực"
+            : "Thêm khu vực mới"
+        }
+        onClose={() => {
+          if (!savingArea) setAreaModalOpen(false);
+        }}
+      >
+        <form
+          onSubmit={handleAreaSubmit}
+          className="space-y-5 p-5 sm:p-6"
+        >
+          <Field label="Tên khu vực" htmlFor="area_ten" required>
+            <input
+              id="area_ten"
+              name="ten"
+              value={areaForm.ten}
+              onChange={(event) =>
+                setAreaForm((current) => ({
+                  ...current,
+                  ten: event.target.value,
+                }))
+              }
+              required
+              maxLength={100}
+              placeholder="Ví dụ: Tầng trệt, Tầng 1, VIP..."
+              className={inputClass}
+            />
+          </Field>
+
+          <Field label="Mô tả" htmlFor="area_mo_ta">
+            <textarea
+              id="area_mo_ta"
+              name="mo_ta"
+              value={areaForm.mo_ta}
+              onChange={(event) =>
+                setAreaForm((current) => ({
+                  ...current,
+                  mo_ta: event.target.value,
+                }))
+              }
+              rows={4}
+              maxLength={500}
+              placeholder="Nhập mô tả khu vực nếu có..."
+              className={`${inputClass} resize-y`}
+            />
+          </Field>
+
+          <div className="flex flex-col-reverse gap-3 border-t border-[#eee6dc] pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={savingArea}
+              onClick={() => setAreaModalOpen(false)}
+              className={`${buttonClass} border border-[#e5dbcf] text-stone-600 hover:bg-stone-50`}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={savingArea}
+              className={`${buttonClass} bg-[#5c4033] px-6 text-white hover:bg-[#463025]`}
+            >
+              {savingArea
+                ? "Đang lưu..."
+                : editingAreaId != null
+                  ? "Lưu thay đổi"
+                  : "Thêm khu vực"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    )}
+
+    {/* MODAL HIỂN THỊ MÃ QR - ĐẶT NGOÀI CÁC FORM */}
+    {qrModalOpen && selectedQrTable && (
+      <Modal
+        title={`Mã QR bàn ${selectedQrTable.ma_ban}`}
+        onClose={() => {
+          setQrModalOpen(false);
+          setQrError("");
+        }}
+      >
+        <div className="space-y-5 p-5 text-center sm:p-6">
+          <div className="rounded-2xl border border-[#e9e0d4] bg-[#fffdf9] p-5">
+            <p className="text-sm font-semibold text-[#493326]">
+              CƠM VIỆT
+            </p>
+            <h3 className="mt-1 text-xl font-bold text-[#5c4033]">
+              {selectedQrTable.ma_ban}
+            </h3>
+            <p className="mt-1 text-sm text-stone-500">
+              {getAreaName(selectedQrTable)}
+            </p>
+
+            <div className="mt-5 flex justify-center">
+              <div
+                id="qr-code-print"
+                className="inline-flex rounded-xl bg-white p-3"
               >
-                {savingArea
-                  ? "Đang lưu..."
-                  : editingAreaId != null
-                    ? "Lưu thay đổi"
-                    : "Thêm khu vực"}
-              </button>
+                <QRCodeSVG
+                  value={selectedQrTable.qr_url}
+                  size={240}
+                  level="H"
+                  includeMargin
+                />
+              </div>
             </div>
-          </form>
-        </Modal>
-      )}
-    </div>
-  );
+
+            <p className="mt-4 text-sm text-stone-500">
+              Quét mã để xem thực đơn và gọi món tại bàn.
+            </p>
+          </div>
+
+          <div className="break-all rounded-xl bg-[#f7f4ee] p-3 text-left text-xs text-stone-600">
+            {selectedQrTable.qr_url}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={handleCopyQrLink}
+              className={`${buttonClass} border border-[#e5dbcf] text-[#604432] hover:bg-[#faf5ed]`}
+            >
+              Sao chép đường dẫn
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintQr}
+              className={`${buttonClass} bg-[#5c4033] text-white hover:bg-[#463025]`}
+            >
+              In mã QR
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setQrModalOpen(false);
+              setQrError("");
+            }}
+            className="w-full rounded-xl border border-[#e5dbcf] px-4 py-2.5 text-sm font-semibold text-stone-600 hover:bg-stone-50"
+          >
+            Đóng
+          </button>
+        </div>
+      </Modal>
+    )}
+  </div>
+);
+
 }

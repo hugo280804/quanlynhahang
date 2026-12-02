@@ -25,8 +25,9 @@ function laMonChuaHuy(item) {
 
 // =====================================================
 // LẤY DANH SÁCH ĐƠN GỌI MÓN
-// Tính cả món gọi thêm và món đặt trước, không tính trùng.
+// Có thông tin khách hàng và nhân viên phục vụ.
 // =====================================================
+
 
 async function getAll() {
   const [rows] = await db.query(`
@@ -44,6 +45,22 @@ async function getAll() {
 
       b.ma_ban,
       kv.ten AS ten_khu_vuc,
+
+      db.khach_hang_id,
+
+      COALESCE(
+        kh.ho_ten,
+        db.ten_khach,
+        'Khách tại bàn'
+      ) AS ten_khach,
+
+      COALESCE(
+        kh.so_dien_thoai,
+        db.so_dien_thoai,
+        ''
+      ) AS so_dien_thoai,
+
+      nv.ho_ten AS ten_nhan_vien,
 
       (
         SELECT COUNT(*)
@@ -68,20 +85,14 @@ async function getAll() {
       ) AS so_loai_mon,
 
       (
-        SELECT COALESCE(
-          SUM(ct.so_luong * ct.don_gia),
-          0
-        )
+        SELECT COALESCE(SUM(ct.so_luong * ct.don_gia), 0)
         FROM chi_tiet_goi_mon ct
         WHERE ct.don_goi_mon_id = d.id
           AND ct.trang_thai <> 'da_huy'
       )
       +
       (
-        SELECT COALESCE(
-          SUM(ctdb.so_luong * ctdb.don_gia),
-          0
-        )
+        SELECT COALESCE(SUM(ctdb.so_luong * ctdb.don_gia), 0)
         FROM chi_tiet_dat_ban ctdb
         WHERE ctdb.dat_ban_id = d.dat_ban_id
           AND d.dat_ban_id IS NOT NULL
@@ -93,7 +104,34 @@ async function getAll() {
               AND ct2.chi_tiet_dat_ban_id = ctdb.id
               AND ct2.trang_thai <> 'da_huy'
           )
-      ) AS tam_tinh
+      ) AS tam_tinh,
+
+      -- Tổng tiền thực tế trên hóa đơn
+      (
+        SELECT hd.tong_tien
+        FROM hoa_don hd
+        WHERE hd.don_goi_mon_id = d.id
+        ORDER BY hd.id DESC
+        LIMIT 1
+      ) AS tong_tien,
+
+      -- Tổng tiền món trên hóa đơn
+      (
+        SELECT hd.tam_tinh
+        FROM hoa_don hd
+        WHERE hd.don_goi_mon_id = d.id
+        ORDER BY hd.id DESC
+        LIMIT 1
+      ) AS tong_tien_mon,
+
+      -- Tổng số tiền khách đã thanh toán
+      (
+        SELECT COALESCE(SUM(tt.so_tien), 0)
+        FROM hoa_don hd
+        LEFT JOIN thanh_toan tt
+          ON tt.hoa_don_id = hd.id
+        WHERE hd.don_goi_mon_id = d.id
+      ) AS da_thanh_toan
 
     FROM don_goi_mon d
 
@@ -103,6 +141,15 @@ async function getAll() {
     LEFT JOIN khu_vuc kv
       ON kv.id = b.khu_vuc_id
 
+    LEFT JOIN dat_ban db
+      ON db.id = d.dat_ban_id
+
+    LEFT JOIN khach_hang kh
+      ON kh.id = db.khach_hang_id
+
+    LEFT JOIN nhan_vien nv
+      ON nv.id = d.nhan_vien_id
+
     ORDER BY d.id DESC
   `);
 
@@ -111,19 +158,55 @@ async function getAll() {
 
 // =====================================================
 // LẤY CHI TIẾT ĐƠN GỌI MÓN
+// Có thông tin khách hàng và nhân viên phục vụ.
 // =====================================================
 
+
 async function getById(id) {
+  // =====================================================
+  // 1. LẤY THÔNG TIN ĐƠN HÀNG
+  // =====================================================
+
   const [orders] = await db.query(
     `SELECT
        d.*,
+
        b.ma_ban,
-       kv.ten AS ten_khu_vuc
+       kv.ten AS ten_khu_vuc,
+
+       db.khach_hang_id,
+
+       COALESCE(
+         kh.ho_ten,
+         db.ten_khach,
+         'Khách tại bàn'
+       ) AS ten_khach,
+
+       COALESCE(
+         kh.so_dien_thoai,
+         db.so_dien_thoai,
+         ''
+       ) AS so_dien_thoai,
+
+       nv.ho_ten AS ten_nhan_vien
+
      FROM don_goi_mon d
+
      LEFT JOIN ban_an b
        ON b.id = d.ban_id
+
      LEFT JOIN khu_vuc kv
        ON kv.id = b.khu_vuc_id
+
+     LEFT JOIN dat_ban db
+       ON db.id = d.dat_ban_id
+
+     LEFT JOIN khach_hang kh
+       ON kh.id = db.khach_hang_id
+
+     LEFT JOIN nhan_vien nv
+       ON nv.id = d.nhan_vien_id
+
      WHERE d.id = ?
      LIMIT 1`,
     [id]
@@ -135,22 +218,74 @@ async function getById(id) {
 
   const order = orders[0];
 
-  // Món gọi thêm tại bàn
+  // =====================================================
+  // 2. LẤY THÔNG TIN HÓA ĐƠN VÀ THANH TOÁN
+  // =====================================================
+
+  const [hoaDonRows] = await db.query(
+    `
+    SELECT
+      hd.id AS hoa_don_id,
+      hd.ma_hoa_don,
+      hd.don_goi_mon_id,
+      hd.khuyen_mai_id,
+      hd.tam_tinh,
+      hd.tien_giam,
+      hd.tien_phu_thu,
+      hd.ty_le_phu_thu,
+      hd.loai_phu_thu,
+      hd.ty_le_thue,
+      hd.tien_thue,
+      hd.tien_coc_da_tru,
+      hd.tong_tien,
+      hd.trang_thai,
+      hd.ngay_lap,
+
+      COALESCE((
+        SELECT SUM(tt.so_tien)
+        FROM thanh_toan tt
+        WHERE tt.hoa_don_id = hd.id
+      ), 0) AS da_thanh_toan
+
+    FROM hoa_don hd
+
+    WHERE hd.don_goi_mon_id = ?
+
+    ORDER BY hd.id DESC
+
+    LIMIT 1
+    `,
+    [id]
+  );
+
+  const hoaDon = hoaDonRows[0] || null;
+
+  // =====================================================
+  // 3. LẤY MÓN GỌI THÊM TẠI BÀN
+  // =====================================================
+
   const [details] = await db.query(
     `SELECT
        ct.*,
        m.ten AS ten_mon,
        m.hinh_anh,
        m.don_vi_tinh
+
      FROM chi_tiet_goi_mon ct
+
      LEFT JOIN mon_an m
        ON m.id = ct.mon_an_id
+
      WHERE ct.don_goi_mon_id = ?
+
      ORDER BY ct.id`,
     [id]
   );
 
-  // Món đặt trước: lấy từ chi_tiet_dat_ban
+  // =====================================================
+  // 4. LẤY MÓN ĐẶT TRƯỚC
+  // =====================================================
+
   let preorderItems = [];
 
   if (order.dat_ban_id) {
@@ -159,16 +294,26 @@ async function getById(id) {
          ctdb.*,
          ctdb.ten_mon AS ten_hien_thi,
          'dat_ban' AS nguon_mon
+
        FROM chi_tiet_dat_ban ctdb
+
        WHERE ctdb.dat_ban_id = ?
-         AND ctdb.trang_thai NOT IN ('da_huy', 'da_chuyen_don')
+
+         AND ctdb.trang_thai NOT IN (
+           'da_huy',
+           'da_chuyen_don'
+         )
+
          AND NOT EXISTS (
            SELECT 1
+
            FROM chi_tiet_goi_mon ct
+
            WHERE ct.don_goi_mon_id = ?
              AND ct.chi_tiet_dat_ban_id = ctdb.id
              AND ct.trang_thai <> 'da_huy'
          )
+
        ORDER BY ctdb.id`,
       [order.dat_ban_id, id]
     );
@@ -176,24 +321,69 @@ async function getById(id) {
     preorderItems = rows;
   }
 
+  // =====================================================
+  // 5. TÍNH TIỀN MÓN
+  // =====================================================
+
   const monGoiThem = details.filter(laMonChuaHuy);
+
   const monDatTruoc = preorderItems;
 
   const tamTinhGoiThem = tinhThanhTien(monGoiThem);
+
   const tamTinhDatTruoc = tinhThanhTien(monDatTruoc);
+
+  const tongTienMon = tamTinhGoiThem + tamTinhDatTruoc;
+
+  // =====================================================
+  // 6. TÍNH SỐ TIỀN CÒN PHẢI THANH TOÁN
+  // =====================================================
+
+  const tongHoaDon = Number(hoaDon?.tong_tien || 0);
+
+  const daThanhToan = Number(hoaDon?.da_thanh_toan || 0);
+
+  const conPhaiTra = Math.max(
+    0,
+    tongHoaDon - daThanhToan
+  );
+
+  // =====================================================
+  // 7. TRẢ VỀ DỮ LIỆU
+  // =====================================================
 
   return {
     ...order,
 
+    // Chi tiết món
     chi_tiet: details,
 
     mon_dat_truoc: monDatTruoc,
 
+    // Tiền món
     tam_tinh_goi_them: tamTinhGoiThem,
 
     tam_tinh_dat_truoc: tamTinhDatTruoc,
 
-    tam_tinh: tamTinhGoiThem + tamTinhDatTruoc,
+    tam_tinh: tongTienMon,
+
+    // Hóa đơn
+    hoa_don: hoaDon
+      ? {
+          ...hoaDon,
+
+          tam_tinh: Number(hoaDon.tam_tinh || 0),
+          tien_giam: Number(hoaDon.tien_giam || 0),
+          tien_phu_thu: Number(hoaDon.tien_phu_thu || 0),
+          ty_le_phu_thu: Number(hoaDon.ty_le_phu_thu || 0),
+          ty_le_thue: Number(hoaDon.ty_le_thue || 0),
+          tien_thue: Number(hoaDon.tien_thue || 0),
+          tien_coc_da_tru: Number(hoaDon.tien_coc_da_tru || 0),
+          tong_tien: tongHoaDon,
+          da_thanh_toan: daThanhToan,
+          con_phai_tra: conPhaiTra,
+        }
+      : null,
   };
 }
 
