@@ -35,7 +35,17 @@ router.get("/ho-so", khachHangAuth, controller.layHoSo);
 router.put("/ho-so", khachHangAuth, controller.capNhatHoSo);
 router.put("/doi-mat-khau", khachHangAuth, controller.doiMatKhau);
 
-router.post("/quen-mat-khau", gioiHanKhoiPhuc, controller.yeuCauDatLaiMatKhau);
+router.post(
+  "/quen-mat-khau",
+  (req, res, next) => {
+    console.log(">>> ĐÃ VÀO ROUTE QUÊN MẬT KHẨU");
+    console.log(">>> METHOD:", req.method);
+    console.log(">>> URL:", req.originalUrl);
+    next();
+  },
+  gioiHanKhoiPhuc,
+  controller.yeuCauDatLaiMatKhau
+);
 router.post("/xac-minh-ma", gioiHanKhoiPhuc, controller.xacMinhMa);
 router.post("/dat-lai-mat-khau", gioiHanKhoiPhuc, controller.datLaiMatKhau);
 

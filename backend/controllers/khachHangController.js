@@ -412,6 +412,7 @@ exports.doiMatKhau = async (req, res) => {
 
 // POST /api/khach-hang/quen-mat-khau
 exports.yeuCauDatLaiMatKhau = async (req, res) => {
+  console.log(">>> ĐÃ VÀO CONTROLLER QUÊN MẬT KHẨU");
   const message =
     "Nếu email thuộc tài khoản hợp lệ, mã xác minh sẽ được gửi đến email đó.";
 
