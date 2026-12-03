@@ -667,10 +667,11 @@ const xacNhanDaCoc = async (req, res) => {
 // =============================================
 // 12. KHÁCH HỎI TRẠNG THÁI CỌC THEO MÃ ĐẶT BÀN
 // =============================================
-
 const layTrangThaiCoc = async (req, res) => {
   try {
-    const ma = String(req.params.ma || "").toUpperCase();
+    const ma = String(
+      req.params.ma_dat_ban || ""
+    ).trim().toUpperCase();
 
     if (!/^DB\d{13}$/.test(ma)) {
       return res.status(400).json({
@@ -688,8 +689,7 @@ const layTrangThaiCoc = async (req, res) => {
       });
     }
 
-    // Chỉ trả đúng thông tin cần thiết, không lộ dữ liệu khách.
-    return res.json({
+    return res.status(200).json({
       success: true,
       data: {
         trang_thai: data.trang_thai,
@@ -698,7 +698,10 @@ const layTrangThaiCoc = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Lỗi lấy trạng thái cọc:", error);
+    console.error(
+      "Lỗi lấy trạng thái cọc:",
+      error
+    );
 
     return res.status(500).json({
       success: false,
@@ -706,7 +709,6 @@ const layTrangThaiCoc = async (req, res) => {
     });
   }
 };
-
 // =============================================
 // EXPORT
 // =============================================

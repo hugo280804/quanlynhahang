@@ -38,6 +38,11 @@ const khachHangTuyChon = (req, res, next) => {
 
 // Các route cố định
 router.get("/du-lieu", datBanController.layDuLieu);
+// Kiểm tra trạng thái thanh toán tiền cọc
+router.get(
+  "/trang-thai-coc/:ma_dat_ban",
+  datBanController.layTrangThaiCoc
+);
 
 // Danh sách bàn còn trống / đã có lịch theo ngày giờ
 router.get("/ban-trong", datBanController.layBanTrong);
