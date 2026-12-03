@@ -30,7 +30,7 @@ const SERVER_URL = RAW_API_URL.endsWith("/api")
 const getRedirectPath = (vaiTro) => {
   switch (vaiTro) {
     case "ADMIN":
-      return "/admin";
+      return "/admin/features/Dashboard";
     case "PHUC_VU":
       return "/staff/goimon";
     case "BEP":

@@ -1,5 +1,5 @@
 
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -30,15 +30,12 @@ import { layDanhSachDatBan } from "../services/datBanService";
 // ==============================
 
 export const NAV_ITEMS = [
-  // 1. Tổng quan
   {
     label: "Tổng quan",
     to: "/admin/features/Dashboard",
     icon: FiHome,
     end: true,
   },
-
-  // 2. Quản lý kinh doanh
   {
     label: "Đơn hàng",
     to: "/admin/features/donhang",
@@ -51,15 +48,11 @@ export const NAV_ITEMS = [
     icon: FiCalendar,
     bookingBadge: true,
   },
-
-  // 3. Quản lý phục vụ
   {
     label: "Quản lý bàn ăn",
     to: "/admin/features/banan",
     icon: FiGrid,
   },
-
-  // 4. Quản lý thực đơn
   {
     label: "Quản lý món ăn",
     to: "/admin/features/monan",
@@ -75,8 +68,6 @@ export const NAV_ITEMS = [
     to: "/admin/features/khuyenmai",
     icon: FiTag,
   },
-
-  // 5. Quản lý kho nguyên liệu
   {
     label: "Quản lý kho",
     icon: FiPackage,
@@ -98,22 +89,16 @@ export const NAV_ITEMS = [
       },
     ],
   },
-
-  // 6. Quản lý nhân sự
   {
     label: "Nhân viên",
     to: "/admin/features/nhanvien",
     icon: FiUsers,
   },
-
-  // 7. Báo cáo kinh doanh
   {
     label: "Thống kê",
     to: "/admin/features/thongke",
     icon: FiBarChart2,
   },
-
-  // 8. Cấu hình hệ thống
   {
     label: "Cài đặt",
     to: "/admin/features/caidat",
@@ -121,10 +106,10 @@ export const NAV_ITEMS = [
   },
 ];
 
-
 // ==============================
 // KIỂM TRA NGÀY HIỆN TẠI
 // ==============================
+
 const isToday = (value) => {
   if (!value) return false;
 
@@ -144,19 +129,21 @@ const isToday = (value) => {
 // ==============================
 // SIDEBAR
 // ==============================
+
 export default function Sidebar({
   restaurantName = "Cơm Việt",
   user,
-  onLogout,
   collapsed = false,
   drawerOpen = false,
   onClose,
 }) {
   const location = useLocation();
+  const navigate = useNavigate();
 
   // ==============================
   // SỐ ĐƠN HÀNG CHƯA XEM
   // ==============================
+
   const [todayOrderCount, setTodayOrderCount] = useState(0);
 
   const [lastSeenOrderId, setLastSeenOrderId] = useState(() => {
@@ -168,6 +155,7 @@ export default function Sidebar({
   // ==============================
   // SỐ ĐẶT BÀN CHƯA XEM
   // ==============================
+
   const [todayBookingCount, setTodayBookingCount] = useState(0);
 
   const [lastSeenBookingId, setLastSeenBookingId] = useState(() => {
@@ -179,6 +167,7 @@ export default function Sidebar({
   // ==============================
   // TỰ MỞ NHÓM KHO KHI Ở TRANG CON
   // ==============================
+
   const [openKho, setOpenKho] = useState(() =>
     location.pathname.startsWith("/admin/features/khonguyenlieu") ||
     location.pathname.startsWith("/admin/features/nhapkho") ||
@@ -188,6 +177,7 @@ export default function Sidebar({
   // ==============================
   // LẤY ĐƠN HÀNG HÔM NAY
   // ==============================
+
   const loadTodayOrders = useCallback(async () => {
     try {
       const response = await staffApi.getOrders();
@@ -223,6 +213,7 @@ export default function Sidebar({
   // ==============================
   // LẤY ĐẶT BÀN HÔM NAY
   // ==============================
+
   const loadTodayBookings = useCallback(async () => {
     try {
       const bookings = await layDanhSachDatBan();
@@ -259,6 +250,7 @@ export default function Sidebar({
   // ==============================
   // ĐÁNH DẤU ĐƠN HÀNG ĐÃ XEM
   // ==============================
+
   const markOrdersAsSeen = () => {
     if (latestTodayOrderId > 0) {
       const newLastSeenId = Math.max(
@@ -279,6 +271,7 @@ export default function Sidebar({
   // ==============================
   // ĐÁNH DẤU ĐẶT BÀN ĐÃ XEM
   // ==============================
+
   const markBookingsAsSeen = () => {
     if (latestTodayBookingId > 0) {
       const newLastSeenId = Math.max(
@@ -299,6 +292,7 @@ export default function Sidebar({
   // ==============================
   // TỰ ĐỘNG CẬP NHẬT MỖI 30 GIÂY
   // ==============================
+
   useEffect(() => {
     loadTodayOrders();
     loadTodayBookings();
@@ -314,6 +308,7 @@ export default function Sidebar({
   // ==============================
   // ĐÁNH DẤU ĐÃ XEM KHI VÀO TRANG ĐƠN HÀNG
   // ==============================
+
   useEffect(() => {
     if (location.pathname.startsWith("/admin/features/donhang")) {
       markOrdersAsSeen();
@@ -323,6 +318,7 @@ export default function Sidebar({
   // ==============================
   // ĐÁNH DẤU ĐÃ XEM KHI VÀO TRANG ĐẶT BÀN
   // ==============================
+
   useEffect(() => {
     if (location.pathname.startsWith("/admin/features/datban")) {
       markBookingsAsSeen();
@@ -332,6 +328,7 @@ export default function Sidebar({
   // ==============================
   // TỰ MỞ NHÓM KHO
   // ==============================
+
   useEffect(() => {
     const isKhoPage =
       location.pathname.startsWith("/admin/features/khonguyenlieu") ||
@@ -344,8 +341,34 @@ export default function Sidebar({
   }, [location.pathname]);
 
   // ==============================
+  // ĐĂNG XUẤT
+  // ==============================
+
+  const handleLogout = () => {
+    const confirmed = window.confirm(
+      "Bạn có chắc chắn muốn đăng xuất khỏi hệ thống?"
+    );
+
+    if (!confirmed) return;
+
+    // Xóa phiên đăng nhập nhân viên
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("nhan_vien_id");
+    sessionStorage.removeItem("nhan_vien");
+
+    // Xóa token nếu có lưu trong localStorage
+    localStorage.removeItem("token");
+
+    // Chuyển về trang đăng nhập nhân viên
+    navigate("/login-nhan-vien", {
+      replace: true,
+    });
+  };
+
+  // ==============================
   // CLASS MENU
   // ==============================
+
   const getLinkClass = ({ isActive }) => `
     group flex items-center gap-3
     px-4 py-3 mx-2 rounded-xl
@@ -360,9 +383,11 @@ export default function Sidebar({
   // ==============================
   // RENDER
   // ==============================
+
   return (
     <>
       {/* LỚP NỀN MOBILE */}
+
       {drawerOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/40 lg:hidden"
@@ -387,6 +412,7 @@ export default function Sidebar({
         `}
       >
         {/* LOGO */}
+
         <div className="flex h-[82px] items-center justify-between border-b border-[#eadfce] px-4">
           <div className="flex min-w-0 items-center gap-3">
             <img
@@ -419,6 +445,7 @@ export default function Sidebar({
         </div>
 
         {/* THÔNG TIN ADMIN */}
+
         {!collapsed && (
           <div className="mx-3 mt-4 rounded-xl border border-[#eadfce] bg-[#f8f1e7] p-3">
             <div className="flex items-center gap-3">
@@ -448,6 +475,7 @@ export default function Sidebar({
         )}
 
         {/* DANH SÁCH MENU */}
+
         <nav className="mt-4 flex-1 space-y-1 overflow-y-auto pb-4">
           {!collapsed && (
             <p className="px-6 pb-2 pt-1 text-[11px] font-bold uppercase tracking-wider text-[#b49a80]">
@@ -458,9 +486,8 @@ export default function Sidebar({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
 
-            // ==============================
             // NHÓM QUẢN LÝ KHO
-            // ==============================
+
             if (item.children) {
               const isKhoActive = item.children.some(
                 (child) =>
@@ -510,6 +537,7 @@ export default function Sidebar({
                   </button>
 
                   {/* MENU CON */}
+
                   {!collapsed && openKho && (
                     <div className="ml-7 mt-1 space-y-1 border-l-2 border-[#e8dccb] pl-3">
                       {item.children.map((child) => {
@@ -542,9 +570,8 @@ export default function Sidebar({
               );
             }
 
-            // ==============================
             // MENU THÔNG THƯỜNG
-            // ==============================
+
             const badgeCount = item.badge
               ? todayOrderCount
               : item.bookingBadge
@@ -609,28 +636,25 @@ export default function Sidebar({
         </nav>
 
         {/* ĐĂNG XUẤT */}
-        <div className="border-t border-[#eadfce] p-3">
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={onLogout}
-              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
-            >
-              <FiLogOut size={19} />
-              Đăng xuất
-            </button>
-          )}
 
-          {collapsed && (
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Đăng xuất"
-              className="flex w-full items-center justify-center rounded-xl p-3 text-red-600 transition hover:bg-red-50"
-            >
-              <FiLogOut size={19} />
-            </button>
-          )}
+        <div className="border-t border-[#eadfce] p-3">
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Đăng xuất"
+            className={`
+              flex w-full items-center gap-3 rounded-xl
+              px-4 py-3 text-sm font-semibold
+              text-red-600 transition-all duration-200
+              hover:bg-red-50 hover:text-red-700
+              active:scale-[0.98]
+              ${collapsed ? "justify-center" : ""}
+            `}
+          >
+            <FiLogOut size={19} className="shrink-0" />
+
+            {!collapsed && <span>Đăng xuất</span>}
+          </button>
         </div>
       </aside>
     </>

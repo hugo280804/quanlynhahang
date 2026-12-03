@@ -69,10 +69,22 @@ async function pay(invoiceId, data = {}) {
   try {
     await connection.beginTransaction();
 
-    // Khóa hóa đơn
+    // =====================================================
+    // KHÓA VÀ LẤY HÓA ĐƠN
+    // Không truy vấn ten_khach, so_dien_thoai
+    // vì hai cột này không tồn tại trong hoa_don.
+    // =====================================================
+
     const [invoices] = await connection.query(
-      `SELECT id, ma_hoa_don, don_goi_mon_id, tong_tien,
-              trang_thai, khach_hang_id, ten_khach, so_dien_thoai
+      `SELECT
+          id,
+          ma_hoa_don,
+          don_goi_mon_id,
+          tong_tien,
+          trang_thai,
+          dat_ban_id,
+          khach_hang_id,
+          tien_coc_da_tru
        FROM hoa_don
        WHERE id = ?
        FOR UPDATE`,
@@ -88,6 +100,10 @@ async function pay(invoiceId, data = {}) {
     if (invoice.trang_thai !== "chua_thanh_toan") {
       throw new Error("Hóa đơn đã thanh toán hoặc đã bị hủy.");
     }
+
+    // =====================================================
+    // KIỂM TRA CHI TIẾT HÓA ĐƠN
+    // =====================================================
 
     const [details] = await connection.query(
       `SELECT id
@@ -107,7 +123,10 @@ async function pay(invoiceId, data = {}) {
       throw new Error("Tổng tiền hóa đơn không hợp lệ.");
     }
 
-    // Tổng tiền đã thu trước đó
+    // =====================================================
+    // TỔNG TIỀN ĐÃ THANH TOÁN
+    // =====================================================
+
     const [payments] = await connection.query(
       `SELECT COALESCE(SUM(so_tien), 0) AS da_thu
        FROM thanh_toan
@@ -116,22 +135,31 @@ async function pay(invoiceId, data = {}) {
     );
 
     const alreadyPaid = Number(payments[0]?.da_thu || 0);
+
     const remaining = round2(
       Math.max(0, total - alreadyPaid)
     );
 
-    // Lấy bàn và đơn đặt bàn
+    // =====================================================
+    // LẤY BÀN VÀ ĐƠN GỌI MÓN
+    // =====================================================
+
     const [orders] = await connection.query(
       `SELECT ban_id, dat_ban_id
        FROM don_goi_mon
        WHERE id = ?
-       LIMIT 1`,
+       LIMIT 1
+       FOR UPDATE`,
       [invoice.don_goi_mon_id]
     );
 
-    const tableId = orders[0]?.ban_id;
+    if (!orders.length) {
+      throw new Error("Không tìm thấy đơn gọi món của hóa đơn.");
+    }
 
-    const linkedBookingId = orders[0]?.dat_ban_id
+    const tableId = orders[0].ban_id;
+
+    const linkedBookingId = orders[0].dat_ban_id
       ? Number(orders[0].dat_ban_id)
       : null;
 
@@ -152,11 +180,22 @@ async function pay(invoiceId, data = {}) {
     let booking = null;
     let depositUsed = 0;
 
+    // =====================================================
+    // LẤY ĐƠN ĐẶT BÀN
+    // =====================================================
+
     if (idToLoad !== null) {
       const [bookings] = await connection.query(
-        `SELECT id, ma_dat_ban, ban_id, khach_hang_id,
-                trang_thai, trang_thai_coc, tien_coc,
-                ten_khach, so_dien_thoai
+        `SELECT
+            id,
+            ma_dat_ban,
+            ban_id,
+            khach_hang_id,
+            trang_thai,
+            trang_thai_coc,
+            tien_coc,
+            ten_khach,
+            so_dien_thoai
          FROM dat_ban
          WHERE id = ?
          LIMIT 1
@@ -247,28 +286,51 @@ async function pay(invoiceId, data = {}) {
 
     // =====================================================
     // LẤY THÔNG TIN KHÁCH HÀNG
-    // =====================================================
-
-    const tenKhach =
-      String(ten_khach || "").trim() ||
-      String(booking?.ten_khach || "").trim() ||
-      String(invoice.ten_khach || "").trim() ||
-      null;
-
-    const soDienThoai =
-      String(so_dien_thoai || "").trim() ||
-      String(booking?.so_dien_thoai || "").trim() ||
-      String(invoice.so_dien_thoai || "").trim() ||
-      null;
-
-    // =====================================================
-    // TÌM HOẶC TẠO KHÁCH HÀNG
+    // Nguồn:
+    // 1. Thông tin gửi từ frontend
+    // 2. Bảng dat_ban
+    // 3. Bảng khach_hang
     // =====================================================
 
     let khachHangId =
       booking?.khach_hang_id ||
       invoice.khach_hang_id ||
       null;
+
+    let khachHang = null;
+
+    // Lấy thông tin khách hàng theo ID
+    if (khachHangId) {
+      const [customerRows] = await connection.query(
+        `SELECT
+            id,
+            ho_ten,
+            so_dien_thoai
+         FROM khach_hang
+         WHERE id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [khachHangId]
+      );
+
+      khachHang = customerRows[0] || null;
+    }
+
+    const tenKhach =
+      String(ten_khach || "").trim() ||
+      String(booking?.ten_khach || "").trim() ||
+      String(khachHang?.ho_ten || "").trim() ||
+      null;
+
+    const soDienThoai =
+      String(so_dien_thoai || "").trim() ||
+      String(booking?.so_dien_thoai || "").trim() ||
+      String(khachHang?.so_dien_thoai || "").trim() ||
+      null;
+
+    // =====================================================
+    // TÌM HOẶC TẠO KHÁCH HÀNG
+    // =====================================================
 
     if (soDienThoai) {
       const [khachHangRows] = await connection.query(
@@ -300,10 +362,16 @@ async function pay(invoiceId, data = {}) {
           [tenKhach || "", soDienThoai, khachHangId]
         );
       } else {
+        if (!tenKhach) {
+          throw new Error(
+            "Vui lòng nhập tên khách hàng để tạo hồ sơ khách hàng."
+          );
+        }
+
         const [result] = await connection.query(
           `INSERT INTO khach_hang (
-             ho_ten,
-             so_dien_thoai
+              ho_ten,
+              so_dien_thoai
            )
            VALUES (?, ?)`,
           [tenKhach, soDienThoai]
@@ -345,8 +413,14 @@ async function pay(invoiceId, data = {}) {
     if (depositUsed > 0) {
       await connection.query(
         `INSERT INTO thanh_toan
-          (hoa_don_id, phuong_thuc, so_tien, ma_giao_dich,
-           nguoi_thu_id, ngay_thanh_toan)
+          (
+            hoa_don_id,
+            phuong_thuc,
+            so_tien,
+            ma_giao_dich,
+            nguoi_thu_id,
+            ngay_thanh_toan
+          )
          VALUES (?, 'chuyen_khoan', ?, ?, ?, NOW())`,
         [
           invoiceId,
@@ -364,8 +438,14 @@ async function pay(invoiceId, data = {}) {
     if (collected > 0 || depositUsed === 0) {
       await connection.query(
         `INSERT INTO thanh_toan
-          (hoa_don_id, phuong_thuc, so_tien, ma_giao_dich,
-           nguoi_thu_id, ngay_thanh_toan)
+          (
+            hoa_don_id,
+            phuong_thuc,
+            so_tien,
+            ma_giao_dich,
+            nguoi_thu_id,
+            ngay_thanh_toan
+          )
          VALUES (?, ?, ?, ?, ?, NOW())`,
         [
           invoiceId,
@@ -379,6 +459,8 @@ async function pay(invoiceId, data = {}) {
 
     // =====================================================
     // CẬP NHẬT HÓA ĐƠN
+    // Không cập nhật ten_khach, so_dien_thoai
+    // vì hai cột này không tồn tại trong hoa_don.
     // =====================================================
 
     await connection.query(
@@ -386,15 +468,12 @@ async function pay(invoiceId, data = {}) {
        SET trang_thai = 'da_thanh_toan',
            dat_ban_id = COALESCE(?, dat_ban_id),
            khach_hang_id = ?,
-           ten_khach = ?,
-           so_dien_thoai = ?,
-           tien_coc_da_tru = COALESCE(tien_coc_da_tru, 0) + ?
+           tien_coc_da_tru =
+             COALESCE(tien_coc_da_tru, 0) + ?
        WHERE id = ?`,
       [
         booking?.id || null,
         khachHangId,
-        tenKhach,
-        soDienThoai,
         depositUsed,
         invoiceId,
       ]
@@ -450,6 +529,10 @@ async function pay(invoiceId, data = {}) {
         );
       }
     }
+
+    // =====================================================
+    // HOÀN TẤT GIAO DỊCH
+    // =====================================================
 
     await connection.commit();
 
@@ -522,7 +605,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
   try {
     await connection.beginTransaction();
 
-    // Kiểm tra giao dịch đã ghi nhận
+    // =====================================================
+    // KIỂM TRA GIAO DỊCH ĐÃ GHI NHẬN
+    // =====================================================
+
     const [giaoDichCu] = await connection.query(
       `SELECT id, hoa_don_id
        FROM thanh_toan
@@ -532,11 +618,20 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       [maGiaoDich]
     );
 
-    // Khóa và tìm hóa đơn
+    // =====================================================
+    // KHÓA VÀ TÌM HÓA ĐƠN
+    // =====================================================
+
     const [invoices] = await connection.query(
-      `SELECT id, ma_hoa_don, don_goi_mon_id,
-              tong_tien, trang_thai, dat_ban_id,
-              tien_coc_da_tru
+      `SELECT
+          id,
+          ma_hoa_don,
+          don_goi_mon_id,
+          tong_tien,
+          trang_thai,
+          dat_ban_id,
+          khach_hang_id,
+          tien_coc_da_tru
        FROM hoa_don
        WHERE ma_hoa_don = ?
        LIMIT 1
@@ -550,6 +645,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
 
     const invoice = invoices[0];
     const invoiceId = Number(invoice.id);
+
+    // =====================================================
+    // CHỐNG GHI NHẬN TRÙNG GIAO DỊCH
+    // =====================================================
 
     if (giaoDichCu.length) {
       if (
@@ -581,6 +680,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       throw new Error("Tổng tiền hóa đơn không hợp lệ.");
     }
 
+    // =====================================================
+    // KIỂM TRA NHÂN VIÊN GHI NHẬN
+    // =====================================================
+
     const [employees] = await connection.query(
       `SELECT id
        FROM nhan_vien
@@ -595,6 +698,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
         "Không tìm thấy nhân viên ghi nhận giao dịch đang hoạt động."
       );
     }
+
+    // =====================================================
+    // LẤY ĐƠN GỌI MÓN
+    // =====================================================
 
     const [orders] = await connection.query(
       `SELECT id, ban_id, dat_ban_id
@@ -618,6 +725,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ? Number(order.dat_ban_id)
       : null;
 
+    // =====================================================
+    // TỔNG TIỀN ĐÃ THANH TOÁN
+    // =====================================================
+
     const [payments] = await connection.query(
       `SELECT COALESCE(SUM(so_tien), 0) AS da_thu
        FROM thanh_toan
@@ -639,13 +750,22 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
+    // =====================================================
+    // LẤY VÀ KIỂM TRA ĐƠN ĐẶT BÀN
+    // =====================================================
+
     let booking = null;
     let depositUsed = 0;
 
     if (bookingId !== null) {
       const [bookings] = await connection.query(
-        `SELECT id, ma_dat_ban, ban_id, trang_thai,
-                trang_thai_coc, tien_coc
+        `SELECT
+            id,
+            ma_dat_ban,
+            ban_id,
+            trang_thai,
+            trang_thai_coc,
+            tien_coc
          FROM dat_ban
          WHERE id = ?
          LIMIT 1
@@ -672,6 +792,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
           "Đơn đặt bàn đã bị hủy hoặc không còn hợp lệ."
         );
       }
+
+      // =====================================================
+      // KIỂM TRA TIỀN CỌC ĐÃ ĐƯỢC SỬ DỤNG CHƯA
+      // =====================================================
 
       if (
         booking.trang_thai_coc === "da_thanh_toan" &&
@@ -716,6 +840,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       }
     }
 
+    // =====================================================
+    // KIỂM TRA SỐ TIỀN SEPAY
+    // =====================================================
+
     const expectedTransfer = round2(
       Math.max(0, remaining - depositUsed)
     );
@@ -726,12 +854,21 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
-    // Ghi nhận tiền cọc đã thanh toán trước đó
+    // =====================================================
+    // GHI NHẬN TIỀN CỌC ĐÃ THANH TOÁN TRƯỚC ĐÓ
+    // =====================================================
+
     if (depositUsed > 0 && booking) {
       await connection.query(
         `INSERT INTO thanh_toan
-          (hoa_don_id, phuong_thuc, so_tien, ma_giao_dich,
-           nguoi_thu_id, ngay_thanh_toan)
+          (
+            hoa_don_id,
+            phuong_thuc,
+            so_tien,
+            ma_giao_dich,
+            nguoi_thu_id,
+            ngay_thanh_toan
+          )
          VALUES (?, 'chuyen_khoan', ?, ?, ?, NOW())`,
         [
           invoiceId,
@@ -742,11 +879,20 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
-    // Ghi nhận chuyển khoản SePay
+    // =====================================================
+    // GHI NHẬN CHUYỂN KHOẢN SEPAY
+    // =====================================================
+
     await connection.query(
       `INSERT INTO thanh_toan
-        (hoa_don_id, phuong_thuc, so_tien, ma_giao_dich,
-         nguoi_thu_id, ngay_thanh_toan)
+        (
+          hoa_don_id,
+          phuong_thuc,
+          so_tien,
+          ma_giao_dich,
+          nguoi_thu_id,
+          ngay_thanh_toan
+        )
        VALUES (?, 'chuyen_khoan', ?, ?, ?, NOW())`,
       [
         invoiceId,
@@ -756,7 +902,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ]
     );
 
-    // Cập nhật hóa đơn
+    // =====================================================
+    // CẬP NHẬT HÓA ĐƠN
+    // =====================================================
+
     await connection.query(
       `UPDATE hoa_don
        SET trang_thai = 'da_thanh_toan',
@@ -775,7 +924,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ]
     );
 
-    // Đóng đơn đặt bàn
+    // =====================================================
+    // ĐÓNG ĐƠN ĐẶT BÀN
+    // =====================================================
+
     if (booking && BOOKING_ACTIVE.includes(booking.trang_thai)) {
       await connection.query(
         `UPDATE dat_ban
@@ -786,7 +938,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
-    // Đóng đơn gọi món
+    // =====================================================
+    // ĐÓNG ĐƠN GỌI MÓN
+    // =====================================================
+
     await connection.query(
       `UPDATE don_goi_mon
        SET trang_thai = 'da_thanh_toan',
@@ -795,7 +950,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       [invoice.don_goi_mon_id]
     );
 
-    // Giải phóng bàn nếu không còn đơn mở
+    // =====================================================
+    // GIẢI PHÓNG BÀN NẾU KHÔNG CÒN ĐƠN MỞ
+    // =====================================================
+
     if (tableId) {
       const [openOrders] = await connection.query(
         `SELECT id
@@ -817,6 +975,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       }
     }
 
+    // =====================================================
+    // HOÀN TẤT GIAO DỊCH
+    // =====================================================
+
     await connection.commit();
 
     return {
@@ -837,6 +999,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
     connection.release();
   }
 }
+
+// =====================================================
+// EXPORT
+// =====================================================
 
 module.exports = {
   pay,
