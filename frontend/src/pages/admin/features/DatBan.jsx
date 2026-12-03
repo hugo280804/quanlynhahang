@@ -32,6 +32,7 @@ import {
 // HÀM HỖ TRỢ
 // ==========================================
 
+
 const formatNgay = (value) => {
   if (!value) return "--/--/----";
 
@@ -41,7 +42,9 @@ const formatNgay = (value) => {
     return String(value).slice(0, 10);
   }
 
-  return date.toLocaleDateString("vi-VN");
+  return date.toLocaleDateString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
 };
 
 const formatGio = (value) => {
@@ -54,10 +57,13 @@ const formatGio = (value) => {
   }
 
   return date.toLocaleTimeString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
 };
+
 
 const formatTien = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + "đ";
