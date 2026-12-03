@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import KetQuaDatBan from "./KetQuaDatBan";
 import {
   FiArrowLeft,
   FiArrowRight,
@@ -1726,6 +1727,19 @@ export default function DatBan() {
 
           {/* BƯỚC 5: HOÀN TẤT */}
           {buoc === 5 && (
+            <KetQuaDatBan
+              ketQua={ketQuaDatBan}
+              trangThaiCoc={trangThaiCoc}
+              soKhach={form.soKhach}
+              soDienThoai={form.soDienThoai}
+              ngayHienThi={ngayHienThi}
+              gio={form.gio}
+              tenKhuVuc={tenKhuVuc}
+              ghiChu={form.ghiChu}
+              onDatMoi={datBanMoi}
+            />
+          )}
+                    {/* {buoc === 5 && (
             <section className="rounded-xl border border-green-200 bg-green-50 p-6 text-green-900 sm:p-8">
               <div className="flex items-start gap-4">
                 <FiCheckCircle className="mt-1 shrink-0" size={28} />
@@ -1894,7 +1908,7 @@ export default function DatBan() {
                 </div>
               </div>
             </section>
-          )}
+          )} */}
 
           {buoc < 5 && (
             <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-[#d9cdbd] bg-[#faf8f4]/95 px-4 py-4 backdrop-blur sm:mx-0 sm:px-0">
