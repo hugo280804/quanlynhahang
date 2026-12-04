@@ -77,9 +77,14 @@ export default function QrGoiMon() {
   const [cart, setCart] = useState({});
   const [showCart, setShowCart] = useState(false);
 
+  // Mặc định thu gọn phần món đã gọi
+  const [showOrder, setShowOrder] = useState(false);
+
   const [message, setMessage] = useState(null);
 
+  // =========================================
   // LẤY ĐƠN HÀNG
+  // =========================================
   const fetchOrder = async (silent = false) => {
     if (!token) return;
 
@@ -115,7 +120,9 @@ export default function QrGoiMon() {
     }
   };
 
+  // =========================================
   // TẢI THỰC ĐƠN
+  // =========================================
   useEffect(() => {
     let mounted = true;
 
@@ -147,7 +154,9 @@ export default function QrGoiMon() {
 
           setDonHang(orderData.don_hang || null);
           setChiTietDon(
-            Array.isArray(orderData.chi_tiet) ? orderData.chi_tiet : []
+            Array.isArray(orderData.chi_tiet)
+              ? orderData.chi_tiet
+              : []
           );
           setTongTienDaGoi(Number(orderData.tong_tien || 0));
           setLanCapNhat(new Date());
@@ -174,7 +183,9 @@ export default function QrGoiMon() {
     };
   }, [token]);
 
-  // TỰ ĐỘNG CẬP NHẬT
+  // =========================================
+  // TỰ ĐỘNG CẬP NHẬT ĐƠN HÀNG
+  // =========================================
   useEffect(() => {
     if (!token || !coDonDangMo) return;
 
@@ -185,16 +196,22 @@ export default function QrGoiMon() {
     return () => clearInterval(interval);
   }, [token, coDonDangMo]);
 
+  // =========================================
   // DANH MỤC
+  // =========================================
   const categories = useMemo(() => {
     const names = [
-      ...new Set(monAn.map((item) => item.ten_danh_muc).filter(Boolean)),
+      ...new Set(
+        monAn.map((item) => item.ten_danh_muc).filter(Boolean)
+      ),
     ];
 
     return ["Tất cả", "Combo", ...names];
   }, [monAn]);
 
-  // LỌC MÓN
+  // =========================================
+  // LỌC MÓN ĂN
+  // =========================================
   const filteredDishes = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
@@ -213,9 +230,13 @@ export default function QrGoiMon() {
     });
   }, [monAn, category, search]);
 
+  // =========================================
   // LỌC COMBO
+  // =========================================
   const filteredCombos = useMemo(() => {
-    if (category !== "Tất cả" && category !== "Combo") return [];
+    if (category !== "Tất cả" && category !== "Combo") {
+      return [];
+    }
 
     const keyword = search.trim().toLowerCase();
 
@@ -227,7 +248,9 @@ export default function QrGoiMon() {
     );
   }, [combo, category, search]);
 
+  // =========================================
   // GIỎ HÀNG
+  // =========================================
   const cartItems = Object.values(cart);
 
   const totalQuantity = cartItems.reduce(
@@ -240,7 +263,9 @@ export default function QrGoiMon() {
     0
   );
 
+  // =========================================
   // THỐNG KÊ ĐƠN HÀNG
+  // =========================================
   const soLuongDaGoi = chiTietDon.reduce(
     (sum, item) => sum + Number(item.so_luong || 0),
     0
@@ -260,7 +285,9 @@ export default function QrGoiMon() {
       item.trang_thai === "da_phuc_vu"
   ).length;
 
-  // THÊM MÓN
+  // =========================================
+  // THÊM MÓN VÀO GIỎ
+  // =========================================
   const addToCart = (item, type) => {
     const key = `${type}-${item.id}`;
 
@@ -283,7 +310,9 @@ export default function QrGoiMon() {
     });
   };
 
+  // =========================================
   // CẬP NHẬT SỐ LƯỢNG
+  // =========================================
   const updateQuantity = (key, amount) => {
     setCart((prev) => {
       const current = prev[key];
@@ -308,7 +337,9 @@ export default function QrGoiMon() {
     });
   };
 
-  // GHI CHÚ
+  // =========================================
+  // CẬP NHẬT GHI CHÚ
+  // =========================================
   const updateNote = (key, value) => {
     setCart((prev) => ({
       ...prev,
@@ -319,7 +350,9 @@ export default function QrGoiMon() {
     }));
   };
 
+  // =========================================
   // XÓA MÓN
+  // =========================================
   const removeItem = (key) => {
     setCart((prev) => {
       const next = { ...prev };
@@ -328,12 +361,15 @@ export default function QrGoiMon() {
     });
   };
 
-  // GỬI MÓN
+  // =========================================
+  // GỬI MÓN ĐẾN BẾP
+  // =========================================
   const handleSubmit = async () => {
     if (!coDonDangMo) {
       setMessage({
         type: "warning",
-        text: "Bàn chưa có đơn gọi món. Vui lòng liên hệ nhân viên để mở bàn.",
+        text:
+          "Bàn chưa có đơn gọi món. Vui lòng liên hệ nhân viên để mở bàn.",
       });
       setShowCart(false);
       return;
@@ -372,7 +408,9 @@ export default function QrGoiMon() {
       const response = await qrApi.addItems(token, payload);
 
       if (!response.data.success) {
-        throw new Error(response.data.message || "Không thể gửi món.");
+        throw new Error(
+          response.data.message || "Không thể gửi món."
+        );
       }
 
       setCart({});
@@ -382,7 +420,9 @@ export default function QrGoiMon() {
 
       setMessage({
         type: "success",
-        text: response.data.message || "Đã gửi món đến bếp thành công!",
+        text:
+          response.data.message ||
+          "Đã gửi món đến bếp thành công!",
       });
     } catch (error) {
       setMessage({
@@ -397,7 +437,9 @@ export default function QrGoiMon() {
     }
   };
 
-  // TRẠNG THÁI
+  // =========================================
+  // HIỂN THỊ TRẠNG THÁI MÓN
+  // =========================================
   const renderStatus = (status) => {
     const config = TRANG_THAI_MON[status] || {
       label: status || "Chưa xác định",
@@ -417,16 +459,20 @@ export default function QrGoiMon() {
     );
   };
 
+  // =========================================
   // LOADING
+  // =========================================
   if (loading) {
     return (
       <div className="min-h-screen bg-[#f7f3ed] flex flex-col items-center justify-center">
         <div className="w-20 h-20 rounded-3xl bg-white shadow-lg flex items-center justify-center mb-5">
           <FiLoader className="animate-spin text-3xl text-[#a67c52]" />
         </div>
+
         <h2 className="font-extrabold text-2xl text-[#5c4033]">
           CƠM VIỆT
         </h2>
+
         <p className="text-sm text-[#9a8878] mt-2">
           Đang chuẩn bị thực đơn...
         </p>
@@ -434,7 +480,9 @@ export default function QrGoiMon() {
     );
   }
 
+  // =========================================
   // KHÔNG TÌM THẤY BÀN
+  // =========================================
   if (!ban) {
     return (
       <div className="min-h-screen bg-[#f7f3ed] flex items-center justify-center p-5">
@@ -442,18 +490,23 @@ export default function QrGoiMon() {
           <div className="w-16 h-16 rounded-2xl bg-red-50 flex items-center justify-center mx-auto mb-5">
             <FiAlertCircle className="text-3xl text-red-500" />
           </div>
+
           <h2 className="text-xl font-bold text-[#5c4033]">
             Không tìm thấy bàn
           </h2>
+
           <p className="text-sm text-gray-500 mt-2">
-            {message?.text || "Mã QR không hợp lệ hoặc đã bị thay đổi."}
+            {message?.text ||
+              "Mã QR không hợp lệ hoặc đã bị thay đổi."}
           </p>
         </div>
       </div>
     );
   }
 
+  // =========================================
   // CARD MÓN ĂN
+  // =========================================
   const renderFoodCard = (item, type) => (
     <article
       key={`${type}-${item.id}`}
@@ -489,7 +542,9 @@ export default function QrGoiMon() {
         )}
 
         <div className="absolute bottom-4 left-4 text-white">
-          <p className="text-xs font-medium text-white/80">CƠM VIỆT</p>
+          <p className="text-xs font-medium text-white/80">
+            CƠM VIỆT
+          </p>
           <p className="font-bold text-lg">Đậm vị cơm nhà</p>
         </div>
       </div>
@@ -500,7 +555,8 @@ export default function QrGoiMon() {
         </h3>
 
         <p className="text-sm text-[#968779] mt-2 leading-6 line-clamp-2 min-h-12">
-          {item.mo_ta || "Hương vị thơm ngon, chuẩn vị bữa cơm Việt."}
+          {item.mo_ta ||
+            "Hương vị thơm ngon, chuẩn vị bữa cơm Việt."}
         </p>
 
         {type === "combo" && item.mon_an?.length > 0 && (
@@ -535,6 +591,7 @@ export default function QrGoiMon() {
             <p className="text-xs text-[#a99a8b]">
               {type === "combo" ? "Giá combo" : "Giá món"}
             </p>
+
             <p className="text-xl font-extrabold text-[#a66b32] mt-1">
               {formatMoney(item.gia)}
             </p>
@@ -554,7 +611,9 @@ export default function QrGoiMon() {
 
   return (
     <div className="min-h-screen bg-[#f8f5ef] pb-28">
+      {/* ================================= */}
       {/* HEADER */}
+      {/* ================================= */}
       <header className="relative bg-[#493126] text-white overflow-hidden">
         <div className="absolute -right-20 -top-32 w-96 h-96 rounded-full border border-white/10" />
         <div className="absolute -right-5 -top-20 w-72 h-72 rounded-full border border-white/10" />
@@ -581,9 +640,11 @@ export default function QrGoiMon() {
               <span className="text-[10px] tracking-[0.25em] text-[#e4cda9] font-bold">
                 BÀN
               </span>
+
               <span className="text-3xl sm:text-4xl font-black mt-1">
                 {ban.ma_ban}
               </span>
+
               <span className="w-8 h-0.5 bg-[#c8a97e] mt-2 rounded-full" />
             </div>
           </div>
@@ -603,9 +664,11 @@ export default function QrGoiMon() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-7">
+        {/* ================================= */}
         {/* TRẠNG THÁI BÀN */}
+        {/* ================================= */}
         <div
-          className={`rounded-2xl p-4 sm:p-5 flex items-start gap-4 mb-7 border shadow-sm ${
+          className={`rounded-2xl p-4 sm:p-5 flex items-start gap-4 mb-5 border shadow-sm ${
             coDonDangMo
               ? "bg-[#eff6ed] border-[#d7e8d3]"
               : "bg-[#fff7e9] border-[#f0dfbd]"
@@ -631,7 +694,9 @@ export default function QrGoiMon() {
                 coDonDangMo ? "text-green-800" : "text-amber-800"
               }`}
             >
-              {coDonDangMo ? "Bàn đang phục vụ" : "Bàn chưa được mở đơn"}
+              {coDonDangMo
+                ? "Bàn đang phục vụ"
+                : "Bàn chưa được mở đơn"}
             </p>
 
             <p className="text-xs sm:text-sm text-[#82776b] mt-1 leading-6">
@@ -642,10 +707,12 @@ export default function QrGoiMon() {
           </div>
         </div>
 
+        {/* ================================= */}
         {/* THÔNG BÁO */}
+        {/* ================================= */}
         {message && (
           <div
-            className={`rounded-2xl p-4 mb-6 flex items-start gap-3 border shadow-sm ${
+            className={`rounded-2xl p-4 mb-5 flex items-start gap-3 border shadow-sm ${
               message.type === "success"
                 ? "bg-green-50 text-green-800 border-green-200"
                 : message.type === "warning"
@@ -659,7 +726,9 @@ export default function QrGoiMon() {
               <FiAlertCircle className="mt-0.5 shrink-0 text-lg" />
             )}
 
-            <p className="text-sm flex-1 leading-6">{message.text}</p>
+            <p className="text-sm flex-1 leading-6">
+              {message.text}
+            </p>
 
             <button
               onClick={() => setMessage(null)}
@@ -670,176 +739,220 @@ export default function QrGoiMon() {
           </div>
         )}
 
-        {/* ĐƠN HÀNG ĐÃ GỌI */}
+        {/* ================================= */}
+        {/* MÓN ĐÃ GỌI - NÚT THU GỌN */}
+        {/* ================================= */}
         {coDonDangMo && (
-          <section className="mb-9 bg-white rounded-3xl border border-[#eee5da] shadow-sm overflow-hidden">
-            <div className="px-5 sm:px-7 py-5 border-b border-[#eee5da]">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 text-[#a67c52] text-xs font-extrabold tracking-widest">
-                    <FiClipboard />
-                    THEO DÕI GỌI MÓN
-                  </div>
+          <section className="mb-7 bg-white rounded-2xl border border-[#eee5da] shadow-sm overflow-hidden">
+            {/* NÚT MỞ / ĐÓNG */}
+            <button
+              type="button"
+              onClick={() => setShowOrder((prev) => !prev)}
+              className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#faf7f2] transition"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-[#f5eee5] text-[#9b7957] flex items-center justify-center shrink-0">
+                  <FiClipboard className="text-xl" />
+                </div>
 
-                  <h2 className="text-2xl font-black text-[#50372b] mt-2">
+                <div className="text-left min-w-0">
+                  <h2 className="font-extrabold text-[#50372b]">
                     Món đã gọi
                   </h2>
 
                   <p className="text-xs text-[#a18f7c] mt-1">
-                    {donHang?.ma_don
-                      ? `Mã đơn: ${donHang.ma_don}`
-                      : "Các món đã gửi đến nhà bếp"}
+                    {soLuongDaGoi} phần · {formatMoney(tongTienDaGoi)}
                   </p>
                 </div>
-
-                <button
-                  onClick={() => fetchOrder(false)}
-                  disabled={loadingDonHang}
-                  className="w-11 h-11 rounded-2xl bg-[#f7f1e9] text-[#8b6847] hover:bg-[#efe4d7] flex items-center justify-center disabled:opacity-50 transition"
-                  title="Cập nhật đơn hàng"
-                >
-                  <FiRefreshCw
-                    className={loadingDonHang ? "animate-spin" : ""}
-                  />
-                </button>
               </div>
 
-              {lanCapNhat && (
-                <p className="text-[11px] text-[#b0a295] mt-3">
-                  Cập nhật lúc: {lanCapNhat.toLocaleTimeString("vi-VN")}
-                  {" · "}Tự động cập nhật mỗi 15 giây
-                </p>
-              )}
-            </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-bold text-[#a67c52]">
+                  {showOrder ? "Thu gọn" : "Xem món"}
+                </span>
 
-            {/* THỐNG KÊ */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3 p-4 sm:px-6">
-              <div className="rounded-2xl bg-amber-50 border border-amber-100 p-3 sm:p-4 text-center">
-                <p className="text-2xl font-black text-amber-700">
-                  {soMonChoCheBien}
-                </p>
-                <p className="text-[10px] sm:text-xs font-semibold text-amber-700 mt-1">
-                  Chờ chế biến
-                </p>
+                <FiChevronRight
+                  className={`text-[#a67c52] transition-transform duration-300 ${
+                    showOrder ? "rotate-90" : ""
+                  }`}
+                />
               </div>
+            </button>
 
-              <div className="rounded-2xl bg-blue-50 border border-blue-100 p-3 sm:p-4 text-center">
-                <p className="text-2xl font-black text-blue-700">
-                  {soMonDangCheBien}
-                </p>
-                <p className="text-[10px] sm:text-xs font-semibold text-blue-700 mt-1">
-                  Đang chế biến
-                </p>
-              </div>
+            {/* NỘI DUNG MÓN ĐÃ GỌI */}
+            {showOrder && (
+              <div className="border-t border-[#eee5da]">
+                {/* THÔNG TIN ĐƠN */}
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#806b59]">
+                      {donHang?.ma_don
+                        ? `Mã đơn: ${donHang.ma_don}`
+                        : "Theo dõi trạng thái món"}
+                    </p>
 
-              <div className="rounded-2xl bg-green-50 border border-green-100 p-3 sm:p-4 text-center">
-                <p className="text-2xl font-black text-green-700">
-                  {soMonHoanThanh}
-                </p>
-                <p className="text-[10px] sm:text-xs font-semibold text-green-700 mt-1">
-                  Hoàn tất
-                </p>
-              </div>
-            </div>
+                    {lanCapNhat && (
+                      <p className="text-[10px] text-[#a18f7c] mt-1">
+                        Cập nhật lúc:{" "}
+                        {lanCapNhat.toLocaleTimeString("vi-VN")}
+                      </p>
+                    )}
+                  </div>
 
-            {/* DANH SÁCH MÓN */}
-            <div className="px-4 sm:px-6 pb-6">
-              {loadingDonHang && chiTietDon.length === 0 ? (
-                <div className="py-10 text-center text-[#a18f7c]">
-                  <FiLoader className="animate-spin text-2xl mx-auto mb-2" />
-                  <p className="text-sm">Đang tải món đã gọi...</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchOrder(false)}
+                    disabled={loadingDonHang}
+                    className="w-9 h-9 rounded-xl bg-[#f7f1e9] text-[#8b6847] hover:bg-[#efe4d7] flex items-center justify-center disabled:opacity-50 transition"
+                    title="Cập nhật đơn hàng"
+                  >
+                    <FiRefreshCw
+                      className={
+                        loadingDonHang ? "animate-spin" : ""
+                      }
+                    />
+                  </button>
                 </div>
-              ) : chiTietDon.length === 0 ? (
-                <div className="py-10 text-center bg-[#faf7f2] rounded-2xl">
-                  <FiShoppingBag className="text-3xl text-[#b49a7e] mx-auto mb-3" />
-                  <p className="font-bold text-[#50372b]">
-                    Chưa có món nào được gọi
-                  </p>
-                  <p className="text-xs text-[#a18f7c] mt-1">
-                    Hãy chọn món bên dưới để gửi đến nhà bếp.
-                  </p>
+
+                {/* THỐNG KÊ */}
+                <div className="grid grid-cols-3 gap-2 px-4 pb-4">
+                  <div className="rounded-xl bg-amber-50 border border-amber-100 p-3 text-center">
+                    <p className="text-xl font-black text-amber-700">
+                      {soMonChoCheBien}
+                    </p>
+                    <p className="text-[10px] text-amber-700 font-semibold">
+                      Chờ chế biến
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-blue-50 border border-blue-100 p-3 text-center">
+                    <p className="text-xl font-black text-blue-700">
+                      {soMonDangCheBien}
+                    </p>
+                    <p className="text-[10px] text-blue-700 font-semibold">
+                      Đang chế biến
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-green-50 border border-green-100 p-3 text-center">
+                    <p className="text-xl font-black text-green-700">
+                      {soMonHoanThanh}
+                    </p>
+                    <p className="text-[10px] text-green-700 font-semibold">
+                      Hoàn tất
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  {chiTietDon.map((item) => (
-                    <div
-                      key={item.id}
-                      className="group bg-[#fffdf9] hover:bg-[#faf7f2] rounded-2xl border border-[#eee5da] p-4 flex items-start justify-between gap-3 transition"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-extrabold text-sm sm:text-base text-[#50372b]">
-                            {item.ten_mon || item.ten_combo || "Món ăn"}
-                          </h3>
 
-                          {item.combo_id && (
-                            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#f5eee5] text-[#9b7957]">
-                              COMBO
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-[#a18f7c] mt-2">
-                          {item.so_luong} phần × {formatMoney(item.don_gia)}
-                        </p>
-
-                        {item.ten_combo && (
-                          <p className="text-xs text-[#a67c52] mt-1 font-semibold">
-                            Thuộc {item.ten_combo}
-                          </p>
-                        )}
-
-                        {item.ghi_chu && (
-                          <p className="text-xs text-[#8f8173] mt-2 italic">
-                            Ghi chú: {item.ghi_chu}
-                          </p>
-                        )}
-
-                        <div className="mt-3">
-                          {renderStatus(item.trang_thai)}
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <p className="text-[10px] text-[#a18f7c]">
-                          Thành tiền
-                        </p>
-                        <p className="font-black text-sm sm:text-base text-[#50372b] mt-1">
-                          {formatMoney(item.thanh_tien)}
-                        </p>
-                      </div>
+                {/* DANH SÁCH MÓN */}
+                <div className="px-4 pb-4 space-y-3">
+                  {loadingDonHang && chiTietDon.length === 0 ? (
+                    <div className="py-6 text-center text-[#a18f7c]">
+                      <FiLoader className="animate-spin text-xl mx-auto mb-2" />
+                      <p className="text-xs">
+                        Đang tải món đã gọi...
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                  ) : chiTietDon.length === 0 ? (
+                    <div className="py-6 text-center bg-[#faf7f2] rounded-xl">
+                      <FiShoppingBag className="text-2xl text-[#b49a7e] mx-auto mb-2" />
 
-            {/* TỔNG TIỀN */}
-            <div className="bg-[#faf6ef] border-t border-[#eee5da] px-5 sm:px-7 py-5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-bold text-[#806b59]">
-                    Tổng tiền món đã gọi
-                  </p>
-                  <p className="text-xs text-[#a18f7c] mt-1">
-                    {soLuongDaGoi} phần đã gọi
-                  </p>
+                      <p className="text-sm font-bold text-[#50372b]">
+                        Chưa có món nào được gọi
+                      </p>
+
+                      <p className="text-xs text-[#a18f7c] mt-1">
+                        Hãy chọn món bên dưới để gửi đến nhà bếp.
+                      </p>
+                    </div>
+                  ) : (
+                    chiTietDon.map((item) => (
+                      <div
+                        key={item.id}
+                        className="bg-[#fffdf9] rounded-xl border border-[#eee5da] p-3 flex justify-between gap-3"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-extrabold text-sm text-[#50372b]">
+                              {item.ten_mon ||
+                                item.ten_combo ||
+                                "Món ăn"}
+                            </h3>
+
+                            {item.combo_id && (
+                              <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-[#f5eee5] text-[#9b7957]">
+                                COMBO
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-xs text-[#a18f7c] mt-2">
+                            {item.so_luong} phần ×{" "}
+                            {formatMoney(item.don_gia)}
+                          </p>
+
+                          {item.ten_combo && (
+                            <p className="text-xs text-[#a67c52] mt-1 font-semibold">
+                              Thuộc {item.ten_combo}
+                            </p>
+                          )}
+
+                          {item.ghi_chu && (
+                            <p className="text-xs text-[#8f8173] mt-2 italic">
+                              Ghi chú: {item.ghi_chu}
+                            </p>
+                          )}
+
+                          <div className="mt-3">
+                            {renderStatus(item.trang_thai)}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className="text-[10px] text-[#a18f7c]">
+                            Thành tiền
+                          </p>
+
+                          <p className="font-black text-sm text-[#50372b] mt-1">
+                            {formatMoney(item.thanh_tien)}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
 
-                <p className="text-xl sm:text-2xl font-black text-[#a66b32]">
-                  {formatMoney(tongTienDaGoi)}
-                </p>
+                {/* TỔNG TIỀN */}
+                <div className="bg-[#faf6ef] border-t border-[#eee5da] px-4 py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-[#806b59]">
+                        Tổng tiền món đã gọi
+                      </p>
+
+                      <p className="text-xs text-[#a18f7c] mt-1">
+                        {soLuongDaGoi} phần đã gọi
+                      </p>
+                    </div>
+
+                    <p className="text-xl font-black text-[#a66b32]">
+                      {formatMoney(tongTienDaGoi)}
+                    </p>
+                  </div>
+
+                  <p className="text-[10px] text-[#a18f7c] mt-3 leading-5">
+                    Tổng tiền món đã gọi trong đơn đang mở, chưa bao gồm
+                    VAT, giảm giá hoặc phụ phí.
+                  </p>
+                </div>
               </div>
-
-              <p className="text-[10px] text-[#a18f7c] mt-3 leading-5">
-                Tổng tiền món đã gọi trong đơn đang mở, chưa bao gồm VAT,
-                giảm giá hoặc phụ phí.
-              </p>
-            </div>
+            )}
           </section>
         )}
 
+        {/* ================================= */}
         {/* TIÊU ĐỀ THỰC ĐƠN */}
+        {/* ================================= */}
         <div className="mb-6">
           <p className="text-xs tracking-[0.25em] font-extrabold text-[#a67c52]">
             KHÁM PHÁ HƯƠNG VỊ
@@ -854,9 +967,12 @@ export default function QrGoiMon() {
           </p>
         </div>
 
+        {/* ================================= */}
         {/* TÌM KIẾM */}
+        {/* ================================= */}
         <div className="relative mb-5">
           <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-[#a99785] text-lg" />
+
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -865,7 +981,9 @@ export default function QrGoiMon() {
           />
         </div>
 
+        {/* ================================= */}
         {/* DANH MỤC */}
+        {/* ================================= */}
         <div className="flex gap-2 overflow-x-auto pb-3 mb-7 scrollbar-hide">
           {categories.map((item) => (
             <button
@@ -882,7 +1000,9 @@ export default function QrGoiMon() {
           ))}
         </div>
 
+        {/* ================================= */}
         {/* COMBO */}
+        {/* ================================= */}
         {filteredCombos.length > 0 && (
           <section className="mb-10">
             <div className="flex items-end justify-between mb-5">
@@ -891,6 +1011,7 @@ export default function QrGoiMon() {
                   <FiGrid />
                   LỰA CHỌN TIẾT KIỆM
                 </div>
+
                 <h2 className="text-2xl font-black text-[#50372b] mt-2">
                   Combo hấp dẫn
                 </h2>
@@ -902,12 +1023,16 @@ export default function QrGoiMon() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredCombos.map((item) => renderFoodCard(item, "combo"))}
+              {filteredCombos.map((item) =>
+                renderFoodCard(item, "combo")
+              )}
             </div>
           </section>
         )}
 
+        {/* ================================= */}
         {/* MÓN ĂN */}
+        {/* ================================= */}
         {filteredDishes.length > 0 && (
           <section>
             <div className="flex items-end justify-between mb-5">
@@ -916,6 +1041,7 @@ export default function QrGoiMon() {
                   <FiCoffee />
                   HƯƠNG VỊ CƠM NHÀ
                 </div>
+
                 <h2 className="text-2xl font-black text-[#50372b] mt-2">
                   Món ăn
                 </h2>
@@ -927,46 +1053,58 @@ export default function QrGoiMon() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredDishes.map((item) => renderFoodCard(item, "mon"))}
+              {filteredDishes.map((item) =>
+                renderFoodCard(item, "mon")
+              )}
             </div>
           </section>
         )}
 
+        {/* ================================= */}
         {/* KHÔNG CÓ KẾT QUẢ */}
-        {filteredDishes.length === 0 && filteredCombos.length === 0 && (
-          <div className="bg-white rounded-3xl border border-[#eee5da] p-10 text-center shadow-sm">
-            <div className="w-16 h-16 rounded-2xl bg-[#f7f1e9] flex items-center justify-center mx-auto mb-4">
-              <FiSearch className="text-2xl text-[#a67c52]" />
+        {/* ================================= */}
+        {filteredDishes.length === 0 &&
+          filteredCombos.length === 0 && (
+            <div className="bg-white rounded-3xl border border-[#eee5da] p-10 text-center shadow-sm">
+              <div className="w-16 h-16 rounded-2xl bg-[#f7f1e9] flex items-center justify-center mx-auto mb-4">
+                <FiSearch className="text-2xl text-[#a67c52]" />
+              </div>
+
+              <h3 className="font-extrabold text-[#50372b]">
+                Không tìm thấy món ăn
+              </h3>
+
+              <p className="text-sm text-[#a18f7c] mt-2">
+                Hãy thử từ khóa hoặc danh mục khác nhé.
+              </p>
+
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setCategory("Tất cả");
+                }}
+                className="mt-5 text-sm font-bold text-[#a67c52] hover:underline"
+              >
+                Xem toàn bộ thực đơn
+              </button>
             </div>
-            <h3 className="font-extrabold text-[#50372b]">
-              Không tìm thấy món ăn
-            </h3>
-            <p className="text-sm text-[#a18f7c] mt-2">
-              Hãy thử từ khóa hoặc danh mục khác nhé.
-            </p>
-            <button
-              onClick={() => {
-                setSearch("");
-                setCategory("Tất cả");
-              }}
-              className="mt-5 text-sm font-bold text-[#a67c52] hover:underline"
-            >
-              Xem toàn bộ thực đơn
-            </button>
-          </div>
-        )}
+          )}
       </main>
 
+      {/* ================================= */}
       {/* THANH GIỎ HÀNG */}
+      {/* ================================= */}
       <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-[#e9dfd3] shadow-[0_-5px_25px_rgba(70,45,25,0.08)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs text-[#a18f7c]">
               Tạm tính món chưa gửi
             </p>
+
             <p className="font-black text-[#50372b] text-xl">
               {formatMoney(totalPrice)}
             </p>
+
             <p className="text-[11px] text-[#a18f7c]">
               {totalQuantity} sản phẩm đã chọn
             </p>
@@ -988,7 +1126,9 @@ export default function QrGoiMon() {
         </div>
       </div>
 
+      {/* ================================= */}
       {/* GIỎ HÀNG */}
+      {/* ================================= */}
       {showCart && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center sm:p-5">
           <button
@@ -998,16 +1138,18 @@ export default function QrGoiMon() {
           />
 
           <div className="relative bg-[#fffdf9] w-full sm:max-w-xl max-h-[94vh] sm:max-h-[88vh] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-300">
-            {/* HEADER */}
+            {/* HEADER GIỎ HÀNG */}
             <div className="bg-[#51382c] text-white px-5 py-5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[10px] tracking-[0.25em] text-[#d9bd96] font-bold">
                     CƠM VIỆT
                   </p>
+
                   <h2 className="text-xl font-black mt-1">
                     Giỏ hàng của bạn
                   </h2>
+
                   <p className="text-xs text-[#e2d2c1] mt-1">
                     Bàn {ban.ma_ban} · {totalQuantity} sản phẩm
                   </p>
@@ -1022,19 +1164,22 @@ export default function QrGoiMon() {
               </div>
             </div>
 
-            {/* DANH SÁCH */}
+            {/* DANH SÁCH GIỎ HÀNG */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               {cartItems.length === 0 ? (
                 <div className="text-center py-12">
                   <div className="w-20 h-20 bg-[#f5eee5] rounded-3xl flex items-center justify-center mx-auto mb-4">
                     <FiShoppingBag className="text-3xl text-[#b49a7e]" />
                   </div>
+
                   <h3 className="font-bold text-[#50372b]">
                     Giỏ hàng đang trống
                   </h3>
+
                   <p className="text-sm text-[#a18f7c] mt-2">
                     Hãy chọn món ngon từ thực đơn nhé.
                   </p>
+
                   <button
                     onClick={() => setShowCart(false)}
                     className="mt-5 text-sm font-bold text-[#a67c52] flex items-center gap-2 mx-auto"
@@ -1068,8 +1213,11 @@ export default function QrGoiMon() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <span className="text-[10px] font-bold tracking-wider text-[#a67c52]">
-                                {item.type === "combo" ? "COMBO" : "MÓN ĂN"}
+                                {item.type === "combo"
+                                  ? "COMBO"
+                                  : "MÓN ĂN"}
                               </span>
+
                               <h3 className="font-extrabold text-[#50372b] text-sm sm:text-base line-clamp-2 mt-1">
                                 {item.ten}
                               </h3>
@@ -1090,7 +1238,9 @@ export default function QrGoiMon() {
 
                           <div className="flex items-center gap-3 mt-3">
                             <button
-                              onClick={() => updateQuantity(item.key, -1)}
+                              onClick={() =>
+                                updateQuantity(item.key, -1)
+                              }
                               className="w-8 h-8 rounded-lg bg-[#f5f0e9] text-[#5c4033] flex items-center justify-center hover:bg-[#eaddcc] transition"
                             >
                               <FiMinus />
@@ -1101,7 +1251,9 @@ export default function QrGoiMon() {
                             </span>
 
                             <button
-                              onClick={() => updateQuantity(item.key, 1)}
+                              onClick={() =>
+                                updateQuantity(item.key, 1)
+                              }
                               className="w-8 h-8 rounded-lg bg-[#f5f0e9] text-[#5c4033] flex items-center justify-center hover:bg-[#eaddcc] transition"
                             >
                               <FiPlus />
@@ -1112,7 +1264,9 @@ export default function QrGoiMon() {
 
                       <input
                         value={item.ghi_chu}
-                        onChange={(e) => updateNote(item.key, e.target.value)}
+                        onChange={(e) =>
+                          updateNote(item.key, e.target.value)
+                        }
                         placeholder="Ghi chú: ít cay, không hành..."
                         className="w-full mt-4 bg-[#faf7f2] border border-[#eee5da] rounded-xl px-3 py-3 text-xs sm:text-sm outline-none focus:border-[#b18a61] transition"
                       />
@@ -1121,6 +1275,7 @@ export default function QrGoiMon() {
                         <span className="text-xs text-[#a18f7c]">
                           Thành tiền
                         </span>
+
                         <strong className="text-sm text-[#50372b]">
                           {formatMoney(item.gia * item.so_luong)}
                         </strong>
@@ -1131,13 +1286,14 @@ export default function QrGoiMon() {
               )}
             </div>
 
-            {/* FOOTER */}
+            {/* FOOTER GIỎ HÀNG */}
             <div className="bg-white border-t border-[#eee5da] p-4 sm:p-5">
               <div className="flex justify-between items-center mb-4">
                 <div>
                   <p className="text-sm font-bold text-[#8f8173]">
                     Tổng tạm tính
                   </p>
+
                   <p className="text-xs text-[#b0a295] mt-1">
                     {totalQuantity} sản phẩm
                   </p>
@@ -1151,7 +1307,8 @@ export default function QrGoiMon() {
               {!coDonDangMo && (
                 <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-xs mb-3 flex gap-2">
                   <FiAlertCircle className="shrink-0 mt-0.5" />
-                  Bàn chưa có đơn đang mở. Vui lòng liên hệ nhân viên trước khi gửi món.
+                  Bàn chưa có đơn đang mở. Vui lòng liên hệ nhân viên
+                  trước khi gửi món.
                 </div>
               )}
 
