@@ -2,7 +2,7 @@ require("dotenv").config();
 
 const express = require("express");
 // Cấu hình Render Reverse Proxy
-app.set("trust proxy", 1);
+
 const cors = require("cors");
 const path = require("path");
 const db = require("./config/database");
@@ -16,6 +16,7 @@ const staffRoutes = require("./routes/staffRoutes");
 const thanhToanRoutes = require("./routes/thanhToanRoutes");
 const authRoutes = require("./routes/authRoutes");
 const app = express();
+app.set("trust proxy", 1);
 const comboRoutes = require("./routes/comboRoutes");
 const khuyenMaiRoutes = require("./routes/khuyenMaiRoutes");
 const khachHangRoutes = require("./routes/khachHangRoutes");
