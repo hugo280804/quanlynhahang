@@ -338,8 +338,8 @@ for (const item of combos) {
         comboRows[0].id,
         Number(mon.so_luong) * soLuong,
         i === 0
-          ? Number(comboRows[0].gia) / soLuong
-          : 0,
+  ? Number(comboRows[0].gia)
+  : 0,
         item.ghi_chu || null,
       ]
     );
