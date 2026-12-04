@@ -32,7 +32,6 @@ import {
 // HÀM HỖ TRỢ
 // ==========================================
 
-
 const formatNgay = (value) => {
   if (!value) return "--/--/----";
 
@@ -63,7 +62,6 @@ const formatGio = (value) => {
     hour12: false,
   });
 };
-
 
 const formatTien = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + "đ";
@@ -418,7 +416,14 @@ export default function QuanLyDatBan() {
   const [chiTiet, setChiTiet] = useState(null);
   const [dangXuLy, setDangXuLy] = useState(null);
 
-  // Tải danh sách
+  // PHÂN TRANG
+  const [trangHienTai, setTrangHienTai] = useState(1);
+  const [soLuongMoiTrang, setSoLuongMoiTrang] = useState(10);
+
+  // ==========================================
+  // TẢI DANH SÁCH
+  // ==========================================
+
   const taiDanhSach = useCallback(async (hienThiLoading = true) => {
     try {
       if (hienThiLoading) setDangTai(true);
@@ -433,12 +438,11 @@ export default function QuanLyDatBan() {
     }
   }, []);
 
-  // Tải lần đầu
   useEffect(() => {
     taiDanhSach();
   }, [taiDanhSach]);
 
-  // Tự động làm mới để nhận trạng thái thanh toán từ webhook
+  // Tự động làm mới 5 giây
   useEffect(() => {
     const timer = setInterval(() => {
       taiDanhSach(false);
@@ -447,7 +451,10 @@ export default function QuanLyDatBan() {
     return () => clearInterval(timer);
   }, [taiDanhSach]);
 
-  // Đồng bộ trạng thái trong modal nếu đang mở
+  // ==========================================
+  // ĐỒNG BỘ MODAL
+  // ==========================================
+
   useEffect(() => {
     if (!chiTiet?.id) return;
 
@@ -468,7 +475,10 @@ export default function QuanLyDatBan() {
     }
   }, [danhSach, chiTiet?.id]);
 
-  // Thống kê
+  // ==========================================
+  // THỐNG KÊ
+  // ==========================================
+
   const thongKe = useMemo(
     () => ({
       tatCa: danhSach.length,
@@ -485,14 +495,25 @@ export default function QuanLyDatBan() {
     [danhSach]
   );
 
-  // Tìm kiếm và lọc
+  // ==========================================
+  // TÌM KIẾM VÀ LỌC
+  // ==========================================
+
   const danhSachLoc = useMemo(() => {
     const keyword = tuKhoa.trim().toLowerCase();
 
     return danhSach.filter((item) => {
-      const ma = String(item.ma_dat_ban || item.id || "").toLowerCase();
-      const ten = String(item.ten_khach || "").toLowerCase();
-      const sdt = String(item.so_dien_thoai || "");
+      const ma = String(
+        item.ma_dat_ban || item.id || ""
+      ).toLowerCase();
+
+      const ten = String(
+        item.ten_khach || ""
+      ).toLowerCase();
+
+      const sdt = String(
+        item.so_dien_thoai || ""
+      );
 
       const khopTuKhoa =
         !keyword ||
@@ -501,19 +522,62 @@ export default function QuanLyDatBan() {
         sdt.includes(keyword);
 
       const khopTrangThai =
-        boLoc === "tat_ca" || item.trang_thai === boLoc;
+        boLoc === "tat_ca" ||
+        item.trang_thai === boLoc;
 
       return khopTuKhoa && khopTrangThai;
     });
   }, [danhSach, tuKhoa, boLoc]);
 
-  // Xem chi tiết
+  // ==========================================
+  // PHÂN TRANG
+  // ==========================================
+
+  const tongSoTrang = Math.ceil(
+    danhSachLoc.length / soLuongMoiTrang
+  );
+
+  const danhSachPhanTrang = useMemo(() => {
+    const batDau =
+      (trangHienTai - 1) * soLuongMoiTrang;
+
+    return danhSachLoc.slice(
+      batDau,
+      batDau + soLuongMoiTrang
+    );
+  }, [danhSachLoc, trangHienTai, soLuongMoiTrang]);
+
+  const viTriBatDau =
+    danhSachLoc.length === 0
+      ? 0
+      : (trangHienTai - 1) * soLuongMoiTrang + 1;
+
+  const viTriKetThuc = Math.min(
+    trangHienTai * soLuongMoiTrang,
+    danhSachLoc.length
+  );
+
+  // Tìm kiếm, lọc hoặc đổi số lượng thì về trang đầu
+  useEffect(() => {
+    setTrangHienTai(1);
+  }, [tuKhoa, boLoc, soLuongMoiTrang]);
+
+  // Đảm bảo trang hiện tại luôn hợp lệ
+  useEffect(() => {
+    if (trangHienTai > Math.max(1, tongSoTrang)) {
+      setTrangHienTai(Math.max(1, tongSoTrang));
+    }
+  }, [trangHienTai, tongSoTrang]);
+
+  // ==========================================
+  // XEM CHI TIẾT
+  // ==========================================
+
   const xemChiTiet = async (item) => {
     try {
       const data = await layChiTietDatBan(item.id);
       const ketQua = data?.data || data;
 
-      // Bổ sung thông tin cọc từ danh sách nếu API chi tiết chưa trả về
       setChiTiet({
         ...item,
         ...ketQua,
@@ -523,7 +587,10 @@ export default function QuanLyDatBan() {
     }
   };
 
-  // Xác nhận hoặc hủy
+  // ==========================================
+  // XÁC NHẬN HOẶC HỦY
+  // ==========================================
+
   const xuLyTrangThai = async (item, trangThaiMoi) => {
     const ma = item.ma_dat_ban || `DB${item.id}`;
 
@@ -537,23 +604,34 @@ export default function QuanLyDatBan() {
     try {
       setDangXuLy(item.id);
 
-      await capNhatTrangThaiDatBan(item.id, trangThaiMoi);
+      await capNhatTrangThaiDatBan(
+        item.id,
+        trangThaiMoi
+      );
 
       await taiDanhSach();
 
       if (chiTiet?.id === item.id) {
         setChiTiet((prev) =>
-          prev ? { ...prev, trang_thai: trangThaiMoi } : null
+          prev
+            ? { ...prev, trang_thai: trangThaiMoi }
+            : null
         );
       }
 
       window.alert("Cập nhật trạng thái thành công.");
     } catch (error) {
-      window.alert(error.message || "Không thể cập nhật trạng thái.");
+      window.alert(
+        error.message || "Không thể cập nhật trạng thái."
+      );
     } finally {
       setDangXuLy(null);
     }
   };
+
+  // ==========================================
+  // GIAO DIỆN
+  // ==========================================
 
   return (
     <div className="min-h-screen bg-[#f7f4ef] p-4 md:p-6 lg:p-8">
@@ -582,7 +660,9 @@ export default function QuanLyDatBan() {
             disabled={dangTai}
             className="flex items-center gap-2 rounded-xl border border-[#d9c7b3] bg-white px-4 py-3 text-sm font-semibold text-[#76563b] shadow-sm transition hover:bg-[#fffaf3] disabled:opacity-60"
           >
-            <FiRefreshCw className={dangTai ? "animate-spin" : ""} />
+            <FiRefreshCw
+              className={dangTai ? "animate-spin" : ""}
+            />
             Làm mới
           </button>
         </div>
@@ -622,7 +702,10 @@ export default function QuanLyDatBan() {
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500">{item.ten}</p>
+                  <p className="text-sm text-gray-500">
+                    {item.ten}
+                  </p>
+
                   <p className="mt-2 text-3xl font-bold text-[#5c4033]">
                     {item.so}
                   </p>
@@ -639,12 +722,16 @@ export default function QuanLyDatBan() {
         {/* DANH SÁCH */}
 
         <div className="overflow-hidden rounded-2xl border border-[#eee4d8] bg-white shadow-sm">
+
+          {/* TÌM KIẾM VÀ LỌC */}
+
           <div className="border-b border-[#eee4d8] p-5">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
               <div>
                 <h2 className="text-lg font-bold text-[#5c4033]">
                   Danh sách đặt bàn
                 </h2>
+
                 <p className="mt-1 text-sm text-gray-500">
                   Có {danhSachLoc.length} đơn đặt bàn
                 </p>
@@ -656,9 +743,12 @@ export default function QuanLyDatBan() {
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                     size={18}
                   />
+
                   <input
                     value={tuKhoa}
-                    onChange={(e) => setTuKhoa(e.target.value)}
+                    onChange={(e) =>
+                      setTuKhoa(e.target.value)
+                    }
                     placeholder="Tìm mã, tên, số điện thoại..."
                     className="w-full rounded-xl border border-[#e7ded3] py-3 pl-10 pr-4 text-sm outline-none transition focus:border-[#a67c52] sm:w-72"
                   />
@@ -667,15 +757,28 @@ export default function QuanLyDatBan() {
                 <div className="relative">
                   <select
                     value={boLoc}
-                    onChange={(e) => setBoLoc(e.target.value)}
+                    onChange={(e) =>
+                      setBoLoc(e.target.value)
+                    }
                     className="w-full appearance-none rounded-xl border border-[#e7ded3] bg-white py-3 pl-4 pr-10 text-sm outline-none focus:border-[#a67c52]"
                   >
-                    <option value="tat_ca">Tất cả trạng thái</option>
-                    <option value="cho_xac_nhan">Chờ xác nhận</option>
-                    <option value="da_xac_nhan">Đã xác nhận</option>
-                    <option value="da_huy">Đã hủy</option>
-                    <option value="hoan_thanh">Hoàn thành</option>
+                    <option value="tat_ca">
+                      Tất cả trạng thái
+                    </option>
+                    <option value="cho_xac_nhan">
+                      Chờ xác nhận
+                    </option>
+                    <option value="da_xac_nhan">
+                      Đã xác nhận
+                    </option>
+                    <option value="da_huy">
+                      Đã hủy
+                    </option>
+                    <option value="hoan_thanh">
+                      Hoàn thành
+                    </option>
                   </select>
+
                   <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 </div>
               </div>
@@ -688,6 +791,7 @@ export default function QuanLyDatBan() {
             <div className="m-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <FiAlertCircle size={20} />
               <span>{loi}</span>
+
               <button
                 onClick={() => taiDanhSach()}
                 className="ml-auto font-semibold underline"
@@ -718,28 +822,39 @@ export default function QuanLyDatBan() {
               <tbody className="divide-y divide-[#f0e9e0]">
                 {dangTai ? (
                   <tr>
-                    <td colSpan="9" className="py-16 text-center text-gray-500">
-                      <FiRefreshCw className="mx-auto mb-3 animate-spin" size={24} />
+                    <td
+                      colSpan="9"
+                      className="py-16 text-center text-gray-500"
+                    >
+                      <FiRefreshCw
+                        className="mx-auto mb-3 animate-spin"
+                        size={24}
+                      />
                       Đang tải danh sách đặt bàn...
                     </td>
                   </tr>
                 ) : danhSachLoc.length === 0 ? (
                   <tr>
-                    <td colSpan="9" className="py-16 text-center">
+                    <td
+                      colSpan="9"
+                      className="py-16 text-center"
+                    >
                       <FiClipboard
                         className="mx-auto mb-3 text-gray-300"
                         size={38}
                       />
+
                       <p className="font-semibold text-gray-600">
                         Không tìm thấy đơn đặt bàn
                       </p>
+
                       <p className="mt-1 text-sm text-gray-400">
                         Thử thay đổi từ khóa hoặc bộ lọc.
                       </p>
                     </td>
                   </tr>
                 ) : (
-                  danhSachLoc.map((item) => (
+                  danhSachPhanTrang.map((item) => (
                     <tr
                       key={item.id}
                       className="transition hover:bg-[#fffdf9]"
@@ -754,6 +869,7 @@ export default function QuanLyDatBan() {
                         <p className="font-semibold text-gray-800">
                           {item.ten_khach || "Khách hàng"}
                         </p>
+
                         <p className="mt-1 flex items-center gap-1 text-xs text-gray-500">
                           <FiPhone size={12} />
                           {item.so_dien_thoai || "--"}
@@ -765,6 +881,7 @@ export default function QuanLyDatBan() {
                           <FiCalendar className="text-[#a67c52]" />
                           {formatNgay(item.thoi_gian_dat)}
                         </p>
+
                         <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
                           <FiClock />
                           {formatGio(item.thoi_gian_dat)}
@@ -782,19 +899,23 @@ export default function QuanLyDatBan() {
                         <p className="text-sm font-medium text-gray-700">
                           {item.ten_khu_vuc || "Chưa chọn"}
                         </p>
+
                         <p className="mt-1 text-xs text-gray-500">
                           {item.ma_ban || "Chưa xếp bàn"}
                         </p>
                       </td>
 
                       <td className="px-5 py-4">
-                        <TrangThaiBadge status={item.trang_thai} />
+                        <TrangThaiBadge
+                          status={item.trang_thai}
+                        />
                       </td>
 
                       <td className="px-5 py-4">
                         <p className="font-bold text-[#8b6848]">
                           {formatTien(item.tien_coc)}
                         </p>
+
                         {Number(item.tien_coc || 0) > 0 && (
                           <p className="mt-1 text-xs text-gray-500">
                             {Number(item.phan_tram_coc || 0)}% giá trị món
@@ -807,11 +928,16 @@ export default function QuanLyDatBan() {
                           status={item.trang_thai_coc}
                           tienCoc={item.tien_coc}
                         />
+
                         {item.trang_thai_coc === "da_thanh_toan" &&
                           item.thoi_gian_thanh_toan_coc && (
                             <p className="mt-1 text-xs text-gray-500">
-                              {formatNgay(item.thoi_gian_thanh_toan_coc)}{" "}
-                              {formatGio(item.thoi_gian_thanh_toan_coc)}
+                              {formatNgay(
+                                item.thoi_gian_thanh_toan_coc
+                              )}{" "}
+                              {formatGio(
+                                item.thoi_gian_thanh_toan_coc
+                              )}
                             </p>
                           )}
                       </td>
@@ -832,7 +958,10 @@ export default function QuanLyDatBan() {
                                 title="Xác nhận"
                                 disabled={dangXuLy === item.id}
                                 onClick={() =>
-                                  xuLyTrangThai(item, "da_xac_nhan")
+                                  xuLyTrangThai(
+                                    item,
+                                    "da_xac_nhan"
+                                  )
                                 }
                                 className="rounded-lg bg-emerald-50 p-2 text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50"
                               >
@@ -843,7 +972,10 @@ export default function QuanLyDatBan() {
                                 title="Hủy đặt bàn"
                                 disabled={dangXuLy === item.id}
                                 onClick={() =>
-                                  xuLyTrangThai(item, "da_huy")
+                                  xuLyTrangThai(
+                                    item,
+                                    "da_huy"
+                                  )
                                 }
                                 className="rounded-lg bg-red-50 p-2 text-red-600 transition hover:bg-red-100 disabled:opacity-50"
                               >
@@ -860,12 +992,148 @@ export default function QuanLyDatBan() {
             </table>
           </div>
 
+          {/* ==========================================
+              PHÂN TRANG
+          ========================================== */}
+
           {!dangTai && danhSachLoc.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee4d8] px-5 py-4 text-sm text-gray-500">
-              <span>
-                Đang hiển thị {danhSachLoc.length} / {danhSach.length} đơn
-              </span>
-              <span className="text-xs">
+            <div className="flex flex-col gap-4 border-t border-[#eee4d8] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+
+              {/* THÔNG TIN SỐ LƯỢNG */}
+
+              <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
+                <span>
+                  Hiển thị{" "}
+                  <strong className="text-[#5c4033]">
+                    {viTriBatDau}–{viTriKetThuc}
+                  </strong>{" "}
+                  trong tổng số{" "}
+                  <strong className="text-[#5c4033]">
+                    {danhSachLoc.length}
+                  </strong>{" "}
+                  đơn
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <span>Hiển thị:</span>
+
+                  <select
+                    value={soLuongMoiTrang}
+                    onChange={(e) => {
+                      setSoLuongMoiTrang(
+                        Number(e.target.value)
+                      );
+                      setTrangHienTai(1);
+                    }}
+                    className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#5c4033] outline-none focus:border-[#a67c52]"
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+
+                  <span>đơn / trang</span>
+                </div>
+              </div>
+
+              {/* ĐIỀU HƯỚNG TRANG */}
+
+              {tongSoTrang > 1 && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+
+                  <button
+                    onClick={() => setTrangHienTai(1)}
+                    disabled={trangHienTai === 1}
+                    title="Trang đầu"
+                    className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#76563b] transition hover:bg-[#fffaf3] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    «
+                  </button>
+
+                  <button
+                    onClick={() =>
+                      setTrangHienTai((prev) =>
+                        Math.max(1, prev - 1)
+                      )
+                    }
+                    disabled={trangHienTai === 1}
+                    className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#76563b] transition hover:bg-[#fffaf3] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Trước
+                  </button>
+
+                  {Array.from(
+                    { length: tongSoTrang },
+                    (_, index) => index + 1
+                  )
+                    .filter(
+                      (page) =>
+                        page === 1 ||
+                        page === tongSoTrang ||
+                        Math.abs(page - trangHienTai) <= 1
+                    )
+                    .reduce((result, page, index, array) => {
+                      if (
+                        index > 0 &&
+                        page - array[index - 1] > 1
+                      ) {
+                        result.push("...");
+                      }
+
+                      result.push(page);
+                      return result;
+                    }, [])
+                    .map((page, index) =>
+                      page === "..." ? (
+                        <span
+                          key={`dots-${index}`}
+                          className="px-1 text-gray-400"
+                        >
+                          ...
+                        </span>
+                      ) : (
+                        <button
+                          key={page}
+                          onClick={() =>
+                            setTrangHienTai(page)
+                          }
+                          className={`min-w-10 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
+                            trangHienTai === page
+                              ? "border-[#5c4033] bg-[#5c4033] text-white shadow-sm"
+                              : "border-[#e7ded3] bg-white text-[#76563b] hover:bg-[#fffaf3]"
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      )
+                    )}
+
+                  <button
+                    onClick={() =>
+                      setTrangHienTai((prev) =>
+                        Math.min(tongSoTrang, prev + 1)
+                      )
+                    }
+                    disabled={trangHienTai === tongSoTrang}
+                    className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#76563b] transition hover:bg-[#fffaf3] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Sau
+                  </button>
+
+                  <button
+                    onClick={() =>
+                      setTrangHienTai(tongSoTrang)
+                    }
+                    disabled={trangHienTai === tongSoTrang}
+                    title="Trang cuối"
+                    className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#76563b] transition hover:bg-[#fffaf3] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    »
+                  </button>
+                </div>
+              )}
+
+              <span className="text-center text-xs text-gray-400">
                 Cơm Việt · Hệ thống quản lý nhà hàng
               </span>
             </div>
