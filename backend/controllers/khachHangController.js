@@ -1,7 +1,7 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const nodemailer = require("nodemailer");
+// const nodemailer = require("nodemailer");
 const db = require("../config/database");
 
 const emailChuanHoa = (value) =>
@@ -74,69 +74,106 @@ function soSanhAnToan(a, b) {
   );
 }
 
-function taoMailer() {
-  if (
-    !process.env.SMTP_HOST ||
-    !process.env.SMTP_USER ||
-    !process.env.SMTP_PASS
-  ) {
-    return null;
-  }
+// function taoMailer() {
+//   if (
+//     !process.env.SMTP_HOST ||
+//     !process.env.SMTP_USER ||
+//     !process.env.SMTP_PASS
+//   ) {
+//     return null;
+//   }
 
-console.log("===== KIỂM TRA SMTP =====");
-console.log("SMTP CONFIG:", {
-  host: process.env.SMTP_HOST,
-  port: process.env.SMTP_PORT,
-  secure: process.env.SMTP_SECURE,
-  userConfigured: !!process.env.SMTP_USER,
-  passConfigured: !!process.env.SMTP_PASS,
-});
-console.log("=========================");
+// console.log("===== KIỂM TRA SMTP =====");
+// console.log("SMTP CONFIG:", {
+//   host: process.env.SMTP_HOST,
+//   port: process.env.SMTP_PORT,
+//   secure: process.env.SMTP_SECURE,
+//   userConfigured: !!process.env.SMTP_USER,
+//   passConfigured: !!process.env.SMTP_PASS,
+// });
+// console.log("=========================");
 
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: String(process.env.SMTP_SECURE) === "true",
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-}
+//   return nodemailer.createTransport({
+//     host: process.env.SMTP_HOST,
+//     port: Number(process.env.SMTP_PORT || 587),
+//     secure: String(process.env.SMTP_SECURE) === "true",
+//     auth: {
+//       user: process.env.SMTP_USER,
+//       pass: process.env.SMTP_PASS,
+//     },
+//   });
+// }
 
+// async function guiEmailMaXacMinh(email, ma) {
+//   const mailer = taoMailer();
+
+//   if (!mailer) {
+//     throw new Error("SMTP chưa được cấu hình");
+//   }
+
+//   await mailer.sendMail({
+//     from: process.env.SMTP_FROM || process.env.SMTP_USER,
+//     to: email,
+//     subject: "Mã xác minh mật khẩu - Cơm Việt",
+//     text:
+//       `Mã xác minh của bạn là ${ma}. ` +
+//       "Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với người khác.",
+//     html: `
+//       <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#3f3028">
+//         <div style="background:#5c4033;color:#fffaf3;padding:22px;border-radius:12px 12px 0 0">
+//           <h2 style="margin:0">Cơm Việt</h2>
+//           <p>Khôi phục tài khoản khách hàng</p>
+//         </div>
+//         <div style="padding:24px;border:1px solid #eadfce;border-radius:0 0 12px 12px">
+//           <p>Mã xác minh của bạn:</p>
+//           <div style="font-size:30px;letter-spacing:8px;font-weight:bold;background:#f5f1ea;padding:16px;text-align:center;border-radius:8px">
+//             ${ma}
+//           </div>
+//           <p>Mã hết hạn sau <b>10 phút</b>.</p>
+//           <p>Nếu bạn không yêu cầu khôi phục mật khẩu, hãy bỏ qua email này.</p>
+//         </div>
+//       </div>
+//     `,
+//   });
+// }
 async function guiEmailMaXacMinh(email, ma) {
-  const mailer = taoMailer();
-
-  if (!mailer) {
-    throw new Error("SMTP chưa được cấu hình");
+  if (!process.env.APPS_SCRIPT_URL || !process.env.MAIL_SECRET) {
+    throw new Error("Chưa cấu hình APPS_SCRIPT_URL hoặc MAIL_SECRET");
   }
 
-  await mailer.sendMail({
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
-    to: email,
-    subject: "Mã xác minh mật khẩu - Cơm Việt",
-    text:
-      `Mã xác minh của bạn là ${ma}. ` +
-      "Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với người khác.",
-    html: `
-      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#3f3028">
-        <div style="background:#5c4033;color:#fffaf3;padding:22px;border-radius:12px 12px 0 0">
-          <h2 style="margin:0">Cơm Việt</h2>
-          <p>Khôi phục tài khoản khách hàng</p>
-        </div>
-        <div style="padding:24px;border:1px solid #eadfce;border-radius:0 0 12px 12px">
-          <p>Mã xác minh của bạn:</p>
-          <div style="font-size:30px;letter-spacing:8px;font-weight:bold;background:#f5f1ea;padding:16px;text-align:center;border-radius:8px">
-            ${ma}
+  const res = await fetch(process.env.APPS_SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(15000), // tránh treo request quá lâu
+    body: JSON.stringify({
+      secret: process.env.MAIL_SECRET,
+      to: email,
+      subject: "Mã xác minh mật khẩu - Cơm Việt",
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#3f3028">
+          <div style="background:#5c4033;color:#fffaf3;padding:22px;border-radius:12px 12px 0 0">
+            <h2 style="margin:0">Cơm Việt</h2>
+            <p>Khôi phục tài khoản khách hàng</p>
           </div>
-          <p>Mã hết hạn sau <b>10 phút</b>.</p>
-          <p>Nếu bạn không yêu cầu khôi phục mật khẩu, hãy bỏ qua email này.</p>
+          <div style="padding:24px;border:1px solid #eadfce;border-radius:0 0 12px 12px">
+            <p>Mã xác minh của bạn:</p>
+            <div style="font-size:30px;letter-spacing:8px;font-weight:bold;background:#f5f1ea;padding:16px;text-align:center;border-radius:8px">
+              ${ma}
+            </div>
+            <p>Mã hết hạn sau <b>10 phút</b>.</p>
+            <p>Nếu bạn không yêu cầu khôi phục mật khẩu, hãy bỏ qua email này.</p>
+          </div>
         </div>
-      </div>
-    `,
+      `,
+    }),
   });
-}
 
+  const text = await res.text();
+
+  if (text.trim() !== "ok") {
+    throw new Error("Apps Script trả về: " + text.slice(0, 200));
+  }
+}
 // POST /api/khach-hang/dang-ky
 exports.dangKy = async (req, res) => {
   try {
@@ -460,18 +497,32 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
       [otpHash, hetHan, customer.id]
     );
 
-    try {
-      await guiEmailMaXacMinh(email, otp);
-    } catch (mailError) {
-      console.error("Gửi email khôi phục thất bại:", mailError.message);
+   try {
+  await guiEmailMaXacMinh(email, otp);
+} catch (mailError) {
+  console.error("===== LỖI GỬI EMAIL OTP =====");
+  console.error(mailError);
+  console.error("============================");
 
-      await db.execute(
-        `UPDATE khach_hang
-         SET reset_otp_hash = NULL, reset_otp_expires_at = NULL
-         WHERE id = ?`,
-        [customer.id]
-      );
-    }
+  await db.execute(
+    `UPDATE khach_hang
+     SET reset_otp_hash = NULL,
+         reset_otp_expires_at = NULL,
+         reset_otp_attempts = 0
+     WHERE id = ?`,
+    [customer.id]
+  );
+
+  return res.status(502).json({
+    success: false,
+    message: "Không thể gửi email xác minh. Vui lòng thử lại sau.",
+  });
+}
+
+return res.json({
+  success: true,
+  message: "Mã xác minh đã được gửi. Vui lòng kiểm tra email và thư mục Spam.",
+});
 
     return res.json({ success: true, message });
   } catch (error) {
