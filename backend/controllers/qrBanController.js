@@ -84,10 +84,28 @@ async function createToken(req, res) {
     });
   }
 }
+// GET /api/qr-ban/:token/don-hang
+async function getOrder(req, res) {
+  try {
+    const data = await qrBanModel.getQrOrder(
+      req.params.token
+    );
 
+    res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
+  }
+}
 module.exports = {
   getQrInfo,
   getMenu,
   addItems,
   createToken,
+  getOrder,
 };

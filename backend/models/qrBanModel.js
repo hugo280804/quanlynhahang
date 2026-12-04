@@ -363,10 +363,104 @@ for (const item of combos) {
   }
 }
 
+async function getQrOrder(token) {
+  const connection = await db.getConnection();
+
+  try {
+    const ban = await getTableByToken(token, connection);
+
+    if (!ban) {
+      throw new Error("Mã QR không hợp lệ.");
+    }
+
+    if (ban.trang_thai === "bao_tri") {
+      throw new Error("Bàn hiện đang bảo trì.");
+    }
+
+    const [orders] = await connection.execute(
+      `SELECT
+         id,
+         ma_don,
+         so_khach,
+         gio_mo,
+         trang_thai
+       FROM don_goi_mon
+       WHERE ban_id = ?
+         AND trang_thai = 'dang_mo'
+       ORDER BY id DESC
+       LIMIT 1`,
+      [ban.id]
+    );
+
+    if (!orders.length) {
+      return {
+        co_don_dang_mo: false,
+        don_hang: null,
+        chi_tiet: [],
+        tong_tien: 0,
+      };
+    }
+
+    const order = orders[0];
+
+    const [details] = await connection.execute(
+      `SELECT
+         ct.id,
+         ct.mon_an_id,
+         ct.combo_id,
+         ct.so_luong,
+         ct.don_gia,
+         ct.ghi_chu,
+         ct.trang_thai,
+         ma.ten AS ten_mon,
+         cb.ten AS ten_combo
+       FROM chi_tiet_goi_mon ct
+       LEFT JOIN mon_an ma
+         ON ma.id = ct.mon_an_id
+       LEFT JOIN combo cb
+         ON cb.id = ct.combo_id
+       WHERE ct.don_goi_mon_id = ?
+       ORDER BY ct.id ASC`,
+      [order.id]
+    );
+
+    const tongTien = details.reduce(
+      (sum, item) =>
+        sum +
+        Number(item.so_luong || 0) *
+        Number(item.don_gia || 0),
+      0
+    );
+
+    return {
+      co_don_dang_mo: true,
+      don_hang: order,
+      chi_tiet: details.map((item) => ({
+        id: item.id,
+        mon_an_id: item.mon_an_id,
+        combo_id: item.combo_id,
+        ten_mon: item.ten_mon,
+        ten_combo: item.ten_combo,
+        so_luong: Number(item.so_luong || 0),
+        don_gia: Number(item.don_gia || 0),
+        thanh_tien:
+          Number(item.so_luong || 0) *
+          Number(item.don_gia || 0),
+        ghi_chu: item.ghi_chu,
+        trang_thai: item.trang_thai,
+      })),
+      tong_tien: tongTien,
+    };
+  } finally {
+    connection.release();
+  }
+}
+
 module.exports = {
   taoTokenChoBan,
   getTableByToken,
   getQrInfo,
   getMenu,
   addQrItems,
+  getQrOrder,
 };

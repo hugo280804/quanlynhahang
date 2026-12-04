@@ -21,6 +21,10 @@ const qrService = {
   getMenu: (token) =>
     qrApi.get(`/qr-ban/${token}/thuc-don`),
 
+  // Lấy toàn bộ món đã gọi và tổng tiền hóa đơn
+  getOrder: (token) =>
+    qrApi.get(`/qr-ban/${token}/don-hang`),
+
   // Gửi món khách chọn đến đơn đang mở
   addItems: (token, data) =>
     qrApi.post(`/qr-ban/${token}/goi-mon`, data),
