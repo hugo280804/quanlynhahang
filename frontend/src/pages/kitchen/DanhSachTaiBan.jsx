@@ -1,52 +1,175 @@
-import { FiClipboard } from "react-icons/fi";
-import { API_COLUMNS } from "./bepUtils";
+
+import { FiAlertCircle } from "react-icons/fi";
+
+import {
+  API_COLUMNS,
+  TRANG_THAI,
+  normalizeStatus,
+} from "./bepUtils";
+
 import TheDonBep from "./TheDonBep";
 
-const HEADER_COLOR = {
-  amber: "border-amber-200 bg-amber-50 text-amber-900",
-  blue: "border-blue-200 bg-blue-50 text-blue-900",
-  emerald: "border-emerald-200 bg-emerald-50 text-emerald-900",
+const COT_KHAC = {
+  key: "__khac",
+  title: "Chưa xác định trạng thái",
+  icon: FiAlertCircle,
 };
 
-export default function DanhSachTaiBan({ donHang, boLoc, donDangCapNhat, onCapNhat }) {
-  const cot = API_COLUMNS.filter((c) => boLoc === "all" || c.key === boLoc);
-  const chiMotCot = cot.length === 1;
+const getTrangThaiDon = (don) => {
+  const items = Array.isArray(don?.items)
+    ? don.items
+    : [];
+
+  if (items.length === 0) return "__khac";
+
+  const statuses = items.map((item) =>
+    normalizeStatus(
+      item?._trangThai || item?.trang_thai
+    )
+  );
+
+  if (
+    statuses.every(
+      (status) =>
+        status === TRANG_THAI.HOAN_THANH
+    )
+  ) {
+    return TRANG_THAI.HOAN_THANH;
+  }
+
+  if (
+    statuses.some(
+      (status) =>
+        status === TRANG_THAI.DANG_LAM
+    )
+  ) {
+    return TRANG_THAI.DANG_LAM;
+  }
+
+  if (
+    statuses.some(
+      (status) => status === TRANG_THAI.CHO
+    )
+  ) {
+    return TRANG_THAI.CHO;
+  }
+
+  return "__khac";
+};
+
+export default function DanhSachTaiBan({
+  donHang = [],
+  boLoc = "all",
+  donDangCapNhat,
+  onCapNhat,
+}) {
+  const cacKeyCot = API_COLUMNS.map(
+    (column) => column.key
+  );
+
+  const donCoTrangThai = donHang.map((don) => ({
+    don,
+    trangThai: getTrangThaiDon(don),
+  }));
+
+  const danhSachLoc =
+    boLoc === "all"
+      ? donCoTrangThai
+      : donCoTrangThai.filter(
+          (item) => item.trangThai === boLoc
+        );
+
+  const cotHienThi =
+    boLoc === "all"
+      ? [...API_COLUMNS, COT_KHAC]
+      : [
+          ...API_COLUMNS.filter(
+            (column) => column.key === boLoc
+          ),
+          ...(boLoc === "__khac"
+            ? [COT_KHAC]
+            : []),
+        ];
+
+  const cotCoDon = cotHienThi
+    .map((column) => ({
+      column,
+      orders: danhSachLoc
+        .filter((item) =>
+          column.key === COT_KHAC.key
+            ? !cacKeyCot.includes(item.trangThai)
+            : item.trangThai === column.key
+        )
+        .map((item) => item.don),
+    }))
+    .filter(
+      (group) => group.orders.length > 0
+    );
+
+  const tongDonHienThi = cotCoDon.reduce(
+    (sum, group) =>
+      sum + group.orders.length,
+    0
+  );
 
   return (
-    <section className={`grid grid-cols-1 items-start gap-5 ${chiMotCot ? "" : "xl:grid-cols-3"}`}>
-      {cot.map((column) => {
+    <section className="space-y-5">
+      {cotCoDon.map(({ column, orders }) => {
         const Icon = column.icon;
-        const orders = donHang.filter((don) => don.items.some((m) => m._trangThai === column.key));
 
         return (
-          <div key={column.key} className="min-w-0 overflow-hidden rounded-2xl border border-[#e9dfd2] bg-[#f9f5ee]">
-            <div className={`flex items-center justify-between gap-3 border-b p-4 ${HEADER_COLOR[column.color]}`}>
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/80"><Icon size={20} /></div>
-                <div>
-                  <h3 className="font-bold">{column.title}</h3>
-                  <p className="mt-0.5 text-xs opacity-75">{column.description}</p>
-                </div>
-              </div>
-              <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-white px-2 text-sm font-bold shadow-sm">{orders.length}</span>
-            </div>
+          <div
+            key={column.key}
+            className="space-y-3"
+          >
+            <h3 className="flex items-center gap-2 text-sm font-bold text-[#5c4033]">
+              {Icon && <Icon size={15} />}
 
-            <div className={chiMotCot ? "grid gap-4 p-3 md:grid-cols-2 2xl:grid-cols-3" : "space-y-4 p-3"}>
-              {orders.length === 0 ? (
-                <div className={`rounded-xl border border-dashed border-[#e4d8c8] bg-white/70 px-4 py-10 text-center ${chiMotCot ? "md:col-span-2 2xl:col-span-3" : ""}`}>
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5f1ea] text-[#a67c52]"><FiClipboard size={22} /></div>
-                  <p className="mt-3 text-sm font-semibold text-stone-600">Không có đơn trong bộ lọc này</p>
-                  <p className="mt-1 text-xs text-stone-400">Thử đổi ngày hoặc xóa từ khóa tìm kiếm.</p>
-                </div>
-              ) : (
-                orders.map((don) => (
-                  <TheDonBep key={don.key} don={don} dangCapNhat={donDangCapNhat === don.key} onCapNhat={onCapNhat} />
-                ))
-              )}
+              {column.title}
+
+              <span className="rounded-full bg-[#f1e5d5] px-2 py-0.5 text-xs text-[#79563d]">
+                {orders.length} đơn
+              </span>
+            </h3>
+
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+              {orders.map((don, index) => (
+                <TheDonBep
+                  key={
+                    don.key ||
+                    don._id ||
+                    don.id ||
+                    index
+                  }
+                  don={don}
+                  dangCapNhat={
+                    donDangCapNhat === don.key
+                  }
+                  onCapNhat={onCapNhat}
+                />
+              ))}
             </div>
           </div>
         );
       })}
+
+      {tongDonHienThi === 0 && (
+        <div className="rounded-2xl border border-[#e9dfd2] bg-white px-5 py-12 text-center shadow-sm">
+          <FiAlertCircle
+            size={30}
+            className="mx-auto text-[#c8a97e]"
+          />
+
+          <p className="mt-3 font-semibold text-[#5c4033]">
+            Không có đơn gọi món
+          </p>
+
+          <p className="mt-2 text-sm text-stone-500">
+            Không tìm thấy đơn nào trong trạng thái
+            hoặc khoảng thời gian đã chọn.
+          </p>
+        </div>
+      )}
     </section>
   );
 }

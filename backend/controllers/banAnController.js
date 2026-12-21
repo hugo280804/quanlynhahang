@@ -1,6 +1,6 @@
 
 const BanAn = require("../models/banAnModel");
-
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const VALID_STATUSES = [
   "trong",
@@ -8,7 +8,6 @@ const VALID_STATUSES = [
   "da_dat",
   "bao_tri",
 ];
-
 
 function validateBan(data) {
   const { khu_vuc_id, ma_ban, suc_chua, trang_thai } = data;
@@ -115,6 +114,14 @@ const banAnController = {
         ghi_chu: req.body.ghi_chu || null,
       });
 
+      await ghiNhatKy(
+        req,
+        "THEM_MOI",
+        "BAN_AN",
+        data?.id || data?.ban_an_id || null,
+        `Thêm bàn ${String(req.body.ma_ban).trim()}`
+      );
+
       return res.status(201).json({
         success: true,
         message: "Thêm bàn ăn thành công",
@@ -179,6 +186,14 @@ const banAnController = {
         });
       }
 
+      await ghiNhatKy(
+        req,
+        "CAP_NHAT",
+        "BAN_AN",
+        id,
+        `Cập nhật thông tin bàn ${String(req.body.ma_ban).trim()}`
+      );
+
       return res.json({
         success: true,
         message: "Cập nhật bàn ăn thành công",
@@ -227,6 +242,14 @@ const banAnController = {
           message: "Không tìm thấy bàn ăn",
         });
       }
+
+      await ghiNhatKy(
+        req,
+        "XOA",
+        "BAN_AN",
+        id,
+        `Xóa bàn có ID ${id}`
+      );
 
       return res.json({
         success: true,

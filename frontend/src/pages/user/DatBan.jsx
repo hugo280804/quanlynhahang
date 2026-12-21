@@ -12,6 +12,7 @@ import {
   FiShoppingBag,
   FiX,
 } from "react-icons/fi";
+import { docGioMon, luuGioMon } from "../../utils/gioMon";
 
 const SERVER_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
@@ -466,9 +467,17 @@ export default function DatBan() {
   const [monAnList, setMonAnList] = useState([]);
   const [comboList, setComboList] = useState([]);
 
-  const [danhSachDaChon, setDanhSachDaChon] = useState({});
+  // Lấy sẵn các món đã chọn từ trang Thực đơn.
+  const [danhSachDaChon, setDanhSachDaChon] = useState(() =>
+    docGioMon()
+  );
   const [tuKhoa, setTuKhoa] = useState("");
   const [loaiHienThi, setLoaiHienThi] = useState("mon_an");
+
+  // Luôn lưu giỏ món để đồng bộ với trang Thực đơn.
+  useEffect(() => {
+    luuGioMon(danhSachDaChon);
+  }, [danhSachDaChon]);
 
   const [dangTai, setDangTai] = useState(true);
   const [dangGui, setDangGui] = useState(false);
@@ -984,6 +993,7 @@ export default function DatBan() {
       }
 
       setKetQuaDatBan(result.data || {});
+      // Đặt bàn thành công thì xóa giỏ món (effect phía trên sẽ xóa localStorage).
       setDanhSachDaChon({});
       setBuoc(5);
 
@@ -1075,31 +1085,32 @@ export default function DatBan() {
           {buoc === 1 && (
             <section className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
-             <div>
-              <label
-                htmlFor="soKhach"
-                className="mb-1.5 block text-sm font-semibold text-[#8b2635]"
-              >
-                Số lượng khách
-              </label>
+                <div>
+                  <label
+                    htmlFor="soKhach"
+                    className="mb-1.5 block text-sm font-semibold text-[#8b2635]"
+                  >
+                    Số lượng khách
+                  </label>
 
-              <select
-                id="soKhach"
-                name="soKhach"
-                value={form.soKhach}
-                onChange={capNhatForm}
-                className={inputClass}
-              >
-                {Array.from(
-                  { length: soKhachToiDa },
-                  (_, i) => i + 1
-                ).map((so) => (
-                  <option key={so} value={String(so)}>
-                    {so} khách
-                  </option>
-                ))}
-              </select>
-            </div>
+                  <select
+                    id="soKhach"
+                    name="soKhach"
+                    value={form.soKhach}
+                    onChange={capNhatForm}
+                    className={inputClass}
+                  >
+                    {Array.from(
+                      { length: soKhachToiDa },
+                      (_, i) => i + 1
+                    ).map((so) => (
+                      <option key={so} value={String(so)}>
+                        {so} khách
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div>
                   <label
                     htmlFor="khuVuc"
@@ -1739,176 +1750,6 @@ export default function DatBan() {
               onDatMoi={datBanMoi}
             />
           )}
-                    {/* {buoc === 5 && (
-            <section className="rounded-xl border border-green-200 bg-green-50 p-6 text-green-900 sm:p-8">
-              <div className="flex items-start gap-4">
-                <FiCheckCircle className="mt-1 shrink-0" size={28} />
-
-                <div>
-                  <h2 className="text-xl font-bold">
-                    Đã gửi yêu cầu đặt bàn
-                  </h2>
-
-                  <p className="mt-2 text-sm leading-6">
-                    Nhà hàng sẽ liên hệ qua số {form.soDienThoai} để xác nhận.
-                  </p>
-
-                  {ketQuaDatBan?.ma_dat_ban && (
-                    <p className="mt-4">
-                      Mã đặt bàn của bạn:{" "}
-                      <strong className="text-lg">
-                        {ketQuaDatBan.ma_dat_ban}
-                      </strong>
-                    </p>
-                  )}
-
-                  {trangThaiCoc === "da_thanh_toan" && (
-                    <div
-                      role="status"
-                      className="mt-4 rounded-lg border border-green-600 bg-white p-4 text-sm"
-                    >
-                      <p className="font-bold">
-                        Đã nhận được tiền cọc {formatTien(ketQuaDatBan?.tien_coc)}
-                      </p>
-                      <p className="mt-1">
-                        Cảm ơn bạn. Nhà hàng sẽ xác nhận đặt bàn và liên hệ
-                        với bạn.
-                      </p>
-                    </div>
-                  )}
-
-                  {trangThaiCoc === "het_han" && (
-                    <div
-                      role="alert"
-                      className="mt-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700"
-                    >
-                      <p className="font-bold">
-                        Đã quá hạn đặt cọc, đơn đặt bàn đã bị hủy
-                      </p>
-                      <p className="mt-1">
-                        Nếu bạn đã chuyển khoản, vui lòng liên hệ nhà hàng và
-                        đọc mã {ketQuaDatBan?.ma_dat_ban} để được hỗ trợ.
-                      </p>
-                    </div>
-                  )}
-
-                  {Number(ketQuaDatBan?.tien_coc) > 0 &&
-                    trangThaiCoc !== "da_thanh_toan" &&
-                    trangThaiCoc !== "het_han" && (
-                    <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-                      <p className="font-bold">
-                        Cần đặt cọc: {formatTien(ketQuaDatBan.tien_coc)} (
-                        {ketQuaDatBan.phan_tram_coc}%)
-                      </p>
-                      <p className="mt-1">{ketQuaDatBan.thong_bao}</p>
-                      <p className="mt-1 flex items-center gap-2">
-                        <FiRefreshCw className="animate-spin" size={14} />
-                        Đang chờ nhận tiền. Trang sẽ tự cập nhật sau khi bạn
-                        chuyển khoản, không cần tải lại.
-                      </p>
-                      <p className="mt-1">
-                        Nội dung chuyển khoản:{" "}
-                        <strong>{ketQuaDatBan.ma_dat_ban}</strong>
-                      </p>
-
-                      {ketQuaDatBan.thanh_toan ? (
-                        <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start">
-                          {ketQuaDatBan.thanh_toan.ngan_hang && (
-                            <img
-                              src={
-                                `https://img.vietqr.io/image/` +
-                                `${encodeURIComponent(
-                                  ketQuaDatBan.thanh_toan.ngan_hang
-                                )}-${encodeURIComponent(
-                                  ketQuaDatBan.thanh_toan.so_tai_khoan
-                                )}-compact2.png` +
-                                `?amount=${Number(ketQuaDatBan.tien_coc)}` +
-                                `&addInfo=${encodeURIComponent(
-                                  ketQuaDatBan.ma_dat_ban
-                                )}` +
-                                `&accountName=${encodeURIComponent(
-                                  ketQuaDatBan.thanh_toan.chu_tai_khoan || ""
-                                )}`
-                              }
-                              alt="Mã QR chuyển khoản đặt cọc"
-                              className="w-full max-w-[260px] rounded-lg border border-amber-200 bg-white"
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
-                            />
-                          )}
-
-                          <dl className="grid flex-1 gap-x-4 gap-y-1 sm:grid-cols-[110px_1fr]">
-                            {ketQuaDatBan.thanh_toan.ngan_hang && (
-                              <>
-                                <dt>Ngân hàng</dt>
-                                <dd className="font-semibold">
-                                  {ketQuaDatBan.thanh_toan.ngan_hang}
-                                </dd>
-                              </>
-                            )}
-                            <dt>Số tài khoản</dt>
-                            <dd className="break-all font-semibold">
-                              {ketQuaDatBan.thanh_toan.so_tai_khoan}
-                            </dd>
-                            {ketQuaDatBan.thanh_toan.chu_tai_khoan && (
-                              <>
-                                <dt>Chủ tài khoản</dt>
-                                <dd className="font-semibold">
-                                  {ketQuaDatBan.thanh_toan.chu_tai_khoan}
-                                </dd>
-                              </>
-                            )}
-                            <dt>Số tiền</dt>
-                            <dd className="font-semibold">
-                              {formatTien(ketQuaDatBan.tien_coc)}
-                            </dd>
-                          </dl>
-                        </div>
-                      ) : (
-                        <p className="mt-2">
-                          Nhà hàng sẽ liên hệ hướng dẫn cách chuyển khoản qua
-                          số {form.soDienThoai}.
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="mt-4 space-y-2 text-sm">
-                    <p>
-                      <strong>Số khách:</strong> {form.soKhach} người
-                    </p>
-
-                    <p>
-                      <strong>Thời gian:</strong> {ngayHienThi} lúc {form.gio}
-                    </p>
-
-                    <p>
-                      <strong>Khu vực:</strong> {tenKhuVuc}
-                    </p>
-
-                    <p>
-                      <strong>Bàn:</strong>{" "}
-                      {ketQuaDatBan?.ma_ban || "Nhà hàng sẽ sắp xếp"}
-                    </p>
-
-                    <p>
-                      <strong>Ghi chú:</strong>{" "}
-                      {form.ghiChu.trim() || "Không có ghi chú"}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={datBanMoi}
-                    className="mt-6 rounded-lg border border-green-700 px-5 py-2.5 text-sm font-semibold transition hover:bg-green-100"
-                  >
-                    Đặt thêm bàn khác
-                  </button>
-                </div>
-              </div>
-            </section>
-          )} */}
 
           {buoc < 5 && (
             <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-[#d9cdbd] bg-[#faf8f4]/95 px-4 py-4 backdrop-blur sm:mx-0 sm:px-0">
@@ -1923,11 +1764,28 @@ export default function DatBan() {
                 </button>
               ) : tongSoLuong > 0 ? (
                 <span className="text-sm">
-                  <span className="font-semibold">{tongSoLuong} món</span>
-                  <span className="block font-bold text-[#8b2635]">
-                    {formatTien(tongTien)}
-                  </span>
-                </span>
+<div className="min-w-0 flex-1 pr-4">
+  <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-[#a67c52]">
+    Món đã chọn
+  </p>
+
+  <p className="text-sm font-semibold leading-6 text-[#5c4033] whitespace-normal break-words">
+    {cacMonDaChon
+      .map((item) => `${item.ten} × ${item.so_luong}`)
+      .join(", ")}
+  </p>
+
+  <div className="mt-2 flex flex-wrap items-center gap-2">
+    <span className="rounded-full bg-[#f5f1ea] px-3 py-1 text-xs font-semibold text-[#5c4033]">
+      {tongSoLuong} món
+    </span>
+
+    <span className="text-base font-bold text-[#8b2635]">
+      {formatTien(tongTien)}
+    </span>
+  </div>
+</div>   
+          </span>
               ) : (
                 <span className="text-sm text-gray-500">
                   Chưa chọn món

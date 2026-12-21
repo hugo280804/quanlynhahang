@@ -20,7 +20,29 @@ exports.getPendingInvoices = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Không thể tải danh sách hóa đơn.",
+      message: "Không thể tải danh sách hóa đơn chờ thanh toán.",
+    });
+  }
+};
+
+// =============================================
+// LẤY LỊCH SỬ HÓA ĐƠN ĐÃ THANH TOÁN
+// =============================================
+
+exports.getPaidInvoices = async (req, res) => {
+  try {
+    const data = await hoaDonModel.getPaid();
+
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("Lỗi lấy lịch sử thanh toán:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải lịch sử thanh toán.",
     });
   }
 };
@@ -69,16 +91,18 @@ exports.pay = async (req, res) => {
       dat_ban_id = null,
       ten_khach = null,
       so_dien_thoai = null,
+      ngan_hang = null,
+      so_tai_khoan = null,
+      chu_tai_khoan = null,
+      noi_dung_chuyen_khoan = null,
     } = req.body || {};
 
-    // Lấy nhân viên thu ngân từ token.
     const nguoiThuId =
       req.user?.nhan_vien_id ??
       req.user?.id ??
       req.user?.nguoi_dung_id ??
       req.body?.nguoi_thu_id;
 
-    // Kiểm tra ID hóa đơn.
     if (!Number.isInteger(invoiceId) || invoiceId <= 0) {
       return res.status(400).json({
         success: false,
@@ -86,7 +110,6 @@ exports.pay = async (req, res) => {
       });
     }
 
-    // Kiểm tra nhân viên thu ngân.
     if (!nguoiThuId) {
       return res.status(400).json({
         success: false,
@@ -94,7 +117,29 @@ exports.pay = async (req, res) => {
       });
     }
 
-    // Lấy hóa đơn trước khi thanh toán.
+    if (!["tien_mat", "chuyen_khoan"].includes(phuong_thuc)) {
+      return res.status(400).json({
+        success: false,
+        message: "Phương thức thanh toán không hợp lệ.",
+      });
+    }
+
+    if (!Number.isFinite(Number(so_tien)) || Number(so_tien) < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Số tiền thanh toán không hợp lệ.",
+      });
+    }
+
+    if (phuong_thuc === "chuyen_khoan") {
+      if (!ngan_hang || !so_tai_khoan || !noi_dung_chuyen_khoan) {
+        return res.status(400).json({
+          success: false,
+          message: "Thiếu thông tin chuyển khoản.",
+        });
+      }
+    }
+
     const hoaDon = await hoaDonModel.getById(invoiceId);
 
     if (!hoaDon) {
@@ -104,25 +149,35 @@ exports.pay = async (req, res) => {
       });
     }
 
-    // Lấy đúng ID đơn gọi món liên kết với hóa đơn.
-    // Theo cấu trúc database của bạn:
-    // hoa_don.don_goi_mon_id
     const donHangId = hoaDon.don_goi_mon_id;
 
-    // Thực hiện thanh toán.
     const data = await thanhToanModel.pay(invoiceId, {
-  so_tien,
-  phuong_thuc,
-  nguoi_thu_id: nguoiThuId,
-  ma_giao_dich,
-  dat_ban_id,
-  ten_khach,
-  so_dien_thoai,
-});
+      so_tien: Number(so_tien),
+      phuong_thuc,
+      nguoi_thu_id: nguoiThuId,
+      ma_giao_dich,
+      dat_ban_id,
+      ten_khach,
+      so_dien_thoai,
 
-    // =========================================
-    // TẠO THÔNG BÁO ĐƠN HÀNG HOÀN THÀNH
-    // =========================================
+      ngan_hang:
+        phuong_thuc === "chuyen_khoan" ? ngan_hang : null,
+
+      so_tai_khoan:
+        phuong_thuc === "chuyen_khoan" ? so_tai_khoan : null,
+
+      chu_tai_khoan:
+        phuong_thuc === "chuyen_khoan" ? chu_tai_khoan : null,
+
+      noi_dung_chuyen_khoan:
+        phuong_thuc === "chuyen_khoan"
+          ? noi_dung_chuyen_khoan
+          : null,
+    });
+
+    // =============================================
+    // THÔNG BÁO ĐƠN HÀNG HOÀN THÀNH
+    // =============================================
 
     try {
       if (donHangId) {
@@ -132,17 +187,8 @@ exports.pay = async (req, res) => {
           loai: "don_hang_hoan_thanh",
           tham_chieu_id: donHangId,
         });
-
-        console.log(
-          `Đã xử lý thông báo hoàn thành đơn hàng #${donHangId}`
-        );
-      } else {
-        console.warn(
-          `Hóa đơn #${invoiceId} không có don_goi_mon_id. Không thể tạo thông báo.`
-        );
       }
     } catch (notificationError) {
-      // Lỗi thông báo không làm ảnh hưởng kết quả thanh toán.
       console.error(
         "Lỗi tạo thông báo đơn hàng hoàn thành:",
         notificationError
@@ -165,6 +211,57 @@ exports.pay = async (req, res) => {
     return res.status(status).json({
       success: false,
       message,
+    });
+  }
+};
+
+// =====================================================
+// KIỂM TRA VÀ ÁP DỤNG KHUYẾN MÃI THEO SỐ ĐIỆN THOẠI
+// =====================================================
+
+exports.checkCustomerPromotion = async (req, res) => {
+  try {
+    const invoiceId = Number(req.params.id);
+
+    const {
+      ten_khach,
+      so_dien_thoai,
+      khuyen_mai_id,
+    } = req.body || {};
+
+    if (!Number.isInteger(invoiceId) || invoiceId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã hóa đơn không hợp lệ.",
+      });
+    }
+
+    if (!so_dien_thoai || !String(so_dien_thoai).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng nhập số điện thoại khách hàng.",
+      });
+    }
+
+    const result =
+      await hoaDonModel.apDungKhuyenMaiTheoSoDienThoai(
+        invoiceId,
+        ten_khach,
+        so_dien_thoai,
+        khuyen_mai_id
+      );
+
+    return res.json({
+      success: true,
+      message: result.thong_bao || "Đã kiểm tra khuyến mãi.",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Lỗi kiểm tra khuyến mãi:", error);
+
+    return res.status(400).json({
+      success: false,
+      message: error.message || "Không thể kiểm tra khuyến mãi.",
     });
   }
 };

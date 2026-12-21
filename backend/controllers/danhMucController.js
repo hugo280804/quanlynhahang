@@ -1,5 +1,6 @@
 
 const DanhMucModel = require("../models/danhMucModel");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const STATUSES = ["hoat_dong", "ngung_hoat_dong"];
 
@@ -49,16 +50,21 @@ function handleDuplicate(res, error) {
 }
 
 const DanhMucController = {
+  // Lấy danh sách danh mục
   async getAll(req, res) {
     try {
       const data = await DanhMucModel.getAll();
 
-      res.json({ success: true, data });
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
-      handleDuplicate(res, error);
+      return handleDuplicate(res, error);
     }
   },
 
+  // Lấy danh mục theo ID
   async getById(req, res) {
     try {
       const id = Number(req.params.id);
@@ -79,12 +85,16 @@ const DanhMucController = {
         });
       }
 
-      res.json({ success: true, data });
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
-      handleDuplicate(res, error);
+      return handleDuplicate(res, error);
     }
   },
 
+  // Thêm danh mục
   async create(req, res) {
     try {
       const errorMessage = validate(req.body);
@@ -98,6 +108,7 @@ const DanhMucController = {
 
       const data = {
         ...req.body,
+        ten: req.body.ten.trim(),
         trang_thai: req.body.trang_thai || "hoat_dong",
         thu_tu: Number(req.body.thu_tu ?? 0),
       };
@@ -111,7 +122,22 @@ const DanhMucController = {
 
       const result = await DanhMucModel.create(data);
 
-      res.status(201).json({
+      // Ghi nhật ký sau khi thêm thành công
+      const danhMucId =
+        result?.id ??
+        result?.danh_muc_id ??
+        result?.insertId ??
+        null;
+
+      await ghiNhatKy(
+        req,
+        "THEM_MOI",
+        "DANH_MUC",
+        danhMucId,
+        `Thêm danh mục ${data.ten}`
+      );
+
+      return res.status(201).json({
         success: true,
         message: "Thêm danh mục thành công.",
         data: result,
@@ -122,13 +148,15 @@ const DanhMucController = {
       }
 
       console.error("Thêm danh mục:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể thêm danh mục.",
       });
     }
   },
 
+  // Cập nhật danh mục
   async update(req, res) {
     try {
       const id = Number(req.params.id);
@@ -160,6 +188,7 @@ const DanhMucController = {
 
       const data = {
         ...req.body,
+        ten: req.body.ten.trim(),
         trang_thai: req.body.trang_thai || "hoat_dong",
         thu_tu: Number(req.body.thu_tu ?? 0),
       };
@@ -173,7 +202,16 @@ const DanhMucController = {
 
       const result = await DanhMucModel.update(id, data);
 
-      res.json({
+      // Ghi nhật ký sau khi cập nhật thành công
+      await ghiNhatKy(
+        req,
+        "CAP_NHAT",
+        "DANH_MUC",
+        id,
+        `Cập nhật danh mục ${current.ten} thành ${data.ten}`
+      );
+
+      return res.json({
         success: true,
         message: "Cập nhật danh mục thành công.",
         data: result,
@@ -184,13 +222,15 @@ const DanhMucController = {
       }
 
       console.error("Cập nhật danh mục:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể cập nhật danh mục.",
       });
     }
   },
 
+  // Xóa danh mục
   async delete(req, res) {
     try {
       const id = Number(req.params.id);
@@ -222,7 +262,16 @@ const DanhMucController = {
 
       await DanhMucModel.delete(id);
 
-      res.json({
+      // Ghi nhật ký sau khi xóa thành công
+      await ghiNhatKy(
+        req,
+        "XOA",
+        "DANH_MUC",
+        id,
+        `Xóa danh mục ${category.ten}`
+      );
+
+      return res.json({
         success: true,
         message: "Xóa danh mục thành công.",
       });
@@ -232,7 +281,8 @@ const DanhMucController = {
       }
 
       console.error("Xóa danh mục:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể xóa danh mục.",
       });

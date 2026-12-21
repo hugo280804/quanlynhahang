@@ -1,6 +1,7 @@
 
 const bcrypt = require("bcryptjs");
 const model = require("../models/nhanVienModel");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const validStatus = [
   "hoat_dong",
@@ -125,7 +126,8 @@ const create = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Vui lòng nhập họ tên, tài khoản, mật khẩu và vai trò.",
+        message:
+          "Vui lòng nhập họ tên, tài khoản, mật khẩu và vai trò.",
       });
     }
 
@@ -190,6 +192,15 @@ const create = async (req, res) => {
       ngay_vao_lam: ngay_vao_lam || null,
       trang_thai: trang_thai || "hoat_dong",
     });
+
+    // Ghi nhật ký sau khi thêm thành công
+    await ghiNhatKy(
+      req,
+      "THEM_MOI",
+      "NHAN_VIEN",
+      id,
+      `Thêm nhân viên ${ho_ten.trim()} (${ten_dang_nhap.trim()})`
+    );
 
     return res.status(201).json({
       success: true,
@@ -305,6 +316,15 @@ const update = async (req, res) => {
       trang_thai,
     });
 
+    // Ghi nhật ký sau khi cập nhật thành công
+    await ghiNhatKy(
+      req,
+      "CAP_NHAT",
+      "NHAN_VIEN",
+      id,
+      `Cập nhật thông tin nhân viên ${oldEmployee.ho_ten} thành ${ho_ten.trim()}`
+    );
+
     return res.json({
       success: true,
       message: "Cập nhật nhân viên thành công.",
@@ -364,6 +384,15 @@ const changePassword = async (req, res) => {
 
     await model.updatePassword(id, passwordHash);
 
+    // Không ghi mật khẩu vào nhật ký
+    await ghiNhatKy(
+      req,
+      "DOI_MAT_KHAU",
+      "NHAN_VIEN",
+      id,
+      `Đổi mật khẩu cho nhân viên ${employee.ho_ten}`
+    );
+
     return res.json({
       success: true,
       message: "Đổi mật khẩu thành công.",
@@ -403,6 +432,15 @@ const updateStatus = async (req, res) => {
     }
 
     await model.updateStatus(id, trang_thai);
+
+    // Ghi nhật ký sau khi cập nhật thành công
+    await ghiNhatKy(
+      req,
+      "CAP_NHAT",
+      "NHAN_VIEN",
+      id,
+      `Cập nhật trạng thái nhân viên ${employee.ho_ten} từ ${employee.trang_thai} thành ${trang_thai}`
+    );
 
     return res.json({
       success: true,
@@ -454,12 +492,22 @@ const remove = async (req, res) => {
       if (error.code === "ER_ROW_IS_REFERENCED_2") {
         return res.status(409).json({
           success: false,
-          message: "Nhân viên đã phát sinh dữ liệu, hãy ngừng hoạt động thay vì xóa.",
+          message:
+            "Nhân viên đã phát sinh dữ liệu, hãy ngừng hoạt động thay vì xóa.",
         });
       }
 
       throw error;
     }
+
+    // Ghi nhật ký sau khi xóa thành công
+    await ghiNhatKy(
+      req,
+      "XOA",
+      "NHAN_VIEN",
+      id,
+      `Xóa nhân viên ${employee.ho_ten} (${employee.ten_dang_nhap})`
+    );
 
     return res.json({
       success: true,

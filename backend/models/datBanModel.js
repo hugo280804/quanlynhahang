@@ -470,9 +470,12 @@ const layDuLieu = async () => {
   };
 };
 
+
 // =============================================
-// 10. KIỂM TRA LỊCH TRÙNG
+// 10. KIỂM TRA LỊCH TRÙNG VÀ BÀN ĐANG SỬ DỤNG
 // =============================================
+
+
 
 const coLichTrung = async (
   connection,
@@ -480,19 +483,38 @@ const coLichTrung = async (
   thoiGianDat
 ) => {
   const [rows] = await connection.execute(
-    `SELECT d.id
-     FROM dat_ban d
-     WHERE d.ban_id = ?
-       AND d.trang_thai IN (
-         'cho_xac_nhan',
-         'da_xac_nhan'
+    `SELECT b.id
+     FROM ban_an b
+     WHERE b.id = ?
+       AND (
+         -- 1. Có lịch đặt bàn đang hoạt động bị trùng giờ
+         EXISTS (
+           SELECT 1
+           FROM dat_ban d
+           WHERE d.ban_id = b.id
+             AND d.trang_thai IN (
+               'cho_xac_nhan',
+               'da_xac_nhan'
+             )
+             AND d.thoi_gian_dat <
+                 DATE_ADD(
+                   ?,
+                   INTERVAL ${THOI_LUONG_PHUT} MINUTE
+                 )
+             AND ${GIO_KET_THUC_SQL("d")} > ?
+         )
+
+         -- 2. Bàn hiện đang phục vụ khách
+         OR b.trang_thai = 'dang_phuc_vu'
+
+         -- 3. Bàn còn đơn gọi món đang mở
+         OR EXISTS (
+           SELECT 1
+           FROM don_goi_mon dg
+           WHERE dg.ban_id = b.id
+             AND dg.trang_thai = 'dang_mo'
+         )
        )
-       AND d.thoi_gian_dat <
-           DATE_ADD(
-             ?,
-             INTERVAL ${THOI_LUONG_PHUT} MINUTE
-           )
-       AND ${GIO_KET_THUC_SQL("d")} > ?
      LIMIT 1
      FOR UPDATE`,
     [
@@ -508,6 +530,8 @@ const coLichTrung = async (
 // =============================================
 // 11. LẤY BÀN THEO THỜI GIAN
 // =============================================
+
+
 
 const layBanTheoThoiGian = async ({
   khuVucId,
@@ -545,25 +569,39 @@ const layBanTheoThoiGian = async ({
         b.khu_vuc_id,
         k.ten AS ten_khu_vuc,
 
-        EXISTS (
-          SELECT 1
-          FROM dat_ban d
-          WHERE d.ban_id = b.id
-            AND d.trang_thai IN (
-              'cho_xac_nhan',
-              'da_xac_nhan'
-            )
-            AND d.thoi_gian_dat <
-                DATE_ADD(
-                  ?,
-                  INTERVAL ${THOI_LUONG_PHUT} MINUTE
-                )
-            AND ${GIO_KET_THUC_SQL("d")} > ?
+        (
+          -- 1. Lịch đặt bàn đang hoạt động bị trùng giờ
+          EXISTS (
+            SELECT 1
+            FROM dat_ban d
+            WHERE d.ban_id = b.id
+              AND d.trang_thai IN (
+                'cho_xac_nhan',
+                'da_xac_nhan'
+              )
+              AND d.thoi_gian_dat <
+                  DATE_ADD(
+                    ?,
+                    INTERVAL ${THOI_LUONG_PHUT} MINUTE
+                  )
+              AND ${GIO_KET_THUC_SQL("d")} > ?
+          )
+
+          -- 2. Bàn đang phục vụ
+          OR b.trang_thai = 'dang_phuc_vu'
+
+          -- 3. Bàn còn đơn gọi món mở
+          OR EXISTS (
+            SELECT 1
+            FROM don_goi_mon dg
+            WHERE dg.ban_id = b.id
+              AND dg.trang_thai = 'dang_mo'
+          )
         ) AS da_co_lich
 
      FROM ban_an b
 
-     JOIN khu_vuc k
+     INNER JOIN khu_vuc k
        ON k.id = b.khu_vuc_id
 
      WHERE b.suc_chua >= ?
@@ -587,9 +625,10 @@ const layBanTheoThoiGian = async ({
   return rows.map((row) => ({
     ...row,
     da_co_lich: Boolean(row.da_co_lich),
-    con_trong: !row.da_co_lich,
+    con_trong: !Boolean(row.da_co_lich),
   }));
 };
+
 
 // =============================================
 // 12. TỰ XẾP BÀN KHI KHÁCH KHÔNG CHỌN BÀN
@@ -1718,9 +1757,256 @@ const layTrangThaiCoc = async (maDatBan) => {
   return rows[0] || null;
 };
 
+
 // =============================================
-// 25. EXPORT
+// 25. XÓA NHIỀU ĐẶT BÀN (CHỈ XÓA ĐƠN AN TOÀN)
 // =============================================
+
+const xoaNhieuDatBan = async (ids) => {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    throw new LoiDatBan(
+      "Vui lòng chọn ít nhất một đặt bàn.",
+      400
+    );
+  }
+
+  const danhSachId = [...new Set(ids.map(Number))];
+
+  if (
+    danhSachId.some(
+      (id) => !Number.isSafeInteger(id) || id <= 0
+    )
+  ) {
+    throw new LoiDatBan(
+      "Danh sách ID đặt bàn không hợp lệ.",
+      400
+    );
+  }
+
+  if (danhSachId.length > 100) {
+    throw new LoiDatBan(
+      "Chỉ được xóa tối đa 100 đặt bàn mỗi lần.",
+      400
+    );
+  }
+
+  const connection = await db.getConnection();
+  const ketQua = [];
+
+  try {
+    for (const id of danhSachId) {
+      try {
+        await connection.beginTransaction();
+
+        // 1. Khóa bản ghi đặt bàn
+        const [rows] = await connection.execute(
+          `SELECT id, ma_dat_ban, trang_thai,
+                  trang_thai_coc, phan_tram_coc
+           FROM dat_ban
+           WHERE id = ?
+           LIMIT 1
+           FOR UPDATE`,
+          [id]
+        );
+
+        if (!rows.length) {
+          throw new LoiDatBan(
+            "Đặt bàn không tồn tại.",
+            404
+          );
+        }
+
+        const datBan = rows[0];
+
+        // 2. Chỉ cho phép xóa đặt bàn đã hủy hoặc hoàn thành
+        if (
+          !["da_huy", "hoan_thanh"].includes(
+            datBan.trang_thai
+          )
+        ) {
+          throw new LoiDatBan(
+            "Chỉ được xóa đặt bàn đã hủy hoặc hoàn thành.",
+            409
+          );
+        }
+
+        // 3. Kiểm tra đơn gọi món
+        const [donGoiMon] = await connection.execute(
+          `SELECT id
+           FROM don_goi_mon
+           WHERE dat_ban_id = ?
+           LIMIT 1`,
+          [id]
+        );
+
+        if (donGoiMon.length > 0) {
+          throw new LoiDatBan(
+            "Không thể xóa vì đặt bàn đã có đơn gọi món.",
+            409
+          );
+        }
+
+        // 4. Chỉ kiểm tra giao dịch cọc thực tế.
+        // Không chặn chỉ vì trạng thái là khong_yeu_cau.
+        const [giaoDichCoc] = await connection.execute(
+          `SELECT id
+           FROM giao_dich_coc
+           WHERE dat_ban_id = ?
+              OR ma_dat_ban = ?
+           LIMIT 1`,
+          [id, datBan.ma_dat_ban]
+        );
+
+        if (giaoDichCoc.length > 0) {
+          throw new LoiDatBan(
+            "Không thể xóa vì đặt bàn đã phát sinh giao dịch cọc.",
+            409
+          );
+        }
+
+        // 5. Kiểm tra hóa đơn
+        const [hoaDon] = await connection.execute(
+          `SELECT id
+           FROM hoa_don
+           WHERE dat_ban_id = ?
+           LIMIT 1`,
+          [id]
+        );
+
+        if (hoaDon.length > 0) {
+          throw new LoiDatBan(
+            "Không thể xóa vì đặt bàn đã phát sinh hóa đơn.",
+            409
+          );
+        }
+
+        // 6. Kiểm tra các chi tiết đặt bàn đã được sử dụng
+        const [chiTietLienQuan] = await connection.execute(
+          `SELECT
+             ct.id,
+
+             EXISTS (
+               SELECT 1
+               FROM chi_tiet_goi_mon cg
+               WHERE cg.chi_tiet_dat_ban_id = ct.id
+             ) AS co_chi_tiet_goi_mon,
+
+             EXISTS (
+               SELECT 1
+               FROM hoa_don_chi_tiet hd
+               WHERE hd.chi_tiet_dat_ban_id = ct.id
+             ) AS co_chi_tiet_hoa_don,
+
+             EXISTS (
+               SELECT 1
+               FROM phieu_xuat_kho px
+               WHERE px.chi_tiet_dat_ban_id = ct.id
+             ) AS co_phieu_xuat_kho
+
+           FROM chi_tiet_dat_ban ct
+           WHERE ct.dat_ban_id = ?`,
+          [id]
+        );
+
+        const coGoiMon = chiTietLienQuan.some(
+          (item) => Boolean(item.co_chi_tiet_goi_mon)
+        );
+
+        const coHoaDonChiTiet = chiTietLienQuan.some(
+          (item) => Boolean(item.co_chi_tiet_hoa_don)
+        );
+
+        const coPhieuXuat = chiTietLienQuan.some(
+          (item) => Boolean(item.co_phieu_xuat_kho)
+        );
+
+        if (coGoiMon) {
+          throw new LoiDatBan(
+            "Không thể xóa vì chi tiết đặt bàn đã liên kết với chi tiết gọi món.",
+            409
+          );
+        }
+
+        if (coHoaDonChiTiet) {
+          throw new LoiDatBan(
+            "Không thể xóa vì chi tiết đặt bàn đã liên kết với hóa đơn.",
+            409
+          );
+        }
+
+        if (coPhieuXuat) {
+          throw new LoiDatBan(
+            "Không thể xóa vì chi tiết đặt bàn đã liên kết với phiếu xuất kho.",
+            409
+          );
+        }
+
+        // 7. Xóa chi tiết đặt bàn khi không còn liên kết
+        await connection.execute(
+          `DELETE FROM chi_tiet_dat_ban
+           WHERE dat_ban_id = ?`,
+          [id]
+        );
+
+        // 8. Xóa đặt bàn
+        const [result] = await connection.execute(
+          `DELETE FROM dat_ban
+           WHERE id = ?
+             AND trang_thai IN ('da_huy', 'hoan_thanh')`,
+          [id]
+        );
+
+        if (!result.affectedRows) {
+          throw new LoiDatBan(
+            "Đặt bàn đã thay đổi hoặc không thể xóa.",
+            409
+          );
+        }
+
+        await connection.commit();
+
+        ketQua.push({
+          id,
+          ma_dat_ban: datBan.ma_dat_ban,
+          success: true,
+          message: "Đã xóa đặt bàn thành công.",
+        });
+
+      } catch (error) {
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          console.error(
+            "Lỗi rollback đặt bàn:",
+            rollbackError
+          );
+        }
+
+        ketQua.push({
+          id,
+          success: false,
+          message:
+            error.message || "Không thể xóa đặt bàn.",
+        });
+      }
+    }
+
+    const daXoa = ketQua.filter(
+      (item) => item.success
+    ).length;
+
+    return {
+      tongSo: danhSachId.length,
+      daXoa,
+      thatBai: danhSachId.length - daXoa,
+      ketQua,
+    };
+
+  } finally {
+    connection.release();
+  }
+};
+
 
 module.exports = {
   layDuLieu,
@@ -1738,4 +2024,5 @@ module.exports = {
   huyDonQuaHanCoc,
   ghiNhanThanhToanCoc,
   layTrangThaiCoc,
+  xoaNhieuDatBan,
 };

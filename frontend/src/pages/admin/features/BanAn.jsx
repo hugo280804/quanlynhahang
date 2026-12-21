@@ -802,9 +802,8 @@ const handleCreateQr = async (table) => {
 
   try {
     let token = table.qr_token;
-    let qrUrl = "";
 
-    // Nếu chưa có token thì yêu cầu backend tạo
+    // Nếu bàn chưa có token thì yêu cầu Backend tạo
     if (!token) {
       const staffToken = sessionStorage.getItem("token");
 
@@ -836,13 +835,12 @@ const handleCreateQr = async (table) => {
       }
 
       token = result?.data?.token;
-      qrUrl = result?.data?.url || "";
 
       if (!token) {
         throw new Error("Backend không trả về mã QR.");
       }
 
-      // Cập nhật danh sách bàn
+      // Cập nhật token vào danh sách bàn
       setTables((current) =>
         current.map((item) =>
           String(item.id) === String(table.id)
@@ -852,11 +850,21 @@ const handleCreateQr = async (table) => {
       );
     }
 
-    // Nếu bàn đã có token nhưng chưa có URL
-    if (!qrUrl) {
-      qrUrl = `${window.location.origin}/qr/${token}`;
-    }
+    // Luôn sử dụng địa chỉ Frontend LAN
+    // Không sử dụng result.data.url do Backend trả về
+    const frontendUrl = (
+      import.meta.env.VITE_FRONTEND_URL ||
+      `${window.location.protocol}//${window.location.hostname}:5173`
+    ).replace(/\/+$/, "");
 
+    // Tạo URL QR
+    const qrUrl = `${frontendUrl}/qr/${encodeURIComponent(token)}`;
+
+    console.log("Frontend URL:", frontendUrl);
+    console.log("QR Token:", token);
+    console.log("QR URL:", qrUrl);
+
+    // Hiển thị mã QR
     setSelectedQrTable({
       ...table,
       qr_token: token,
@@ -865,7 +873,11 @@ const handleCreateQr = async (table) => {
 
     setQrModalOpen(true);
   } catch (error) {
-    setQrError(error.message || "Có lỗi khi tạo mã QR.");
+    console.error("Lỗi tạo QR:", error);
+
+    setQrError(
+      error.message || "Có lỗi khi tạo mã QR."
+    );
   } finally {
     setQrLoading(false);
   }

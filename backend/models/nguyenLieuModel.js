@@ -97,3 +97,108 @@ exports.deactivate = async (id) => {
 
   return result.affectedRows > 0;
 };
+
+// Lấy tình trạng hạn sử dụng theo từng lô nhập kho
+exports.getTinhTrangHanSuDung = async () => {
+  const [rows] = await db.query(`
+    SELECT
+      ct.id AS chi_tiet_id,
+      ct.phieu_nhap_id,
+      ct.nguyen_lieu_id,
+      nl.ten,
+      nl.don_vi,
+      ct.so_luong,
+      ct.so_luong_con,
+      ct.don_gia,
+      ct.han_su_dung,
+      pn.ngay_nhap,
+      pn.ma_phieu
+    FROM chi_tiet_phieu_nhap ct
+    INNER JOIN nguyen_lieu nl
+      ON nl.id = ct.nguyen_lieu_id
+    INNER JOIN phieu_nhap_kho pn
+      ON pn.id = ct.phieu_nhap_id
+    WHERE
+      ct.so_luong_con > 0
+      AND nl.trang_thai = 'hoat_dong'
+    ORDER BY
+      ct.han_su_dung ASC,
+      nl.ten ASC
+  `);
+
+  return rows;
+};
+
+/**
+ * Thống kê lượng nguyên liệu xuất chế biến trong 7 và 30 ngày.
+ *
+ * @param {Object} params
+ * @param {string} params.tuNgay7 - Ngày bắt đầu thống kê 7 ngày
+ * @param {string} params.tuNgay30 - Ngày bắt đầu thống kê 30 ngày
+ * @param {string} params.denNgay - Ngày kết thúc thống kê
+ */
+exports.getTieuThuNguyenLieu = async ({
+  tuNgay7,
+  tuNgay30,
+  denNgay,
+}) => {
+  if (!tuNgay7 || !tuNgay30 || !denNgay) {
+    throw new Error("Thiếu khoảng ngày thống kê tiêu thụ nguyên liệu.");
+  }
+
+  const [rows] = await db.query(
+    `
+      SELECT
+        nl.id,
+        nl.ten,
+        nl.don_vi,
+        nl.so_luong_ton,
+        nl.ton_toi_thieu,
+
+        COALESCE(
+          SUM(
+            CASE
+              WHEN px.ngay_xuat >= ?
+              THEN ctx.so_luong
+              ELSE 0
+            END
+          ),
+          0
+        ) AS xuat_7_ngay,
+
+        COALESCE(
+          SUM(ctx.so_luong),
+          0
+        ) AS xuat_30_ngay,
+
+        COUNT(
+          DISTINCT DATE(px.ngay_xuat)
+        ) AS so_ngay_co_xuat
+
+      FROM nguyen_lieu nl
+
+      LEFT JOIN chi_tiet_phieu_xuat ctx
+        ON ctx.nguyen_lieu_id = nl.id
+
+      LEFT JOIN phieu_xuat_kho px
+        ON px.id = ctx.phieu_xuat_id
+        AND px.ly_do = 'che_bien'
+        AND px.ngay_xuat >= ?
+        AND px.ngay_xuat < DATE_ADD(?, INTERVAL 1 DAY)
+
+      WHERE nl.trang_thai = 'hoat_dong'
+
+      GROUP BY
+        nl.id,
+        nl.ten,
+        nl.don_vi,
+        nl.so_luong_ton,
+        nl.ton_toi_thieu
+
+      ORDER BY nl.ten ASC
+    `,
+    [tuNgay7, tuNgay30, denNgay]
+  );
+
+  return rows;
+};

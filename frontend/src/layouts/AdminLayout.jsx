@@ -1,3 +1,4 @@
+
 import {
   useCallback,
   useEffect,
@@ -5,12 +6,20 @@ import {
   useState,
 } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import {
+  FiMessageCircle,
+  FiX,
+  FiCpu,
+} from "react-icons/fi";
+
 import Sidebar, { NAV_ITEMS } from "./Sidebar";
+import ChatNoiBo from "../pages/chat/ChatNoiBo";
+import useChatUnread from "../hooks/useChatUnread";
+import TroLyAI from "../pages/admin/features/TroLyAI";
 
 const API_BASE = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 ).replace(/\/$/, "");
-
 
 const getAuthHeaders = () => {
   const token = sessionStorage.getItem("token");
@@ -147,6 +156,11 @@ export default function AdminLayout({
   const [toasts, setToasts] = useState([]);
   const [notices, setNotices] = useState([]);
 
+  // Trạng thái cửa sổ chat
+  const [chatOpen, setChatOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+
+  const { soTinChuaDoc, taiSoTinChuaDoc } = useChatUnread();
   const { pathname } = useLocation();
   const now = useNow();
 
@@ -214,10 +228,6 @@ export default function AdminLayout({
   /* ---------- Tải thông báo thật từ database ---------- */
   const fetchNotices = useCallback(async () => {
     if (pollingRef.current) return;
-
-    // const token = sessionStorage.getItem("token");
-
-    // if (!token) return;
 
     pollingRef.current = true;
 
@@ -322,6 +332,8 @@ export default function AdminLayout({
       if (event.key === "Escape") {
         setDrawerOpen(false);
         setNoticeOpen(false);
+        setChatOpen(false);
+        setAiOpen(false);
       }
     };
 
@@ -417,7 +429,6 @@ export default function AdminLayout({
       >
         {/* Header */}
         <header className="sticky top-0 z-20 flex min-h-[76px] items-center gap-3 border-b border-[#e3d9ca] bg-[#f5f1ea]/95 px-4 py-3 backdrop-blur-md sm:px-6 xl:px-8">
-          {/* Mở menu điện thoại */}
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -427,7 +438,6 @@ export default function AdminLayout({
             <Icon name="menuBtn" />
           </button>
 
-          {/* Thu gọn menu desktop */}
           <button
             type="button"
             onClick={() => setCollapsed((value) => !value)}
@@ -441,7 +451,6 @@ export default function AdminLayout({
             <Icon name="panel" />
           </button>
 
-          {/* Tiêu đề */}
           <div className="mr-auto min-w-0">
             <p className="hidden truncate text-xs text-[#7a6b5e] sm:block">
               {getGreeting(now.getHours())}, {safeUser.name}
@@ -637,6 +646,104 @@ export default function AdminLayout({
           </div>
         ))}
       </div>
+
+      {/* Nút mở Trợ lý AI và Chat nội bộ */}
+      {!chatOpen && !aiOpen && (
+        <div className="fixed bottom-6 right-6 z-[90] flex flex-col items-end gap-3">
+          {/* Trợ lý AI */}
+          <button
+            type="button"
+            onClick={() => {
+              setChatOpen(false);
+              setAiOpen(true);
+            }}
+            title="Mở trợ lý AI"
+            aria-label="Mở trợ lý AI"
+            className="flex items-center gap-2.5 rounded-full border border-[#c8a97e] bg-[#fffaf3] px-5 py-3.5 text-[#5c4033] shadow-[0_8px_25px_rgba(92,64,51,0.16)] transition hover:-translate-y-1 hover:bg-[#f0e5d5] hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-[#c8a97e]/40"
+          >
+            <FiCpu size={20} />
+            <span className="text-sm font-semibold">
+              Trợ lý AI
+            </span>
+          </button>
+
+          {/* Chat nội bộ */}
+          <button
+            type="button"
+            onClick={() => {
+              setAiOpen(false);
+              setChatOpen(true);
+            }}
+            title="Mở chat nội bộ"
+            aria-label={
+              soTinChuaDoc > 0
+                ? `Mở chat nội bộ, ${soTinChuaDoc} tin chưa đọc`
+                : "Mở chat nội bộ"
+            }
+            className="flex items-center gap-2.5 rounded-full bg-[#5c4033] px-5 py-3.5 text-white shadow-[0_8px_25px_rgba(92,64,51,0.3)] transition hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-[#c8a97e]/50"
+          >
+            <span className="relative">
+              <FiMessageCircle size={20} />
+
+              {soTinChuaDoc > 0 && (
+                <span className="absolute -right-3 -top-3 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[#5c4033] bg-[#c0392b] px-1 text-[10px] font-bold text-white">
+                  {soTinChuaDoc > 99 ? "99+" : soTinChuaDoc}
+                </span>
+              )}
+            </span>
+
+            <span className="text-sm font-semibold">
+              Chat nội bộ
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Cửa sổ Trợ lý AI */}
+      {aiOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-end justify-end bg-black/30 p-3 backdrop-blur-[2px] sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setAiOpen(false);
+            }
+          }}
+        >
+          <div className="h-[min(760px,calc(100vh-48px))] w-full max-w-[460px] overflow-hidden rounded-2xl border border-[#e3d9ca] bg-[#fffaf3] shadow-2xl">
+            <TroLyAI onClose={() => setAiOpen(false)} />
+          </div>
+        </div>
+      )}
+
+      {/* Cửa sổ Chat nội bộ */}
+      {chatOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-end justify-end bg-black/30 p-3 backdrop-blur-[2px] sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setChatOpen(false);
+            }
+          }}
+        >
+          <div className="relative flex h-[min(720px,calc(100vh-48px))] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-[#e3d9ca] bg-[#f5f1ea] shadow-2xl">
+            {/* Nút đóng chat */}
+            <button
+              type="button"
+              onClick={() => setChatOpen(false)}
+              aria-label="Đóng chat"
+              title="Đóng chat"
+              className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-[#5c4033] shadow-md transition hover:bg-[#eee5d8] focus:outline-none focus:ring-2 focus:ring-[#c8a97e]"
+            >
+              <FiX size={22} />
+            </button>
+
+            {/* Nội dung Chat nội bộ */}
+            <div className="min-h-0 flex-1 overflow-hidden bg-white">
+              <ChatNoiBo onDaDoc={taiSoTinChuaDoc} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

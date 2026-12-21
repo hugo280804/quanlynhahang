@@ -17,6 +17,11 @@ const chiNhanVien = [
   authenticateToken,
   authorizeRoles(...VAI_TRO_NHAN_VIEN),
 ];
+// Chỉ ADMIN được xóa đặt bàn
+const chiAdmin = [
+  authenticateToken,
+  authorizeRoles("ADMIN"),
+];
 
 const khachHangTuyChon = (req, res, next) => {
   if (!req.headers.authorization) return next();
@@ -62,6 +67,12 @@ router.patch("/:id/xac-nhan-coc", chiNhanVien, datBanController.xacNhanDaCoc);
 // Tạo đặt bàn
 router.post("/", khachHangTuyChon, datBanController.taoDatBan);
 
+// Xóa nhiều đặt bàn - chỉ ADMIN
+router.delete(
+  "/xoa-nhieu",
+  chiAdmin,
+  datBanController.xoaNhieuDatBan
+);
 // Nhân viên (đặt cuối, sau các route cố định)
 router.get("/", chiNhanVien, datBanController.layTatCaDatBan);
 router.get("/:id", chiNhanVien, datBanController.layChiTietDatBan);

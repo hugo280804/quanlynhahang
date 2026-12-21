@@ -23,12 +23,17 @@ import {
   FiArrowRight,
   FiClipboard,
   FiInbox,
+  FiVolume2,
+  FiVolumeX,
+  FiMessageCircle,
 } from "react-icons/fi";
 
 import { logout } from "../utils/auth";
 import StaffProfile from "../components/StaffProfile";
 import staffApi from "../services/staffApi";
 import logo from "../assets/images.jpg";
+import ChatNoiBo from "../pages/chat/ChatNoiBo";
+import useChatUnread from "../hooks/useChatUnread";
 
 // ======================================================
 // MENU NHÂN VIÊN
@@ -130,6 +135,14 @@ export default function StaffLayout() {
     ) || menuItems[0];
 
   // ====================================================
+  // STATE CHAT NỘI BỘ
+  // ====================================================
+  const [chatOpen, setChatOpen] = useState(false);
+const {
+  soTinChuaDoc,
+  taiSoTinChuaDoc,
+} = useChatUnread();
+  // ====================================================
   // STATE THÔNG BÁO
   // ====================================================
   const [notifications, setNotifications] = useState([]);
@@ -144,6 +157,128 @@ export default function StaffLayout() {
   ).length;
 
   // ====================================================
+  // CẤU HÌNH ÂM THANH
+  // ====================================================
+  const [soundEnabled, setSoundEnabled] = useState(
+    () => localStorage.getItem("staff_notification_sound") === "true"
+  );
+
+  const soundEnabledRef = useRef(
+    localStorage.getItem("staff_notification_sound") === "true"
+  );
+
+  const audioContextRef = useRef(null);
+
+  // ====================================================
+  // PHÍM ESCAPE ĐÓNG CHAT
+  // ====================================================
+  useEffect(() => {
+    if (!chatOpen) return;
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setChatOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [chatOpen]);
+
+  // ====================================================
+  // PHÁT ÂM THANH THÔNG BÁO
+  // ====================================================
+  const playNotificationSound = useCallback(() => {
+    if (!soundEnabledRef.current) return;
+
+    const audioContext = audioContextRef.current;
+
+    if (!audioContext || audioContext.state !== "running") return;
+
+    try {
+      const now = audioContext.currentTime;
+
+      const notes = [
+        { frequency: 740, start: 0 },
+        { frequency: 587, start: 0.22 },
+        { frequency: 740, start: 0.65 },
+        { frequency: 587, start: 0.87 },
+      ];
+
+      notes.forEach(({ frequency, start }) => {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+
+        oscillator.type = "triangle";
+        oscillator.frequency.setValueAtTime(
+          frequency,
+          now + start
+        );
+
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(
+          0.5,
+          now + start + 0.02
+        );
+        gain.gain.exponentialRampToValueAtTime(
+          0.0001,
+          now + start + 0.28
+        );
+
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+
+        oscillator.start(now + start);
+        oscillator.stop(now + start + 0.3);
+      });
+    } catch (error) {
+      console.error("Lỗi phát âm thanh thông báo:", error);
+    }
+  }, []);
+
+  // ====================================================
+  // BẬT / TẮT ÂM THANH
+  // ====================================================
+  const toggleSound = async () => {
+    const nextValue = !soundEnabledRef.current;
+
+    soundEnabledRef.current = nextValue;
+    setSoundEnabled(nextValue);
+
+    localStorage.setItem(
+      "staff_notification_sound",
+      String(nextValue)
+    );
+
+    if (!nextValue) return;
+
+    try {
+      const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+
+      if (!AudioContextClass) {
+        console.warn("Trình duyệt không hỗ trợ âm thanh.");
+        return;
+      }
+
+      if (!audioContextRef.current) {
+        audioContextRef.current = new AudioContextClass();
+      }
+
+      if (audioContextRef.current.state === "suspended") {
+        await audioContextRef.current.resume();
+      }
+
+      playNotificationSound();
+    } catch (error) {
+      console.error("Không thể bật âm thanh:", error);
+    }
+  };
+
+  // ====================================================
   // KIỂM TRA ĐƠN HÀNG
   // ====================================================
   const loadOrderNotifications = useCallback(async () => {
@@ -151,8 +286,7 @@ export default function StaffLayout() {
       const response = await staffApi.getOrders();
       const orders = extractOrders(response);
 
-      // Lần đầu tải dữ liệu:
-      // Chỉ ghi nhận trạng thái hiện tại, không thông báo đơn cũ.
+      // Lần đầu tải dữ liệu: không thông báo đơn cũ.
       if (previousOrders.current === null) {
         previousOrders.current = new Map(
           orders.map((order) => [
@@ -173,7 +307,7 @@ export default function StaffLayout() {
         const completed = isOrderCompleted(order);
         const wasCompleted = previous.get(id);
 
-        // Chỉ phát hiện đơn vừa chuyển từ chưa hoàn thành sang hoàn thành.
+        // Đơn vừa chuyển từ chưa hoàn thành sang hoàn thành.
         if (
           completed &&
           wasCompleted === false &&
@@ -193,7 +327,7 @@ export default function StaffLayout() {
         }
       });
 
-      // Cập nhật trạng thái mới nhất
+      // Cập nhật trạng thái mới nhất.
       previousOrders.current = new Map(
         orders.map((order) => [
           String(order.id),
@@ -201,7 +335,7 @@ export default function StaffLayout() {
         ])
       );
 
-      // Thêm thông báo mới lên đầu danh sách
+      // Thêm thông báo mới và phát âm thanh.
       if (newNotifications.length > 0) {
         setNotifications((current) => [
           ...newNotifications.reverse(),
@@ -209,6 +343,7 @@ export default function StaffLayout() {
         ]);
 
         setHasNewNotification(true);
+        playNotificationSound();
       }
     } catch (error) {
       console.error(
@@ -216,7 +351,7 @@ export default function StaffLayout() {
         error
       );
     }
-  }, []);
+  }, [playNotificationSound]);
 
   // ====================================================
   // TỰ ĐỘNG KIỂM TRA MỖI 5 GIÂY
@@ -230,6 +365,18 @@ export default function StaffLayout() {
 
     return () => clearInterval(interval);
   }, [loadOrderNotifications]);
+
+  // ====================================================
+  // GIẢI PHÓNG AUDIO KHI RỜI TRANG
+  // ====================================================
+  useEffect(() => {
+    return () => {
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
+    };
+  }, []);
 
   // ====================================================
   // ĐÁNH DẤU MỘT THÔNG BÁO ĐÃ ĐỌC
@@ -507,9 +654,31 @@ export default function StaffLayout() {
                   </span>
                 </div>
 
-                {/* =========================================
-                    THÔNG BÁO
-                ========================================= */}
+                {/* NÚT ÂM THANH */}
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  title={
+                    soundEnabled
+                      ? "Tắt âm thanh thông báo"
+                      : "Bật âm thanh thông báo"
+                  }
+                  aria-label="Bật hoặc tắt âm thanh thông báo"
+                  aria-pressed={soundEnabled}
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                    soundEnabled
+                      ? "border-[#c8a97e] bg-[#f8f1e7] text-[#8a6248]"
+                      : "border-[#e5d8c6] bg-white text-[#9a846f] hover:bg-[#fbf5eb]"
+                  }`}
+                >
+                  {soundEnabled ? (
+                    <FiVolume2 size={20} />
+                  ) : (
+                    <FiVolumeX size={20} />
+                  )}
+                </button>
+
+                {/* THÔNG BÁO */}
                 <div className="relative">
 
                   {/* NÚT CHUÔNG */}
@@ -551,9 +720,7 @@ export default function StaffLayout() {
                         type="button"
                         aria-label="Đóng bảng thông báo"
                         className="fixed inset-0 z-30 cursor-default"
-                        onClick={() =>
-                          setShowNotifications(false)
-                        }
+                        onClick={() => setShowNotifications(false)}
                       />
 
                       <div className="absolute right-0 top-[58px] z-40 w-[min(390px,calc(100vw-28px))] overflow-hidden rounded-2xl border border-[#e8ddce] bg-[#fffdf9] shadow-[0_16px_50px_rgba(67,48,34,0.18)] animate-in fade-in slide-in-from-top-2 duration-200">
@@ -582,9 +749,7 @@ export default function StaffLayout() {
 
                             <button
                               type="button"
-                              onClick={() =>
-                                setShowNotifications(false)
-                              }
+                              onClick={() => setShowNotifications(false)}
                               className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white"
                               aria-label="Đóng thông báo"
                             >
@@ -616,7 +781,6 @@ export default function StaffLayout() {
 
                         {/* DANH SÁCH */}
                         <div className="max-h-[390px] overflow-y-auto">
-
                           {notifications.length === 0 ? (
                             <div className="px-6 py-12 text-center">
                               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#eee2d2] bg-[#f8f1e7] text-[#a67c52]">
@@ -692,9 +856,7 @@ export default function StaffLayout() {
                                     <div className="mt-2.5 flex items-center justify-between">
                                       <span className="flex items-center gap-1 text-[10px] text-[#ad9b87]">
                                         <FiClock size={11} />
-                                        {formatNotificationTime(
-                                          item.createdAt
-                                        )}
+                                        {formatNotificationTime(item.createdAt)}
                                       </span>
 
                                       <span className="text-[10px] font-semibold text-[#a67c52] opacity-0 transition group-hover:opacity-100">
@@ -727,7 +889,6 @@ export default function StaffLayout() {
                     </>
                   )}
                 </div>
-
               </div>
             </div>
           </header>
@@ -754,6 +915,118 @@ export default function StaffLayout() {
           </footer>
         </div>
       </div>
+
+      {/* =================================================
+          NÚT CHAT NỘI BỘ
+      ================================================= */}
+      <button
+        type="button"
+        onClick={() => setChatOpen((prev) => !prev)}
+        aria-label={chatOpen ? "Đóng chat nội bộ" : "Mở chat nội bộ"}
+        aria-expanded={chatOpen}
+        className="fixed bottom-5 right-5 z-[90] flex items-center gap-2 rounded-full bg-[#5c4033] px-5 py-3.5 text-sm font-bold text-white shadow-[0_8px_25px_rgba(92,64,51,0.3)] transition hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-lg"
+      >
+        {chatOpen ? (
+          <FiX size={19} />
+        ) : (
+          <FiMessageCircle size={19} />
+        )}
+
+        {chatOpen ? "Đóng chat" : "Chat nội bộ"}
+      </button>
+
+    
+      {/* =================================================
+          NÚT CHAT NỘI BỘ
+      ================================================= */}
+      {!chatOpen && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          title="Mở chat nội bộ"
+          aria-label="Mở chat nội bộ"
+          className="fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-full bg-[#5c4033] px-5 py-3 text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-2xl"
+        >
+          <FiMessageCircle size={20} />
+
+          <span className="text-sm font-semibold">
+            Chat nội bộ
+          </span>
+        </button>
+      )}
+
+      {/* =================================================
+          CỬA SỔ CHAT GIỐNG ADMIN VÀ BẾP
+      ================================================= */}
+
+      {/* =================================================
+          NÚT CHAT NỘI BỘ
+      ================================================= */}
+      {!chatOpen && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          title="Mở chat nội bộ"
+          aria-label={
+            soTinChuaDoc > 0
+              ? `Mở chat nội bộ, ${soTinChuaDoc} tin chưa đọc`
+              : "Mở chat nội bộ"
+          }
+          className="fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-full bg-[#5c4033] px-5 py-3.5 text-white shadow-[0_8px_25px_rgba(92,64,51,0.3)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-[#c8a97e]/50"
+        >
+          <span className="relative">
+            <FiMessageCircle size={20} />
+
+            {soTinChuaDoc > 0 && (
+              <span className="absolute -right-3 -top-3 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[#5c4033] bg-[#c0392b] px-1 text-[10px] font-bold text-white">
+                {soTinChuaDoc > 99 ? "99+" : soTinChuaDoc}
+              </span>
+            )}
+          </span>
+
+          <span className="text-sm font-semibold">
+            Chat nội bộ
+          </span>
+        </button>
+      )}
+
+      {/* =================================================
+          CỬA SỔ CHAT NỘI BỘ
+      ================================================= */}
+    {chatOpen && (
+  <div
+    className="fixed inset-0 z-[120] flex items-end justify-end bg-black/30 p-3 backdrop-blur-[2px] sm:p-6"
+    onMouseDown={(event) => {
+      if (event.target === event.currentTarget) {
+        setChatOpen(false);
+      }
+    }}
+  >
+    <div className="relative flex h-[min(720px,calc(100vh-48px))] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-[#e3d9ca] bg-[#f5f1ea] shadow-2xl">
+
+      {/* NÚT ĐÓNG CHAT */}
+      <button
+        type="button"
+        onClick={() => setChatOpen(false)}
+        aria-label="Đóng chat"
+        title="Đóng chat"
+        className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-[#5c4033] shadow-md transition hover:bg-[#eee5d8] focus:outline-none focus:ring-2 focus:ring-[#c8a97e]"
+      >
+        <FiX size={22} />
+      </button>
+
+      {/* NỘI DUNG CHAT */}
+      <div className="min-h-0 flex-1 overflow-hidden bg-white">
+        <ChatNoiBo onDaDoc={taiSoTinChuaDoc} />
+      </div>
+    </div>
+  </div>
+)}
+
     </div>
   );
 }
+
+
+  
+

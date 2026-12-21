@@ -47,19 +47,46 @@ async function getAll() {
       kv.ten AS ten_khu_vuc,
 
       db.khach_hang_id,
+COALESCE(
+  (
+    SELECT hd2.khach_hang_id
+    FROM hoa_don hd2
+    WHERE hd2.don_goi_mon_id = d.id
+    ORDER BY hd2.id DESC
+    LIMIT 1
+  ),
+  db.khach_hang_id
+) AS khach_hang_id,
 
-      COALESCE(
-        kh.ho_ten,
-        db.ten_khach,
-        'Khách tại bàn'
-      ) AS ten_khach,
+COALESCE(
+  (
+    SELECT kh2.ho_ten
+    FROM hoa_don hd2
+    LEFT JOIN khach_hang kh2
+      ON kh2.id = hd2.khach_hang_id
+    WHERE hd2.don_goi_mon_id = d.id
+    ORDER BY hd2.id DESC
+    LIMIT 1
+  ),
+  kh.ho_ten,
+  db.ten_khach,
+  'Khách tại bàn'
+) AS ten_khach,
 
-      COALESCE(
-        kh.so_dien_thoai,
-        db.so_dien_thoai,
-        ''
-      ) AS so_dien_thoai,
-
+COALESCE(
+  (
+    SELECT kh2.so_dien_thoai
+    FROM hoa_don hd2
+    LEFT JOIN khach_hang kh2
+      ON kh2.id = hd2.khach_hang_id
+    WHERE hd2.don_goi_mon_id = d.id
+    ORDER BY hd2.id DESC
+    LIMIT 1
+  ),
+  kh.so_dien_thoai,
+  db.so_dien_thoai,
+  ''
+) AS so_dien_thoai,
       nv.ho_ten AS ten_nhan_vien,
 
       (
@@ -174,19 +201,46 @@ async function getById(id) {
        b.ma_ban,
        kv.ten AS ten_khu_vuc,
 
-       db.khach_hang_id,
+     COALESCE(
+  (
+    SELECT hd2.khach_hang_id
+    FROM hoa_don hd2
+    WHERE hd2.don_goi_mon_id = d.id
+    ORDER BY hd2.id DESC
+    LIMIT 1
+  ),
+  db.khach_hang_id
+) AS khach_hang_id,
 
-       COALESCE(
-         kh.ho_ten,
-         db.ten_khach,
-         'Khách tại bàn'
-       ) AS ten_khach,
+COALESCE(
+  (
+    SELECT kh2.ho_ten
+    FROM hoa_don hd2
+    LEFT JOIN khach_hang kh2
+      ON kh2.id = hd2.khach_hang_id
+    WHERE hd2.don_goi_mon_id = d.id
+    ORDER BY hd2.id DESC
+    LIMIT 1
+  ),
+  kh.ho_ten,
+  db.ten_khach,
+  'Khách tại bàn'
+) AS ten_khach,
 
-       COALESCE(
-         kh.so_dien_thoai,
-         db.so_dien_thoai,
-         ''
-       ) AS so_dien_thoai,
+COALESCE(
+  (
+    SELECT kh2.so_dien_thoai
+    FROM hoa_don hd2
+    LEFT JOIN khach_hang kh2
+      ON kh2.id = hd2.khach_hang_id
+    WHERE hd2.don_goi_mon_id = d.id
+    ORDER BY hd2.id DESC
+    LIMIT 1
+  ),
+  kh.so_dien_thoai,
+  db.so_dien_thoai,
+  ''
+) AS so_dien_thoai,
 
        nv.ho_ten AS ten_nhan_vien
 
@@ -819,6 +873,184 @@ async function mergeOrders(idNguon, idDich) {
 }
 
 // =====================================================
+// XÓA NHIỀU ĐƠN GỌI MÓN
+// Chỉ xóa đơn đã hủy và không còn dữ liệu liên quan.
+// Không xóa dây chuyền hóa đơn, thanh toán hoặc kho.
+// =====================================================
+
+async function deleteMany(ids = []) {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    throw new Error("Vui lòng chọn ít nhất một đơn hàng.");
+  }
+
+  const danhSachId = [...new Set(ids.map(Number))];
+
+  if (
+    danhSachId.length > 100 ||
+    danhSachId.some(
+      (id) => !Number.isSafeInteger(id) || id <= 0
+    )
+  ) {
+    throw new Error("Danh sách ID đơn hàng không hợp lệ.");
+  }
+
+  const connection = await db.getConnection();
+
+  const ketQua = [];
+  let daXoa = 0;
+
+  try {
+    // Lấy database hiện tại.
+    const [dbNameRows] = await connection.query(
+      "SELECT DATABASE() AS db_name"
+    );
+
+    const dbName = dbNameRows[0]?.db_name;
+
+    if (!dbName) {
+      throw new Error("Không xác định được database.");
+    }
+
+    // Lấy tất cả khóa ngoại tham chiếu đến đơn gọi món.
+    const [foreignKeys] = await connection.query(
+      `SELECT
+         TABLE_NAME,
+         COLUMN_NAME,
+         CONSTRAINT_NAME
+       FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+       WHERE REFERENCED_TABLE_SCHEMA = ?
+         AND REFERENCED_TABLE_NAME = 'don_goi_mon'
+         AND REFERENCED_COLUMN_NAME = 'id'`,
+      [dbName]
+    );
+
+    for (const id of danhSachId) {
+      try {
+        await connection.beginTransaction();
+
+        const [orders] = await connection.query(
+          `SELECT id, ma_don, ban_id, dat_ban_id, trang_thai
+           FROM don_goi_mon
+           WHERE id = ?
+           LIMIT 1
+           FOR UPDATE`,
+          [id]
+        );
+
+        if (!orders.length) {
+          throw new Error("Đơn hàng không tồn tại.");
+        }
+
+        const order = orders[0];
+
+        // Chỉ cho phép xóa đơn đã hủy hoặc đã thanh toán.
+        const trangThaiDuocXoa = [
+          "da_huy",
+          "da_thanh_toan",
+        ];
+
+        if (!trangThaiDuocXoa.includes(order.trang_thai)) {
+          throw new Error(
+            "Chỉ được xóa đơn đã hủy hoặc đã thanh toán."
+          );
+        }
+
+        // Kiểm tra dữ liệu liên quan đến đặt bàn.
+        // Không xóa phiếu xuất kho hoặc dữ liệu đặt bàn.
+        if (order.dat_ban_id) {
+          const [phieuXuat] = await connection.query(
+            `SELECT px.id
+             FROM phieu_xuat_kho px
+             INNER JOIN chi_tiet_dat_ban ctdb
+               ON ctdb.id = px.chi_tiet_dat_ban_id
+             WHERE ctdb.dat_ban_id = ?
+             LIMIT 1`,
+            [order.dat_ban_id]
+          );
+
+          // Không chặn xóa đơn chỉ vì có phiếu xuất kho.
+          // Phiếu xuất kho không được xóa theo.
+        }
+
+        // Kiểm tra các bảng tham chiếu trực tiếp đến đơn.
+        for (const fk of foreignKeys) {
+          const tableName = String(fk.TABLE_NAME);
+          const columnName = String(fk.COLUMN_NAME);
+
+          // Kiểm tra tên bảng/cột hợp lệ.
+          if (
+            !/^[a-zA-Z0-9_]+$/.test(tableName) ||
+            !/^[a-zA-Z0-9_]+$/.test(columnName)
+          ) {
+            throw new Error("Tên bảng hoặc cột khóa ngoại không hợp lệ.");
+          }
+
+          const [references] = await connection.query(
+            `SELECT 1
+             FROM \`${tableName}\`
+             WHERE \`${columnName}\` = ?
+             LIMIT 1`,
+            [id]
+          );
+
+          if (references.length) {
+            throw new Error(
+              `Đơn hàng còn được tham chiếu tại bảng ${tableName}. ` +
+              "Cần bảo toàn liên kết lịch sử trước khi xóa."
+            );
+          }
+        }
+
+        // Chỉ xóa bản ghi đơn gọi món.
+        // Không xóa chi tiết món, hóa đơn, thanh toán.
+        const [deleteResult] = await connection.query(
+          `DELETE FROM don_goi_mon
+           WHERE id = ?`,
+          [id]
+        );
+
+        if (deleteResult.affectedRows !== 1) {
+          throw new Error("Không thể xóa đơn hàng.");
+        }
+
+        await connection.commit();
+
+        daXoa++;
+
+        ketQua.push({
+          id,
+          ma_don: order.ma_don,
+          success: true,
+          message: "Xóa thành công.",
+        });
+      } catch (error) {
+        await connection.rollback();
+
+        ketQua.push({
+          id,
+          success: false,
+          message:
+            error.errno === 1451
+              ? "Đơn hàng còn dữ liệu khóa ngoại, không thể xóa."
+              : error.message || "Không thể xóa đơn hàng.",
+        });
+      }
+    }
+
+    return {
+      tongSo: danhSachId.length,
+      daXoa,
+      thatBai: danhSachId.length - daXoa,
+      ketQua,
+    };
+  } finally {
+    connection.release();
+  }
+}
+
+
+
+// =====================================================
 // EXPORT
 // =====================================================
 
@@ -828,4 +1060,5 @@ module.exports = {
   create,
   transferTable,
   mergeOrders,
+  deleteMany,
 };

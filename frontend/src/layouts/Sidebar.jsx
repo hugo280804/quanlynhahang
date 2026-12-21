@@ -90,6 +90,11 @@ export const NAV_ITEMS = [
     ],
   },
   {
+    label: "Khách hàng",
+    to: "/admin/features/khachhang",
+    icon: FiUsers,
+  },
+  {
     label: "Nhân viên",
     to: "/admin/features/nhanvien",
     icon: FiUsers,

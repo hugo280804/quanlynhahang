@@ -1,14 +1,26 @@
 
 import axios from "axios";
 
-// Tự động lấy URL theo môi trường Local hoặc Hosting
+
+// Tự động lấy địa chỉ Backend theo máy đang truy cập
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+  import.meta.env.VITE_API_URL?.trim() ||
+  `${window.location.protocol}//${window.location.hostname}:5000/api`
 ).replace(/\/+$/, "");
+
+// Kiểm tra địa chỉ Backend
+try {
+  new URL(API_BASE_URL);
+} catch (error) {
+  console.error("Địa chỉ Backend không hợp lệ:", API_BASE_URL);
+  throw error;
+}
 
 const API_URL = `${API_BASE_URL}/mon-an`;
 const CATEGORY_API_URL = `${API_BASE_URL}/danh-muc`;
 const UPLOAD_API_URL = `${API_BASE_URL}/upload/mon-an`;
+
+console.log("API Backend:", API_BASE_URL);
 
 // Lấy danh sách món ăn
 export const getMonAn = async () => {

@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -11,11 +12,17 @@ import {
   FiPackage,
   FiTag,
   FiCheckCircle,
+  FiPlus,
+  FiMinus,
+  FiShoppingBag,
+  FiTrash2,
 } from "react-icons/fi";
 
 import { getMonAn, getDanhMuc } from "../../services/monAnService";
 import MonAnCard from "./components/MonAnCard";
 import comboService from "../../services/comboService";
+import { useGioMon } from "../../utils/gioMon";
+
 const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
@@ -28,7 +35,7 @@ const getList = (response) => {
   if (Array.isArray(response?.data)) return response.data;
   if (Array.isArray(response?.data?.data)) return response.data.data;
   if (Array.isArray(response?.data?.combos)) return response.data.combos;
-  if (Array.isArray(response?.combos)) return response.combos;
+  if (Array.isArray(response?.combos)) return response.data.combos;
   return [];
 };
 
@@ -46,6 +53,12 @@ const getCategoryName = (item) =>
 
 const getDishName = (item) =>
   item?.ten_mon || item?.ten || item?.ten_mon_an || "";
+
+const getDishId = (item) =>
+  item?.id ?? item?.mon_an_id ?? item?.id_mon_an;
+
+const getDishPrice = (item) =>
+  Number(item?.gia ?? item?.gia_ban ?? item?.don_gia ?? 0);
 
 const getComboId = (combo) =>
   combo?.id ??
@@ -113,10 +126,56 @@ const getComboItemName = (item) =>
 const formatMoney = (value) =>
   `${Number(value || 0).toLocaleString("vi-VN")}đ`;
 
-function ComboCard({ combo }) {
+// Nút đặt món và điều chỉnh số lượng dành cho combo.
+function NutDatMon({ soLuong, onTang, onGiam, className = "" }) {
+  if (soLuong > 0) {
+    return (
+      <div
+        className={`inline-flex h-10 items-center justify-between gap-3 rounded-md border border-red-300 bg-white px-2 ${className}`}
+      >
+        <button
+          type="button"
+          onClick={onGiam}
+          aria-label="Giảm số lượng"
+          className="flex h-7 w-7 items-center justify-center text-red-600 transition hover:bg-red-50"
+        >
+          <FiMinus size={16} />
+        </button>
+
+        <span className="min-w-5 text-center text-sm font-bold text-red-700">
+          {soLuong}
+        </span>
+
+        <button
+          type="button"
+          onClick={onTang}
+          aria-label="Tăng số lượng"
+          className="flex h-7 w-7 items-center justify-center text-red-600 transition hover:bg-red-50"
+        >
+          <FiPlus size={16} />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onTang}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-red-600 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 ${className}`}
+    >
+      Đặt món
+      <FiPlus size={16} strokeWidth={2.5} />
+    </button>
+  );
+}
+
+// Thẻ combo.
+function ComboCard({ combo, soLuong, onTang, onGiam }) {
   const ten = getComboName(combo);
   const gia = getComboPrice(combo);
   const giaGoc = getComboOriginalPrice(combo);
+
   const anh = getImageUrl(
     combo?.hinh_anh ||
     combo?.hinhAnh ||
@@ -180,7 +239,7 @@ function ComboCard({ combo }) {
 
             <ul className="space-y-2">
               {monThanhPhan.slice(0, 4).map((item, index) => {
-                const soLuong =
+                const soLuongMon =
                   item?.so_luong ??
                   item?.soluong ??
                   item?.quantity;
@@ -201,8 +260,8 @@ function ComboCard({ combo }) {
                     />
                     <span>
                       {getComboItemName(item)}
-                      {soLuong != null && Number(soLuong) > 0
-                        ? ` × ${soLuong}`
+                      {soLuongMon != null && Number(soLuongMon) > 0
+                        ? ` × ${soLuongMon}`
                         : ""}
                     </span>
                   </li>
@@ -225,7 +284,7 @@ function ComboCard({ combo }) {
                 Giá combo
               </p>
 
-              <p className="mt-1 text-xl font-bold text-[#946b3c]">
+              <p className="mt-1 text-xl font-bold text-red-600">
                 {formatMoney(gia)}
               </p>
 
@@ -236,13 +295,12 @@ function ComboCard({ combo }) {
               )}
             </div>
 
-            <Link
-              to="/dat-ban"
-              className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#624735] px-4 text-xs font-bold text-white transition hover:bg-[#8a6847]"
-            >
-              Đặt bàn
-              <FiArrowRight size={15} />
-            </Link>
+            <NutDatMon
+              soLuong={soLuong}
+              onTang={onTang}
+              onGiam={onGiam}
+              className="min-w-[115px]"
+            />
           </div>
         </div>
       </div>
@@ -263,6 +321,14 @@ export default function ThucDon() {
   const [loadingCombo, setLoadingCombo] = useState(true);
   const [error, setError] = useState("");
   const [loiCombo, setLoiCombo] = useState("");
+
+  // Giỏ món dùng chung với trang Đặt bàn.
+  const { gio, doiSoLuong, tongSoLuong, tongTien } = useGioMon();
+
+  // Điều khiển bảng giỏ hàng.
+  const [moGio, setMoGio] = useState(false);
+
+  const danhSachGio = Object.entries(gio);
 
   const taiDuLieu = useCallback(async () => {
     try {
@@ -309,55 +375,67 @@ export default function ThucDon() {
     }
   }, []);
 
-  
+  const taiCombo = useCallback(async () => {
+    try {
+      setLoadingCombo(true);
+      setLoiCombo("");
 
+      const response = await comboService.getCombos();
+      const payload = response.data;
 
-const taiCombo = useCallback(async () => {
-  try {
-    setLoadingCombo(true);
-    setLoiCombo("");
+      console.log("Dữ liệu combo:", payload);
 
-    const response = await comboService.getCombos();
-    const payload = response.data;
+      if (!payload?.success) {
+        throw new Error(payload?.message || "Không tải được combo.");
+      }
 
-    console.log("Dữ liệu combo:", payload);
+      const danhSach = Array.isArray(payload.data)
+        ? payload.data
+        : [];
 
-    if (!payload?.success) {
-      throw new Error(payload?.message || "Không tải được combo.");
+      setDanhSachCombo(
+        danhSach.filter(
+          (combo) =>
+            String(combo.trang_thai || "").toLowerCase() === "dang_ban"
+        )
+      );
+    } catch (error) {
+      console.error("Lỗi tải combo:", error);
+      console.error("URL:", error.config?.url);
+      console.error("Phản hồi lỗi:", error.response?.data);
+
+      setDanhSachCombo([]);
+      setLoiCombo(
+        error.response
+          ? `Lỗi API (${error.response.status}): ${
+              error.response.data?.message || "Không tải được combo."
+            }`
+          : `Không kết nối được máy chủ: ${error.message}`
+      );
+    } finally {
+      setLoadingCombo(false);
     }
+  }, []);
 
-    const danhSach = Array.isArray(payload.data)
-      ? payload.data
-      : [];
+  useEffect(() => {
+    taiDuLieu();
+    taiCombo();
+  }, [taiDuLieu, taiCombo]);
 
-    setDanhSachCombo(
-      danhSach.filter(
-        (combo) =>
-          String(combo.trang_thai || "").toLowerCase() === "dang_ban"
-      )
-    );
-  } catch (error) {
-    console.error("Lỗi tải combo:", error);
-    console.error("URL:", error.config?.url);
-    console.error("Phản hồi lỗi:", error.response?.data);
+  // Đóng giỏ bằng phím Escape.
+  useEffect(() => {
+    const xuLyPhim = (event) => {
+      if (event.key === "Escape") {
+        setMoGio(false);
+      }
+    };
 
-    setDanhSachCombo([]);
-    setLoiCombo(
-      error.response
-        ? `Lỗi API (${error.response.status}): ${
-            error.response.data?.message || "Không tải được combo."
-          }`
-        : `Không kết nối được máy chủ: ${error.message}`
-    );
-  } finally {
-    setLoadingCombo(false);
-  }
-}, []);
+    window.addEventListener("keydown", xuLyPhim);
 
-useEffect(() => {
-  taiDuLieu();
-  taiCombo();
-}, [taiDuLieu, taiCombo]);
+    return () => {
+      window.removeEventListener("keydown", xuLyPhim);
+    };
+  }, []);
 
   const danhSachHienThi = useMemo(() => {
     const tuKhoaChuan = tuKhoa.trim().toLocaleLowerCase("vi");
@@ -413,8 +491,14 @@ useEffect(() => {
     }
   };
 
+  // Xóa một món khỏi giỏ bằng cách giảm số lượng về 0.
+  const xoaMonKhoiGio = (item) => {
+    doiSoLuong(item, item.loai, -item.so_luong);
+  };
+
   return (
     <main className="min-h-screen bg-[#fffdf8] text-[#493426]">
+
       {/* BANNER THỰC ĐƠN */}
       <section className="relative isolate overflow-hidden bg-[#453323]">
         <img
@@ -485,6 +569,7 @@ useEffect(() => {
         <div className="pointer-events-none absolute -right-12 top-32 h-56 w-56 rounded-full border border-[#d8c39f]/20" />
 
         <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
+
           {/* TIÊU ĐỀ */}
           <div className="mb-10 max-w-2xl">
             <div className="inline-flex items-center gap-3 rounded-full border border-[#e4d4bc] bg-[#fffaf2] px-4 py-2">
@@ -707,19 +792,28 @@ useEffect(() => {
                 </div>
               ) : !error && danhSachHienThi.length > 0 ? (
                 <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
-                  {danhSachHienThi.map((mon, index) => (
-                    <div
-                      key={
-                        mon.id ??
-                        mon.mon_an_id ??
-                        mon.id_mon_an ??
-                        index
-                      }
-                      className="min-w-0"
-                    >
-                      <MonAnCard mon={mon} />
-                    </div>
-                  ))}
+                  {danhSachHienThi.map((mon, index) => {
+                    const id = getDishId(mon);
+
+                    const itemGio = {
+                      id,
+                      ten: getDishName(mon),
+                      gia: getDishPrice(mon),
+                      hinh_anh: getImageUrl(
+                        mon?.hinh_anh || mon?.hinhAnh || mon?.anh
+                      ),
+                    };
+
+                    return (
+                      <MonAnCard
+                        key={id ?? index}
+                        mon={mon}
+                        onTang={() =>
+                          doiSoLuong(itemGio, "mon_an", 1)
+                        }
+                      />
+                    );
+                  })}
                 </div>
               ) : !error ? (
                 <div className="rounded-2xl border border-dashed border-[#d8c6ac] bg-[#fffaf2] px-6 py-16 text-center">
@@ -794,12 +888,36 @@ useEffect(() => {
                 </div>
               ) : danhSachCombo.length > 0 ? (
                 <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-7">
-                  {danhSachCombo.map((combo, index) => (
-                    <ComboCard
-                      key={getComboId(combo) ?? index}
-                      combo={combo}
-                    />
-                  ))}
+                  {danhSachCombo.map((combo, index) => {
+                    const id = getComboId(combo);
+                    const key = `combo-${Number(id)}`;
+
+                    const itemGio = {
+                      id,
+                      ten: getComboName(combo),
+                      gia: getComboPrice(combo),
+                      hinh_anh: getImageUrl(
+                        combo?.hinh_anh ||
+                        combo?.hinhAnh ||
+                        combo?.anh ||
+                        combo?.anh_combo
+                      ),
+                    };
+
+                    return (
+                      <ComboCard
+                        key={id ?? index}
+                        combo={combo}
+                        soLuong={gio[key]?.so_luong || 0}
+                        onTang={() =>
+                          doiSoLuong(itemGio, "combo", 1)
+                        }
+                        onGiam={() =>
+                          doiSoLuong(itemGio, "combo", -1)
+                        }
+                      />
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="rounded-2xl border border-dashed border-[#d8c6ac] bg-[#fffaf2] px-6 py-16 text-center">
@@ -866,6 +984,195 @@ useEffect(() => {
           </div>
         </div>
       </section>
+
+      {/* NÚT GIỎ HÀNG NỔI */}
+      {tongSoLuong > 0 && (
+        <button
+          type="button"
+          onClick={() => setMoGio(true)}
+          aria-label="Mở giỏ món"
+          className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#624735] text-white shadow-[0_8px_25px_rgba(55,36,20,0.3)] transition duration-300 hover:scale-105 hover:bg-[#8a6847]"
+        >
+          <FiShoppingBag size={23} />
+
+          <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[#d7b477] px-1 text-xs font-bold text-[#493426]">
+            {tongSoLuong}
+          </span>
+        </button>
+      )}
+
+      {/* LỚP NỀN KHI MỞ GIỎ */}
+      {moGio && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]"
+          onClick={() => setMoGio(false)}
+        />
+      )}
+
+      {/* BẢNG CHI TIẾT GIỎ HÀNG */}
+      <div
+        className={`fixed right-0 top-0 z-[60] flex h-[100dvh] w-full max-w-md flex-col bg-[#fffdf8] shadow-2xl transition-transform duration-300 ease-in-out ${
+          moGio ? "translate-x-0" : "translate-x-full"
+        }`}
+        aria-hidden={!moGio}
+      >
+        {/* ĐẦU GIỎ HÀNG */}
+        <div className="flex shrink-0 items-center justify-between border-b border-[#e8dcc9] bg-[#fffdf8] px-5 py-5 sm:px-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <FiShoppingBag className="text-[#946b3c]" size={21} />
+              <h3 className="font-serif text-2xl font-bold text-[#493426]">
+                Giỏ món của bạn
+              </h3>
+            </div>
+
+            <p className="mt-1 text-sm text-[#897968]">
+              {tongSoLuong} món đã chọn
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMoGio(false)}
+            aria-label="Đóng giỏ hàng"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f3e8d7] text-[#624735] transition hover:bg-[#e9d8bf]"
+          >
+            <FiX size={20} />
+          </button>
+        </div>
+
+        {/* DANH SÁCH MÓN */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          {danhSachGio.length > 0 ? (
+            <div className="space-y-5">
+              {danhSachGio.map(([key, item]) => (
+                <div
+                  key={key}
+                  className="flex gap-3 border-b border-[#eee4d6] pb-5"
+                >
+                  <img
+                    src={item.hinh_anh || ANH_MAC_DINH}
+                    alt={item.ten}
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = ANH_MAC_DINH;
+                    }}
+                    className="h-20 w-20 shrink-0 rounded-xl border border-[#eee3d4] object-cover"
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="mb-1 inline-block text-[10px] font-semibold uppercase tracking-wider text-[#a1845d]">
+                          {item.loai === "combo" ? "Combo" : "Món ăn"}
+                        </span>
+
+                        <h4 className="line-clamp-2 text-sm font-semibold leading-5 text-[#493426]">
+                          {item.ten}
+                        </h4>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => xoaMonKhoiGio(item)}
+                        aria-label={`Xóa ${item.ten}`}
+                        className="shrink-0 rounded-lg p-2 text-[#a18b76] transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <FiTrash2 size={16} />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            doiSoLuong(item, item.loai, -1)
+                          }
+                          aria-label="Giảm số lượng"
+                          className="flex h-8 w-8 items-center justify-center rounded-full border border-[#d8c6ac] text-[#624735] transition hover:bg-[#f3e8d7]"
+                        >
+                          <FiMinus size={13} />
+                        </button>
+
+                        <span className="min-w-4 text-center text-sm font-bold text-[#493426]">
+                          {item.so_luong}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            doiSoLuong(item, item.loai, 1)
+                          }
+                          aria-label="Tăng số lượng"
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#624735] text-white transition hover:bg-[#8a6847]"
+                        >
+                          <FiPlus size={13} />
+                        </button>
+                      </div>
+
+                      <p className="text-sm font-bold text-[#946b3c]">
+                        {formatMoney(item.gia * item.so_luong)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center text-center">
+              <FiShoppingBag size={42} className="text-[#c6ad8b]" />
+              <p className="mt-4 font-serif text-xl font-semibold text-[#493426]">
+                Giỏ món đang trống
+              </p>
+              <p className="mt-2 text-sm text-[#897968]">
+                Hãy chọn những món ngon bạn yêu thích nhé.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* TỔNG TIỀN VÀ ĐẶT BÀN */}
+        <div className="shrink-0 border-t border-[#e8dcc9] bg-[#fffaf2] p-5 pb-[max(20px,env(safe-area-inset-bottom))] sm:p-6">
+          <div className="mb-3 flex items-center justify-between text-sm text-[#81715f]">
+            <span>Số lượng món</span>
+            <span className="font-semibold text-[#493426]">
+              {tongSoLuong}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-[#e8dcc9] pt-4">
+            <span className="font-semibold text-[#493426]">
+              Tổng cộng
+            </span>
+
+            <span className="text-2xl font-bold text-[#946b3c]">
+              {formatMoney(tongTien)}
+            </span>
+          </div>
+
+          <Link
+            to="/dat-ban"
+            onClick={() => setMoGio(false)}
+            className={`mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#624735] px-6 text-sm font-bold text-white transition hover:bg-[#8a6847] ${
+              tongSoLuong === 0
+                ? "pointer-events-none opacity-50"
+                : ""
+            }`}
+          >
+            Tiếp tục đặt bàn
+            <FiArrowRight size={17} />
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setMoGio(false)}
+            className="mt-3 w-full py-2 text-sm font-medium text-[#897968] transition hover:text-[#624735]"
+          >
+            Tiếp tục chọn món
+          </button>
+        </div>
+      </div>
     </main>
   );
 }

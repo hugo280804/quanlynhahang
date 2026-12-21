@@ -1,8 +1,14 @@
+
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-// const nodemailer = require("nodemailer");
 const db = require("../config/database");
+
+const khachHangModel = require("../models/khachHangModel");
+
+// ======================================================
+// 1. HÀM DÙNG CHUNG
+// ======================================================
 
 const emailChuanHoa = (value) =>
   String(value || "").trim().toLowerCase();
@@ -34,6 +40,10 @@ const layKhachHangCongKhai = (row) => ({
   ngay_tao: row.ngay_tao,
 });
 
+// ======================================================
+// 2. JWT KHÁCH HÀNG
+// ======================================================
+
 function taoTokenKhachHang(khachHang) {
   const secret = process.env.CUSTOMER_JWT_SECRET;
 
@@ -48,9 +58,15 @@ function taoTokenKhachHang(khachHang) {
       loai_tai_khoan: "khach_hang",
     },
     secret,
-    { expiresIn: process.env.CUSTOMER_TOKEN_EXPIRES || "2h" }
+    {
+      expiresIn: process.env.CUSTOMER_TOKEN_EXPIRES || "2h",
+    }
   );
 }
+
+// ======================================================
+// 3. MÃ HÓA VÀ SO SÁNH MÃ XÁC MINH
+// ======================================================
 
 function bamMaXacMinh(value) {
   const secret = process.env.CUSTOMER_RESET_SECRET;
@@ -66,85 +82,45 @@ function bamMaXacMinh(value) {
 }
 
 function soSanhAnToan(a, b) {
-  if (!a || !b || a.length !== b.length) return false;
+  if (
+    typeof a !== "string" ||
+    typeof b !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(a) ||
+    !/^[a-f0-9]{64}$/i.test(b)
+  ) {
+    return false;
+  }
 
-  return crypto.timingSafeEqual(
-    Buffer.from(a, "hex"),
-    Buffer.from(b, "hex")
-  );
+  const bufferA = Buffer.from(a, "hex");
+  const bufferB = Buffer.from(b, "hex");
+
+  if (bufferA.length !== bufferB.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(bufferA, bufferB);
 }
 
-// function taoMailer() {
-//   if (
-//     !process.env.SMTP_HOST ||
-//     !process.env.SMTP_USER ||
-//     !process.env.SMTP_PASS
-//   ) {
-//     return null;
-//   }
+// ======================================================
+// 4. GỬI EMAIL OTP QUA GOOGLE APPS SCRIPT
+// ======================================================
 
-// console.log("===== KIỂM TRA SMTP =====");
-// console.log("SMTP CONFIG:", {
-//   host: process.env.SMTP_HOST,
-//   port: process.env.SMTP_PORT,
-//   secure: process.env.SMTP_SECURE,
-//   userConfigured: !!process.env.SMTP_USER,
-//   passConfigured: !!process.env.SMTP_PASS,
-// });
-// console.log("=========================");
-
-//   return nodemailer.createTransport({
-//     host: process.env.SMTP_HOST,
-//     port: Number(process.env.SMTP_PORT || 587),
-//     secure: String(process.env.SMTP_SECURE) === "true",
-//     auth: {
-//       user: process.env.SMTP_USER,
-//       pass: process.env.SMTP_PASS,
-//     },
-//   });
-// }
-
-// async function guiEmailMaXacMinh(email, ma) {
-//   const mailer = taoMailer();
-
-//   if (!mailer) {
-//     throw new Error("SMTP chưa được cấu hình");
-//   }
-
-//   await mailer.sendMail({
-//     from: process.env.SMTP_FROM || process.env.SMTP_USER,
-//     to: email,
-//     subject: "Mã xác minh mật khẩu - Cơm Việt",
-//     text:
-//       `Mã xác minh của bạn là ${ma}. ` +
-//       "Mã có hiệu lực trong 10 phút. Không chia sẻ mã này với người khác.",
-//     html: `
-//       <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#3f3028">
-//         <div style="background:#5c4033;color:#fffaf3;padding:22px;border-radius:12px 12px 0 0">
-//           <h2 style="margin:0">Cơm Việt</h2>
-//           <p>Khôi phục tài khoản khách hàng</p>
-//         </div>
-//         <div style="padding:24px;border:1px solid #eadfce;border-radius:0 0 12px 12px">
-//           <p>Mã xác minh của bạn:</p>
-//           <div style="font-size:30px;letter-spacing:8px;font-weight:bold;background:#f5f1ea;padding:16px;text-align:center;border-radius:8px">
-//             ${ma}
-//           </div>
-//           <p>Mã hết hạn sau <b>10 phút</b>.</p>
-//           <p>Nếu bạn không yêu cầu khôi phục mật khẩu, hãy bỏ qua email này.</p>
-//         </div>
-//       </div>
-//     `,
-//   });
-// }
 async function guiEmailMaXacMinh(email, ma) {
-  if (!process.env.APPS_SCRIPT_URL || !process.env.MAIL_SECRET) {
-    throw new Error("Chưa cấu hình APPS_SCRIPT_URL hoặc MAIL_SECRET");
+  if (
+    !process.env.APPS_SCRIPT_URL ||
+    !process.env.MAIL_SECRET
+  ) {
+    throw new Error(
+      "Chưa cấu hình APPS_SCRIPT_URL hoặc MAIL_SECRET"
+    );
   }
 
   const res = await fetch(process.env.APPS_SCRIPT_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(15000), // tránh treo request quá lâu
+    headers: {
+      "Content-Type": "application/json",
+    },
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify({
       secret: process.env.MAIL_SECRET,
       to: email,
@@ -155,13 +131,20 @@ async function guiEmailMaXacMinh(email, ma) {
             <h2 style="margin:0">Cơm Việt</h2>
             <p>Khôi phục tài khoản khách hàng</p>
           </div>
+
           <div style="padding:24px;border:1px solid #eadfce;border-radius:0 0 12px 12px">
             <p>Mã xác minh của bạn:</p>
+
             <div style="font-size:30px;letter-spacing:8px;font-weight:bold;background:#f5f1ea;padding:16px;text-align:center;border-radius:8px">
               ${ma}
             </div>
+
             <p>Mã hết hạn sau <b>10 phút</b>.</p>
-            <p>Nếu bạn không yêu cầu khôi phục mật khẩu, hãy bỏ qua email này.</p>
+
+            <p>
+              Nếu bạn không yêu cầu khôi phục mật khẩu,
+              hãy bỏ qua email này.
+            </p>
           </div>
         </div>
       `,
@@ -170,11 +153,18 @@ async function guiEmailMaXacMinh(email, ma) {
 
   const text = await res.text();
 
-  if (text.trim() !== "ok") {
-    throw new Error("Apps Script trả về: " + text.slice(0, 200));
+  if (!res.ok || text.trim() !== "ok") {
+    throw new Error(
+      "Apps Script trả về: " + text.slice(0, 200)
+    );
   }
 }
+
+// ======================================================
+// 5. ĐĂNG KÝ KHÁCH HÀNG
 // POST /api/khach-hang/dang-ky
+// ======================================================
+
 exports.dangKy = async (req, res) => {
   try {
     const hoTen = String(req.body.ho_ten || "").trim();
@@ -212,7 +202,8 @@ exports.dangKy = async (req, res) => {
     }
 
     const [trung] = await db.execute(
-      `SELECT id FROM khach_hang
+      `SELECT id
+       FROM khach_hang
        WHERE LOWER(email) = ? OR so_dien_thoai = ?
        LIMIT 1`,
       [email, sdt]
@@ -229,7 +220,7 @@ exports.dangKy = async (req, res) => {
 
     const [result] = await db.execute(
       `INSERT INTO khach_hang
-       (ho_ten, so_dien_thoai, email, mat_khau, ngay_tao)
+        (ho_ten, so_dien_thoai, email, mat_khau, ngay_tao)
        VALUES (?, ?, ?, ?, NOW())`,
       [hoTen, sdt, email, matKhauHash]
     );
@@ -256,6 +247,7 @@ exports.dangKy = async (req, res) => {
     }
 
     console.error("Đăng ký khách hàng:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể đăng ký lúc này.",
@@ -263,7 +255,11 @@ exports.dangKy = async (req, res) => {
   }
 };
 
+// ======================================================
+// 6. ĐĂNG NHẬP KHÁCH HÀNG
 // POST /api/khach-hang/dang-nhap
+// ======================================================
+
 exports.dangNhap = async (req, res) => {
   try {
     const taiKhoan = String(req.body.tai_khoan || "").trim();
@@ -280,7 +276,13 @@ exports.dangNhap = async (req, res) => {
     const sdt = sdtChuanHoa(taiKhoan);
 
     const [rows] = await db.execute(
-      `SELECT id, ho_ten, so_dien_thoai, email, mat_khau, ngay_tao
+      `SELECT
+         id,
+         ho_ten,
+         so_dien_thoai,
+         email,
+         mat_khau,
+         ngay_tao
        FROM khach_hang
        WHERE LOWER(email) = ? OR so_dien_thoai = ?
        LIMIT 1`,
@@ -308,6 +310,7 @@ exports.dangNhap = async (req, res) => {
     });
   } catch (error) {
     console.error("Đăng nhập khách hàng:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể đăng nhập lúc này.",
@@ -315,12 +318,23 @@ exports.dangNhap = async (req, res) => {
   }
 };
 
+// ======================================================
+// 7. LẤY HỒ SƠ KHÁCH HÀNG
 // GET /api/khach-hang/ho-so
+// ======================================================
+
 exports.layHoSo = async (req, res) => {
   try {
     const [rows] = await db.execute(
-      `SELECT id, ho_ten, so_dien_thoai, email, ngay_tao
-       FROM khach_hang WHERE id = ? LIMIT 1`,
+      `SELECT
+         id,
+         ho_ten,
+         so_dien_thoai,
+         email,
+         ngay_tao
+       FROM khach_hang
+       WHERE id = ?
+       LIMIT 1`,
       [req.khachHang.id]
     );
 
@@ -337,6 +351,7 @@ exports.layHoSo = async (req, res) => {
     });
   } catch (error) {
     console.error("Lấy hồ sơ:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể tải hồ sơ.",
@@ -344,7 +359,11 @@ exports.layHoSo = async (req, res) => {
   }
 };
 
+// ======================================================
+// 8. CẬP NHẬT HỒ SƠ KHÁCH HÀNG
 // PUT /api/khach-hang/ho-so
+// ======================================================
+
 exports.capNhatHoSo = async (req, res) => {
   try {
     const hoTen = String(req.body.ho_ten || "").trim();
@@ -364,8 +383,10 @@ exports.capNhatHoSo = async (req, res) => {
     }
 
     const [trung] = await db.execute(
-      `SELECT id FROM khach_hang
-       WHERE (LOWER(email) = ? OR so_dien_thoai = ?) AND id <> ?
+      `SELECT id
+       FROM khach_hang
+       WHERE (LOWER(email) = ? OR so_dien_thoai = ?)
+         AND id <> ?
        LIMIT 1`,
       [email, sdt, req.khachHang.id]
     );
@@ -379,14 +400,22 @@ exports.capNhatHoSo = async (req, res) => {
 
     await db.execute(
       `UPDATE khach_hang
-       SET ho_ten = ?, so_dien_thoai = ?, email = ?
+       SET ho_ten = ?,
+           so_dien_thoai = ?,
+           email = ?
        WHERE id = ?`,
       [hoTen, sdt, email, req.khachHang.id]
     );
 
     const [rows] = await db.execute(
-      `SELECT id, ho_ten, so_dien_thoai, email, ngay_tao
-       FROM khach_hang WHERE id = ?`,
+      `SELECT
+         id,
+         ho_ten,
+         so_dien_thoai,
+         email,
+         ngay_tao
+       FROM khach_hang
+       WHERE id = ?`,
       [req.khachHang.id]
     );
 
@@ -397,6 +426,7 @@ exports.capNhatHoSo = async (req, res) => {
     });
   } catch (error) {
     console.error("Cập nhật hồ sơ:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể cập nhật hồ sơ.",
@@ -404,7 +434,11 @@ exports.capNhatHoSo = async (req, res) => {
   }
 };
 
+// ======================================================
+// 9. ĐỔI MẬT KHẨU
 // PUT /api/khach-hang/doi-mat-khau
+// ======================================================
+
 exports.doiMatKhau = async (req, res) => {
   try {
     const { mat_khau_cu, mat_khau_moi } = req.body;
@@ -418,7 +452,10 @@ exports.doiMatKhau = async (req, res) => {
     }
 
     const [rows] = await db.execute(
-      "SELECT mat_khau FROM khach_hang WHERE id = ? LIMIT 1",
+      `SELECT mat_khau
+       FROM khach_hang
+       WHERE id = ?
+       LIMIT 1`,
       [req.khachHang.id]
     );
 
@@ -436,10 +473,13 @@ exports.doiMatKhau = async (req, res) => {
     const hash = await bcrypt.hash(mat_khau_moi, 12);
 
     await db.execute(
-      `UPDATE khach_hang SET mat_khau = ?,
-       reset_otp_hash = NULL, reset_otp_expires_at = NULL,
-       reset_otp_attempts = 0, reset_token_hash = NULL,
-       reset_token_expires_at = NULL
+      `UPDATE khach_hang
+       SET mat_khau = ?,
+           reset_otp_hash = NULL,
+           reset_otp_expires_at = NULL,
+           reset_otp_attempts = 0,
+           reset_token_hash = NULL,
+           reset_token_expires_at = NULL
        WHERE id = ?`,
       [hash, req.khachHang.id]
     );
@@ -450,6 +490,7 @@ exports.doiMatKhau = async (req, res) => {
     });
   } catch (error) {
     console.error("Đổi mật khẩu:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể đổi mật khẩu lúc này.",
@@ -457,9 +498,12 @@ exports.doiMatKhau = async (req, res) => {
   }
 };
 
+// ======================================================
+// 10. YÊU CẦU ĐẶT LẠI MẬT KHẨU
 // POST /api/khach-hang/quen-mat-khau
+// ======================================================
+
 exports.yeuCauDatLaiMatKhau = async (req, res) => {
-  console.log(">>> ĐÃ VÀO CONTROLLER QUÊN MẬT KHẨU");
   const message =
     "Nếu email thuộc tài khoản hợp lệ, mã xác minh sẽ được gửi đến email đó.";
 
@@ -467,66 +511,78 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
     const email = emailChuanHoa(req.body.email);
 
     if (!emailHopLe(email)) {
-      return res.json({ success: true, message });
+      return res.json({
+        success: true,
+        message,
+      });
     }
 
     const [rows] = await db.execute(
-      `SELECT id, email FROM khach_hang
-       WHERE LOWER(email) = ? LIMIT 1`,
+      `SELECT id, email
+       FROM khach_hang
+       WHERE LOWER(email) = ?
+       LIMIT 1`,
       [email]
     );
 
-    // Không tiết lộ email có tồn tại hay không.
     if (!rows.length) {
-      return res.json({ success: true, message });
+      return res.json({
+        success: true,
+        message,
+      });
     }
 
     const customer = rows[0];
-    const otp = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+
+    const otp = String(
+      crypto.randomInt(0, 1000000)
+    ).padStart(6, "0");
+
     const otpHash = bamMaXacMinh(
       `${customer.id}:${email}:${otp}`
     );
+
     const hetHan = new Date(Date.now() + 10 * 60 * 1000);
 
     await db.execute(
       `UPDATE khach_hang
-       SET reset_otp_hash = ?, reset_otp_expires_at = ?,
+       SET reset_otp_hash = ?,
+           reset_otp_expires_at = ?,
            reset_otp_attempts = 0,
-           reset_token_hash = NULL, reset_token_expires_at = NULL
+           reset_token_hash = NULL,
+           reset_token_expires_at = NULL
        WHERE id = ?`,
       [otpHash, hetHan, customer.id]
     );
 
-   try {
-  await guiEmailMaXacMinh(email, otp);
-} catch (mailError) {
-  console.error("===== LỖI GỬI EMAIL OTP =====");
-  console.error(mailError);
-  console.error("============================");
+    try {
+      await guiEmailMaXacMinh(email, otp);
+    } catch (mailError) {
+      console.error("Lỗi gửi email OTP:", mailError.message);
 
-  await db.execute(
-    `UPDATE khach_hang
-     SET reset_otp_hash = NULL,
-         reset_otp_expires_at = NULL,
-         reset_otp_attempts = 0
-     WHERE id = ?`,
-    [customer.id]
-  );
+      await db.execute(
+        `UPDATE khach_hang
+         SET reset_otp_hash = NULL,
+             reset_otp_expires_at = NULL,
+             reset_otp_attempts = 0
+         WHERE id = ?`,
+        [customer.id]
+      );
 
-  return res.status(502).json({
-    success: false,
-    message: "Không thể gửi email xác minh. Vui lòng thử lại sau.",
-  });
-}
+      return res.status(502).json({
+        success: false,
+        message: "Không thể gửi email xác minh. Vui lòng thử lại sau.",
+      });
+    }
 
-return res.json({
-  success: true,
-  message: "Mã xác minh đã được gửi. Vui lòng kiểm tra email và thư mục Spam.",
-});
-
-    return res.json({ success: true, message });
+    return res.json({
+      success: true,
+      message:
+        "Mã xác minh đã được gửi. Vui lòng kiểm tra email và thư mục Spam.",
+    });
   } catch (error) {
     console.error("Yêu cầu đặt lại mật khẩu:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể xử lý yêu cầu lúc này.",
@@ -534,7 +590,11 @@ return res.json({
   }
 };
 
+// ======================================================
+// 11. XÁC MINH MÃ OTP
 // POST /api/khach-hang/xac-minh-ma
+// ======================================================
+
 exports.xacMinhMa = async (req, res) => {
   try {
     const email = emailChuanHoa(req.body.email);
@@ -548,9 +608,15 @@ exports.xacMinhMa = async (req, res) => {
     }
 
     const [rows] = await db.execute(
-      `SELECT id, email, reset_otp_hash, reset_otp_expires_at,
-              reset_otp_attempts
-       FROM khach_hang WHERE LOWER(email) = ? LIMIT 1`,
+      `SELECT
+         id,
+         email,
+         reset_otp_hash,
+         reset_otp_expires_at,
+         reset_otp_attempts
+       FROM khach_hang
+       WHERE LOWER(email) = ?
+       LIMIT 1`,
       [email]
     );
 
@@ -576,7 +642,8 @@ exports.xacMinhMa = async (req, res) => {
     ) {
       await db.execute(
         `UPDATE khach_hang
-         SET reset_otp_hash = NULL, reset_otp_expires_at = NULL
+         SET reset_otp_hash = NULL,
+             reset_otp_expires_at = NULL
          WHERE id = ?`,
         [customer.id]
       );
@@ -606,16 +673,20 @@ exports.xacMinhMa = async (req, res) => {
     }
 
     const tokenDatLai = crypto.randomBytes(32).toString("hex");
+
     const tokenHash = bamMaXacMinh(
       `reset:${customer.id}:${tokenDatLai}`
     );
+
     const hetHan = new Date(Date.now() + 10 * 60 * 1000);
 
     await db.execute(
       `UPDATE khach_hang
-       SET reset_otp_hash = NULL, reset_otp_expires_at = NULL,
+       SET reset_otp_hash = NULL,
+           reset_otp_expires_at = NULL,
            reset_otp_attempts = 0,
-           reset_token_hash = ?, reset_token_expires_at = ?
+           reset_token_hash = ?,
+           reset_token_expires_at = ?
        WHERE id = ?`,
       [tokenHash, hetHan, customer.id]
     );
@@ -627,6 +698,7 @@ exports.xacMinhMa = async (req, res) => {
     });
   } catch (error) {
     console.error("Xác minh mã:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể xác minh mã lúc này.",
@@ -634,7 +706,11 @@ exports.xacMinhMa = async (req, res) => {
   }
 };
 
+// ======================================================
+// 12. ĐẶT LẠI MẬT KHẨU
 // POST /api/khach-hang/dat-lai-mat-khau
+// ======================================================
+
 exports.datLaiMatKhau = async (req, res) => {
   try {
     const email = emailChuanHoa(req.body.email);
@@ -654,8 +730,13 @@ exports.datLaiMatKhau = async (req, res) => {
     }
 
     const [rows] = await db.execute(
-      `SELECT id, reset_token_hash, reset_token_expires_at
-       FROM khach_hang WHERE LOWER(email) = ? LIMIT 1`,
+      `SELECT
+         id,
+         reset_token_hash,
+         reset_token_expires_at
+       FROM khach_hang
+       WHERE LOWER(email) = ?
+       LIMIT 1`,
       [email]
     );
 
@@ -694,9 +775,11 @@ exports.datLaiMatKhau = async (req, res) => {
     await db.execute(
       `UPDATE khach_hang
        SET mat_khau = ?,
-           reset_otp_hash = NULL, reset_otp_expires_at = NULL,
+           reset_otp_hash = NULL,
+           reset_otp_expires_at = NULL,
            reset_otp_attempts = 0,
-           reset_token_hash = NULL, reset_token_expires_at = NULL
+           reset_token_hash = NULL,
+           reset_token_expires_at = NULL
        WHERE id = ?`,
       [matKhauHash, customer.id]
     );
@@ -707,9 +790,120 @@ exports.datLaiMatKhau = async (req, res) => {
     });
   } catch (error) {
     console.error("Đặt lại mật khẩu:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Không thể đặt lại mật khẩu lúc này.",
+    });
+  }
+};
+
+// ======================================================
+// 13. ADMIN - DANH SÁCH KHÁCH HÀNG
+// GET /api/khach-hang/quan-ly
+// ======================================================
+
+exports.danhSach = async (req, res) => {
+  try {
+    const tuKhoa = String(req.query.tu_khoa || "").trim();
+
+    const trang = Math.max(
+      1,
+      Number.parseInt(req.query.trang, 10) || 1
+    );
+
+    const gioiHan = Math.min(
+      100,
+      Math.max(
+        1,
+        Number.parseInt(req.query.gioi_han, 10) || 10
+      )
+    );
+
+    const offset = (trang - 1) * gioiHan;
+
+    const [
+      danhSachKhachHang,
+      tongKhachHang,
+      tongDoanhThu,
+    ] = await Promise.all([
+      khachHangModel.danhSach({
+        tuKhoa,
+        limit: gioiHan,
+        offset,
+      }),
+
+      khachHangModel.demKhachHang(tuKhoa),
+
+      khachHangModel.tongDoanhThuKhachHang(),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Lấy danh sách khách hàng thành công.",
+      data: danhSachKhachHang,
+      pagination: {
+        trang,
+        gioi_han: gioiHan,
+        tong_khach_hang: tongKhachHang,
+        tong_trang: Math.ceil(tongKhachHang / gioiHan),
+      },
+      thong_ke: {
+        tong_doanh_thu: tongDoanhThu,
+      },
+    });
+  } catch (error) {
+    console.error("Danh sách khách hàng:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải danh sách khách hàng.",
+    });
+  }
+};
+
+// ======================================================
+// 14. ADMIN - CHI TIẾT KHÁCH HÀNG
+// GET /api/khach-hang/quan-ly/:id
+// ======================================================
+
+exports.chiTiet = async (req, res) => {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã khách hàng không hợp lệ.",
+      });
+    }
+
+    const khachHang = await khachHangModel.chiTiet(id);
+
+    if (!khachHang) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy khách hàng.",
+      });
+    }
+
+    const danhSachHoaDon =
+      await khachHangModel.layHoaDonKhachHang(id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Lấy chi tiết khách hàng thành công.",
+      data: {
+        khach_hang: khachHang,
+        hoa_don: danhSachHoaDon,
+      },
+    });
+  } catch (error) {
+    console.error("Chi tiết khách hàng:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải chi tiết khách hàng.",
     });
   }
 };

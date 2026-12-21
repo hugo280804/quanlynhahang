@@ -124,19 +124,27 @@ updateBookingKitchenStatus: (id, trang_thai) =>
       don_nguon_id,
       don_dich_id,
     }),
+// =========================
+// HÓA ĐƠN
+// =========================
 
-  // =========================
-  // HÓA ĐƠN
-  // =========================
+createInvoice: (id, data) =>
+  api.post(`/staff/don-hang/${id}/hoa-don`, data),
 
-  createInvoice: (id, data) =>
-    api.post(`/staff/don-hang/${id}/hoa-don`, data),
+getPendingInvoices: () =>
+  api.get("/thanh-toan/cho-thanh-toan"),
 
-  getPendingInvoices: () =>
-    api.get("/staff/hoa-don/cho-thanh-toan"),
+getPaidInvoices: () =>
+  api.get("/thanh-toan/lich-su-thanh-toan"),
 
-  pay: (id, data) =>
-    api.post(`/thanh-toan/${id}/thanh-toan`, data),
+getInvoiceById: (id) =>
+  api.get(`/thanh-toan/${id}`),
+
+pay: (id, data) =>
+  api.post(`/thanh-toan/${id}/thanh-toan`, data),
+// Kiểm tra khuyến mãi VIP và cập nhật hóa đơn
+checkCustomerPromotion: (id, data) =>
+  api.post(`/thanh-toan/${id}/kiem-tra-khuyen-mai`, data),
 };
 
 export default staffApi;

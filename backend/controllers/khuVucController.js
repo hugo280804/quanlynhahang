@@ -1,8 +1,11 @@
 
 const KhuVuc = require("../models/khuVucModel");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const KhuVucController = {
-  // Lấy danh sách khu vực
+  // ==========================================
+  // LẤY DANH SÁCH KHU VỰC
+  // ==========================================
   async getAll(req, res) {
     try {
       const data = await KhuVuc.getAll();
@@ -21,7 +24,9 @@ const KhuVucController = {
     }
   },
 
-  // Lấy khu vực theo ID
+  // ==========================================
+  // LẤY KHU VỰC THEO ID
+  // ==========================================
   async getById(req, res) {
     try {
       const data = await KhuVuc.getById(req.params.id);
@@ -47,7 +52,9 @@ const KhuVucController = {
     }
   },
 
-  // Thêm khu vực
+  // ==========================================
+  // THÊM KHU VỰC
+  // ==========================================
   async create(req, res) {
     try {
       const { ten, mo_ta } = req.body;
@@ -59,15 +66,31 @@ const KhuVucController = {
         });
       }
 
+      const tenKhuVuc = ten.trim();
+      const moTa = mo_ta?.trim() || "";
+
       const id = await KhuVuc.create({
-        ten: ten.trim(),
-        mo_ta: mo_ta?.trim() || "",
+        ten: tenKhuVuc,
+        mo_ta: moTa,
       });
+
+      // Ghi nhật ký sau khi thêm thành công
+      await ghiNhatKy(
+        req,
+        "THEM_MOI",
+        "KHU_VUC",
+        id,
+        `Thêm khu vực ${tenKhuVuc}`
+      );
 
       return res.status(201).json({
         success: true,
         message: "Thêm khu vực thành công.",
-        data: { id, ten: ten.trim(), mo_ta: mo_ta?.trim() || "" },
+        data: {
+          id,
+          ten: tenKhuVuc,
+          mo_ta: moTa,
+        },
       });
     } catch (error) {
       console.error("Lỗi thêm khu vực:", error);
@@ -79,7 +102,9 @@ const KhuVucController = {
     }
   },
 
-  // Cập nhật khu vực
+  // ==========================================
+  // CẬP NHẬT KHU VỰC
+  // ==========================================
   async update(req, res) {
     try {
       const { ten, mo_ta } = req.body;
@@ -101,10 +126,22 @@ const KhuVucController = {
         });
       }
 
+      const tenMoi = ten.trim();
+      const moTaMoi = mo_ta?.trim() || "";
+
       await KhuVuc.update(id, {
-        ten: ten.trim(),
-        mo_ta: mo_ta?.trim() || "",
+        ten: tenMoi,
+        mo_ta: moTaMoi,
       });
+
+      // Ghi nhật ký sau khi cập nhật thành công
+      await ghiNhatKy(
+        req,
+        "CAP_NHAT",
+        "KHU_VUC",
+        id,
+        `Cập nhật khu vực ${existing.ten} thành ${tenMoi}`
+      );
 
       return res.status(200).json({
         success: true,
@@ -120,9 +157,9 @@ const KhuVucController = {
     }
   },
 
-  // Xóa khu vực
-  
-  // Xóa khu vực
+  // ==========================================
+  // XÓA KHU VỰC
+  // ==========================================
   async delete(req, res) {
     try {
       const { id } = req.params;
@@ -139,6 +176,15 @@ const KhuVucController = {
 
       // Thực hiện xóa
       await KhuVuc.delete(id);
+
+      // Ghi nhật ký sau khi xóa thành công
+      await ghiNhatKy(
+        req,
+        "XOA",
+        "KHU_VUC",
+        id,
+        `Xóa khu vực ${khuVuc.ten}`
+      );
 
       return res.status(200).json({
         success: true,
@@ -165,8 +211,6 @@ const KhuVucController = {
       });
     }
   },
-
-
 };
 
 module.exports = KhuVucController;

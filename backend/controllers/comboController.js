@@ -1,5 +1,6 @@
 
 const ComboModel = require("../models/comboModel");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const VALID_STATUSES = ["dang_ban", "ngung_kinh_doanh"];
 
@@ -48,7 +49,11 @@ function validateCombo(body) {
       return "Món ăn không hợp lệ.";
     }
 
-    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 65535) {
+    if (
+      !Number.isInteger(quantity) ||
+      quantity <= 0 ||
+      quantity > 65535
+    ) {
       return "Số lượng mỗi món phải là số nguyên dương.";
     }
 
@@ -84,6 +89,7 @@ function handleError(res, error) {
 }
 
 const ComboController = {
+  // Lấy danh sách combo
   async getAll(req, res) {
     try {
       const data = await ComboModel.getAll({
@@ -91,21 +97,30 @@ const ComboController = {
         trang_thai: req.query.trang_thai || "",
       });
 
-      return res.json({ success: true, data });
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
       return handleError(res, error);
     }
   },
 
+  // Lấy danh sách món ăn có thể thêm vào combo
   async getAvailableDishes(req, res) {
     try {
       const data = await ComboModel.getAvailableDishes();
-      return res.json({ success: true, data });
+
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
       return handleError(res, error);
     }
   },
 
+  // Lấy combo theo ID
   async getById(req, res) {
     try {
       const id = Number(req.params.id);
@@ -126,12 +141,16 @@ const ComboController = {
         });
       }
 
-      return res.json({ success: true, data });
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
       return handleError(res, error);
     }
   },
 
+  // Thêm combo
   async create(req, res) {
     try {
       const message = validateCombo(req.body);
@@ -145,6 +164,23 @@ const ComboController = {
 
       const data = await ComboModel.create(req.body);
 
+      // Ghi nhật ký sau khi thêm thành công
+      const comboId =
+        data?.id ??
+        data?.combo_id ??
+        data?.insertId ??
+        null;
+
+      await ghiNhatKy(
+        req,
+        "THEM_MOI",
+        "COMBO",
+        comboId,
+        `Thêm combo ${String(req.body.ma_combo).trim()} - ${String(
+          req.body.ten
+        ).trim()}`
+      );
+
       return res.status(201).json({
         success: true,
         message: "Thêm combo thành công.",
@@ -155,6 +191,7 @@ const ComboController = {
     }
   },
 
+  // Cập nhật combo
   async update(req, res) {
     try {
       const id = Number(req.params.id);
@@ -186,6 +223,17 @@ const ComboController = {
 
       const data = await ComboModel.update(id, req.body);
 
+      // Ghi nhật ký sau khi cập nhật thành công
+      await ghiNhatKy(
+        req,
+        "CAP_NHAT",
+        "COMBO",
+        id,
+        `Cập nhật combo ${String(req.body.ma_combo).trim()} - ${String(
+          req.body.ten
+        ).trim()}`
+      );
+
       return res.json({
         success: true,
         message: "Cập nhật combo thành công.",
@@ -196,6 +244,7 @@ const ComboController = {
     }
   },
 
+  // Xóa combo
   async delete(req, res) {
     try {
       const id = Number(req.params.id);
@@ -207,6 +256,16 @@ const ComboController = {
         });
       }
 
+      // Lấy thông tin trước khi xóa để ghi nhật ký
+      const existing = await ComboModel.getById(id);
+
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy combo.",
+        });
+      }
+
       const deleted = await ComboModel.delete(id);
 
       if (!deleted) {
@@ -215,6 +274,17 @@ const ComboController = {
           message: "Không tìm thấy combo.",
         });
       }
+
+      // Ghi nhật ký sau khi xóa thành công
+      await ghiNhatKy(
+        req,
+        "XOA",
+        "COMBO",
+        id,
+        `Xóa combo ${existing.ma_combo || ""} - ${
+          existing.ten || existing.ten_combo || ""
+        }`
+      );
 
       return res.json({
         success: true,

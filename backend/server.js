@@ -2,7 +2,9 @@ require("dotenv").config();
 
 const express = require("express");
 // Cấu hình Render Reverse Proxy
-
+const http = require("http");
+const { Server } = require("socket.io");
+const setupChatSocket = require("./sockets/chatSocket");
 const cors = require("cors");
 const path = require("path");
 const db = require("./config/database");
@@ -15,8 +17,22 @@ const uploadRoutes = require("./routes/uploadRoutes");
 const staffRoutes = require("./routes/staffRoutes");
 const thanhToanRoutes = require("./routes/thanhToanRoutes");
 const authRoutes = require("./routes/authRoutes");
+const troLyAIRoutes = require("./routes/troLyAIRoutes");
 const app = express();
 app.set("trust proxy", 1);
+const server = http.createServer(app);
+
+const io = new Server(server, {
+  cors: {
+    origin: process.env.FRONTEND_URL
+      ? process.env.FRONTEND_URL.split(",").map((url) => url.trim())
+      : true,
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
+});
+
+setupChatSocket(io);
 const comboRoutes = require("./routes/comboRoutes");
 const khuyenMaiRoutes = require("./routes/khuyenMaiRoutes");
 const khachHangRoutes = require("./routes/khachHangRoutes");
@@ -112,6 +128,10 @@ app.use("/api/lien-he", lienHeRoutes);
 app.use("/api/webhook", sepayRoutes);
 
 app.use("/api/qr-ban", qrBanRoutes);
+
+app.use("/api/chat", require("./routes/chatRoutes"));
+
+app.use("/api/tro-ly-ai", troLyAIRoutes);
 app.use(
   "/uploads",
   express.static(path.join(__dirname, "uploads"))
@@ -187,6 +207,6 @@ db.getConnection()
   });
 
 // Khởi động server
-app.listen(PORT, () => {
-  console.log(`Backend đang chạy tại http://localhost:${PORT}`);
+server.listen(PORT, () => {
+  console.log(`Server đang chạy tại cổng ${PORT}`);
 });

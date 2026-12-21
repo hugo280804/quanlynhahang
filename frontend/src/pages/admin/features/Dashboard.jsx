@@ -50,29 +50,83 @@ const getDateBefore = (days) => {
   return getLocalDateString(date);
 };
 
+// Parse ngày giờ theo múi giờ local của trình duyệt (Việt Nam),
+// tránh trường hợp chuỗi DATE của MySQL bị JavaScript hiểu thành UTC.
 const toDate = (value) => {
   if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) return null;
+
+    // DATE hoặc DATETIME MySQL: YYYY-MM-DD hoặc YYYY-MM-DD HH:mm:ss
+    // Tạo Date theo giờ local thay vì new Date("YYYY-MM-DD") (UTC).
+    const match = text.match(
+      /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/
+    );
+    if (match) {
+      const [, year, month, day, hour = "0", minute = "0", second = "0"] = match;
+      const date = new Date(
+        Number(year), Number(month) - 1, Number(day),
+        Number(hour), Number(minute), Number(second)
+      );
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+  }
 
   const date = new Date(value);
-
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-const getOrderDate = (order) =>
-  toDate(
-    order.gio_mo ||
-      order.ngay_tao ||
-      order.created_at ||
-      order.createdAt
+const firstValidDate = (...values) => {
+  for (const value of values) {
+    const date = toDate(value);
+    if (date) return date;
+  }
+  return null;
+};
+
+const getOrderDate = (order = {}) =>
+  firstValidDate(
+    order.gio_mo,
+    order.ngay_tao,
+    order.thoi_gian_tao,
+    order.created_at,
+    order.createdAt,
+    order.ngay_mo,
+    order.ngay
   );
 
-const getBookingDate = (booking) =>
-  toDate(
-    booking.thoi_gian_dat ||
-      booking.ngay_dat ||
-      booking.created_at ||
-      booking.ngay_tao
+const getBookingDate = (booking = {}) => {
+  // Ngày/giờ đặt bàn là ngày diễn ra lịch đặt, không phải ngày tạo bản ghi.
+  if (booking.ngay_dat && booking.gio_dat) {
+    const date = toDate(`${String(booking.ngay_dat).slice(0, 10)} ${booking.gio_dat}`);
+    if (date) return date;
+  }
+
+  return firstValidDate(
+    booking.thoi_gian_dat,
+    booking.ngay_dat,
+    booking.datetime_dat,
+    booking.ngay_gio_dat
   );
+};
+
+const unwrapArray = (response) => {
+  const candidates = [
+    response,
+    response?.data,
+    response?.data?.data,
+    response?.data?.rows,
+    response?.data?.results,
+    response?.rows,
+    response?.results,
+  ];
+  return candidates.find(Array.isArray) || [];
+};
 
 const isSameDay = (a, b) => {
   return (
@@ -421,13 +475,7 @@ export default function Dashboard() {
 
     if (results[0].status === "fulfilled") {
       const response = results[0].value;
-
-      const orderData = Array.isArray(response?.data?.data)
-        ? response.data.data
-        : Array.isArray(response?.data)
-          ? response.data
-          : [];
-
+      const orderData = unwrapArray(response);
       setOrders(orderData);
     } else {
       console.error(
@@ -446,15 +494,7 @@ export default function Dashboard() {
 
     if (results[1].status === "fulfilled") {
       const response = results[1].value;
-
-      const bookingData = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.data?.data)
-          ? response.data.data
-          : Array.isArray(response?.data)
-            ? response.data
-            : [];
-
+      const bookingData = unwrapArray(response);
       setBookings(bookingData);
     } else {
       console.error(
@@ -467,68 +507,87 @@ export default function Dashboard() {
       );
     }
 
-    // -----------------------------
-    // 3. THỐNG KÊ DOANH THU
-    // -----------------------------
+   
+// -----------------------------
+// 3. THỐNG KÊ DOANH THU
+// -----------------------------
 
-    if (results[2].status === "fulfilled") {
-      const statistics = results[2].value;
+if (results[2].status === "fulfilled") {
+  const rawStatistics = results[2].value;
 
-      const overview = statistics?.tong_quan || {};
+  // Hỗ trợ cả AxiosResponse và JSON trả trực tiếp.
+  const payload = rawStatistics?.data ?? rawStatistics;
 
-      // Doanh thu lấy trực tiếp từ API thống kê.
-      setTodayRevenue(
-        toNumber(overview.doanh_thu)
-      );
+  const statistics =
+    payload?.data?.tong_quan
+      ? payload.data
+      : payload;
 
-      setInvoiceCount(
-        toNumber(overview.so_hoa_don)
-      );
+  // Dữ liệu doanh thu theo ngày.
+  const dailyData = Array.isArray(statistics?.doanh_thu_ngay)
+    ? statistics.doanh_thu_ngay
+    : [];
 
-      // Biểu đồ sử dụng dữ liệu doanh thu theo ngày
-      // từ chính API thống kê.
-      const dailyData = Array.isArray(statistics?.doanh_thu_ngay)
-        ? statistics.doanh_thu_ngay
-        : [];
+  // Chuyển ngày UTC về ngày giờ Việt Nam trước khi so sánh.
+  const todayRow = dailyData.find((item) => {
+    const date = toDate(item.ngay);
 
-      const mappedData = Array.from(
-        { length: 7 },
-        (_, index) => {
-          const date = new Date();
-          date.setDate(date.getDate() - (6 - index));
+    return date && getLocalDateString(date) === today;
+  });
 
-          const key = getLocalDateString(date);
+  // Doanh thu đúng của hôm nay.
+  setTodayRevenue(
+    toNumber(todayRow?.doanh_thu)
+  );
 
-          const row = dailyData.find(
-            (item) =>
-              String(item.ngay || "").slice(0, 10) === key
-          );
+  // Số hóa đơn riêng của hôm nay, không lấy tổng cả tuần.
+  setInvoiceCount(
+    toNumber(todayRow?.so_hoa_don)
+  );
 
-          return {
-            key,
-            label: new Intl.DateTimeFormat("vi-VN", {
-              weekday: "short",
-            }).format(date),
-            amount: toNumber(row?.doanh_thu),
-          };
-        }
-      );
+  // Biểu đồ doanh thu 7 ngày gần nhất.
+  const mappedData = Array.from(
+    { length: 7 },
+    (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - index));
 
-      setRevenueByDay(mappedData);
-    } else {
-      console.error(
-        "Lỗi tải thống kê:",
-        results[2].reason
-      );
+      const key = getLocalDateString(date);
 
-      setStatisticsError(
-        "Không thể tải doanh thu từ API Thống kê. Vui lòng kiểm tra API /thong-ke."
-      );
+      const row = dailyData.find((item) => {
+        const itemDate = toDate(item.ngay);
 
-      setTodayRevenue(0);
-      setInvoiceCount(0);
-      setRevenueByDay([]);
+        return (
+          itemDate &&
+          getLocalDateString(itemDate) === key
+        );
+      });
+
+      return {
+        key,
+        label: new Intl.DateTimeFormat("vi-VN", {
+          weekday: "short",
+        }).format(date),
+        amount: toNumber(row?.doanh_thu),
+      };
     }
+  );
+
+  setRevenueByDay(mappedData);
+} else {
+  console.error(
+    "Lỗi tải thống kê:",
+    results[2].reason
+  );
+
+  setStatisticsError(
+    "Không thể tải doanh thu từ API Thống kê. Vui lòng kiểm tra API /thong-ke."
+  );
+
+  setTodayRevenue(0);
+  setInvoiceCount(0);
+  setRevenueByDay([]);
+}
 
     setLastUpdated(new Date());
     setLoading(false);

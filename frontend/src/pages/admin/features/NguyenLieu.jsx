@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -107,7 +108,10 @@ const todayText = () => {
   }).format(new Date());
 };
 
-// Số ngày còn lại đến hạn sử dụng
+// ========================================
+// SỐ NGÀY CÒN LẠI ĐẾN HẠN SỬ DỤNG
+// ========================================
+
 const daysUntilExpiry = value => {
   const expiry = getDateOnly(value);
 
@@ -123,9 +127,24 @@ const daysUntilExpiry = value => {
   );
 };
 
-// Trạng thái từng lô nhập
-const getBatchStatus = date => {
-  const days = daysUntilExpiry(date);
+// ========================================
+// TRẠNG THÁI TỪNG LÔ NHẬP
+// ========================================
+
+const getBatchStatus = batch => {
+  // Lô đã xuất hết thì không xét hạn sử dụng
+  if (
+    batch.so_luong_con !== null &&
+    batch.so_luong_con !== undefined &&
+    Number(batch.so_luong_con) <= 0
+  ) {
+    return {
+      label: "Đã xuất hết",
+      className: "bg-gray-100 text-gray-600"
+    };
+  }
+
+  const days = daysUntilExpiry(batch.han_su_dung);
 
   if (days === null) {
     return {
@@ -167,6 +186,10 @@ const getBatchStatus = date => {
     className: "bg-green-100 text-green-700"
   };
 };
+
+// ========================================
+// COMPONENT NGUYÊN LIỆU
+// ========================================
 
 export default function NguyenLieu() {
   const navigate = useNavigate();
@@ -211,7 +234,7 @@ export default function NguyenLieu() {
   });
 
   // ========================================
-  // TẢI DANH SÁCH NGUYÊN LIỆU VÀ HẠN SỬ DỤNG
+  // TẢI DANH SÁCH NGUYÊN LIỆU
   // ========================================
 
   const loadData = useCallback(async () => {
@@ -246,53 +269,53 @@ export default function NguyenLieu() {
               ? historyRes.data.data.lich_su
               : [];
 
-            const sortedBatches = batches
+            // Chỉ lấy các lô còn hàng
+            const activeBatches = batches.filter(batch => {
+              return Number(batch.so_luong_con) > 0;
+            });
+
+            // Chỉ lấy lô còn hàng và có HSD
+            const sortedBatches = activeBatches
               .filter(batch => batch.han_su_dung)
-              .sort((a, b) => {
-                return getDateOnly(a.han_su_dung).localeCompare(
+              .sort((a, b) =>
+                getDateOnly(a.han_su_dung).localeCompare(
                   getDateOnly(b.han_su_dung)
-                );
-              });
+                )
+              );
 
-            const expiredBatches = sortedBatches.filter(
-              batch => {
-                const days = daysUntilExpiry(
-                  batch.han_su_dung
-                );
+            // Lô còn hàng đã hết hạn
+            const expiredBatches = sortedBatches.filter(batch => {
+              const days = daysUntilExpiry(batch.han_su_dung);
 
-                return days !== null && days < 0;
-              }
-            );
+              return days !== null && days < 0;
+            });
 
-            const expiringBatches = sortedBatches.filter(
-              batch => {
-                const days = daysUntilExpiry(
-                  batch.han_su_dung
-                );
+            // Lô còn hàng sắp hết hạn trong 30 ngày
+            const expiringBatches = sortedBatches.filter(batch => {
+              const days = daysUntilExpiry(batch.han_su_dung);
 
-                return (
-                  days !== null &&
-                  days >= 0 &&
-                  days <= 30
-                );
-              }
-            );
+              return (
+                days !== null &&
+                days >= 0 &&
+                days <= 30
+              );
+            });
 
-            const nearestBatch =
-              expiredBatches[0] ||
-              sortedBatches.find(batch => {
-                const days = daysUntilExpiry(
-                  batch.han_su_dung
-                );
-
-                return days !== null && days >= 0;
-              });
+            // Hạn sử dụng gần nhất của lô còn hàng
+            const nearestBatch = sortedBatches[0] || null;
 
             return {
               ...item,
+
+              // Giữ toàn bộ lịch sử nhập
               lich_su_han_su_dung: batches,
+
+              // Chỉ chứa lô còn hàng
+              cac_lo_con_hang: activeBatches,
+
               han_su_dung_gan_nhat:
                 nearestBatch?.han_su_dung || null,
+
               so_lo_het_han: expiredBatches.length,
               so_lo_sap_het_han: expiringBatches.length
             };
@@ -305,6 +328,7 @@ export default function NguyenLieu() {
             return {
               ...item,
               lich_su_han_su_dung: [],
+              cac_lo_con_hang: [],
               han_su_dung_gan_nhat: null,
               so_lo_het_han: 0,
               so_lo_sap_het_han: 0
@@ -359,7 +383,7 @@ export default function NguyenLieu() {
   };
 
   // ========================================
-  // LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
+  // LỊCH SỬ NHẬP
   // ========================================
 
   const loadImportHistory = async ingredient => {
@@ -451,11 +475,11 @@ export default function NguyenLieu() {
 
   const expiryStats = useMemo(() => ({
     expired: items.filter(item =>
-      item.so_lo_het_han > 0
+      Number(item.so_lo_het_han) > 0
     ).length,
 
     expiring: items.filter(item =>
-      item.so_lo_sap_het_han > 0
+      Number(item.so_lo_sap_het_han) > 0
     ).length
   }), [items]);
 
@@ -480,13 +504,12 @@ export default function NguyenLieu() {
         (filter === "low" && stock > 0 && stock <= min) ||
         (filter === "empty" && stock <= 0);
 
-      const batches = item.lich_su_han_su_dung || [];
+      // Chỉ lọc hạn sử dụng của các lô còn hàng
+      const batches = item.cac_lo_con_hang || [];
 
       const daysList = batches
         .filter(batch => batch.han_su_dung)
-        .map(batch =>
-          daysUntilExpiry(batch.han_su_dung)
-        )
+        .map(batch => daysUntilExpiry(batch.han_su_dung))
         .filter(days => days !== null);
 
       let matchExpiry = true;
@@ -520,7 +543,7 @@ export default function NguyenLieu() {
   }, [items, search, filter, expiryFilter]);
 
   // ========================================
-  // XỬ LÝ PHÂN TRANG
+  // PHÂN TRANG
   // ========================================
 
   const totalItems = filtered.length;
@@ -541,12 +564,10 @@ export default function NguyenLieu() {
     return filtered.slice(startIndex, endIndex);
   }, [filtered, startIndex, endIndex]);
 
-  // Tự động về trang 1 khi thay đổi tìm kiếm hoặc bộ lọc
   useEffect(() => {
     setCurrentPage(1);
   }, [search, filter, expiryFilter, itemsPerPage]);
 
-  // Đảm bảo trang luôn hợp lệ khi xóa dữ liệu
   useEffect(() => {
     if (currentPage > totalPages) {
       setCurrentPage(totalPages);
@@ -555,10 +576,10 @@ export default function NguyenLieu() {
 
   const goToPage = page => {
     if (page < 1 || page > totalPages) return;
+
     setCurrentPage(page);
   };
 
-  // Danh sách số trang hiển thị
   const pageNumbers = useMemo(() => {
     const pages = [];
     const maxVisible = 5;
@@ -841,7 +862,7 @@ export default function NguyenLieu() {
       {/* DANH SÁCH NGUYÊN LIỆU */}
       <div className="overflow-hidden rounded-2xl border border-[#eee5da] bg-white shadow-sm">
 
-        {/* THANH TÌM KIẾM VÀ BỘ LỌC */}
+        {/* TÌM KIẾM VÀ BỘ LỌC */}
         <div className="border-b border-[#eee5da] p-5">
           <div className="flex flex-col gap-4">
             <div>
@@ -959,8 +980,16 @@ export default function NguyenLieu() {
                 paginatedItems.map((item, index) => {
                   const status = getStatus(item);
 
-                  const expiryStatus = item.han_su_dung_gan_nhat
-                    ? getBatchStatus(item.han_su_dung_gan_nhat)
+                  const nearestBatch = (item.cac_lo_con_hang || [])
+                    .filter(batch => batch.han_su_dung)
+                    .sort((a, b) =>
+                      getDateOnly(a.han_su_dung).localeCompare(
+                        getDateOnly(b.han_su_dung)
+                      )
+                    )[0];
+
+                  const expiryStatus = nearestBatch
+                    ? getBatchStatus(nearestBatch)
                     : null;
 
                   return (
@@ -996,9 +1025,11 @@ export default function NguyenLieu() {
                               {dateText(item.han_su_dung_gan_nhat)}
                             </span>
 
-                            <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${expiryStatus.className}`}>
-                              {expiryStatus.label}
-                            </span>
+                            {expiryStatus && (
+                              <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${expiryStatus.className}`}>
+                                {expiryStatus.label}
+                              </span>
+                            )}
 
                             {item.so_lo_het_han > 0 && (
                               <span className="text-xs text-red-600">
@@ -1012,6 +1043,10 @@ export default function NguyenLieu() {
                               </span>
                             )}
                           </div>
+                        ) : item.lich_su_han_su_dung?.length > 0 ? (
+                          <span className="text-sm text-gray-400">
+                            Không còn lô tồn kho
+                          </span>
                         ) : (
                           <span className="text-sm text-gray-400">
                             Chưa có HSD
@@ -1084,7 +1119,6 @@ export default function NguyenLieu() {
         {/* FOOTER PHÂN TRANG */}
         <div className="flex flex-col gap-4 border-t border-[#eee5da] bg-[#fdfbf8] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
 
-          {/* THÔNG TIN HIỂN THỊ */}
           <div className="text-sm text-gray-500">
             Hiển thị{" "}
             <b className="text-[#5c4033]">
@@ -1126,7 +1160,6 @@ export default function NguyenLieu() {
 
             {/* ĐIỀU HƯỚNG TRANG */}
             <div className="flex items-center gap-1">
-
               <button
                 type="button"
                 title="Trang đầu"
@@ -1181,7 +1214,6 @@ export default function NguyenLieu() {
               >
                 <FiChevronsRight />
               </button>
-
             </div>
           </div>
 
@@ -1370,13 +1402,14 @@ export default function NguyenLieu() {
 
                       {/* BẢNG LỊCH SỬ */}
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[900px] text-sm">
+                        <table className="w-full min-w-[1100px] text-sm">
                           <thead className="bg-[#faf7f2] text-[#76543d]">
                             <tr>
                               <th className="p-3 text-left">Lần nhập</th>
                               <th className="p-3 text-left">Mã phiếu</th>
                               <th className="p-3 text-center">Ngày nhập</th>
-                              <th className="p-3 text-right">Số lượng</th>
+                              <th className="p-3 text-right">Số lượng nhập</th>
+                              <th className="p-3 text-right">Số lượng còn</th>
                               <th className="p-3 text-right">Đơn giá</th>
                               <th className="p-3 text-right">Thành tiền</th>
                               <th className="p-3 text-center">Hạn sử dụng</th>
@@ -1386,9 +1419,7 @@ export default function NguyenLieu() {
 
                           <tbody className="divide-y">
                             {history.map((batch, index) => {
-                              const status = getBatchStatus(
-                                batch.han_su_dung
-                              );
+                              const status = getBatchStatus(batch);
 
                               return (
                                 <tr
@@ -1413,6 +1444,11 @@ export default function NguyenLieu() {
 
                                   <td className="p-3 text-right font-semibold">
                                     {formatNumber(batch.so_luong)}{" "}
+                                    {selected?.don_vi}
+                                  </td>
+
+                                  <td className="p-3 text-right font-semibold">
+                                    {formatNumber(batch.so_luong_con)}{" "}
                                     {selected?.don_vi}
                                   </td>
 

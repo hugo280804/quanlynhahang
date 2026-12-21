@@ -1,6 +1,7 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import DinhMucMon from "./DinhMucMon.jsx";
+
 const API_ORIGIN = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 )
@@ -325,6 +326,7 @@ export default function MonAn() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState(null);
 
   const [search, setSearch] = useState("");
@@ -370,6 +372,168 @@ export default function MonAn() {
       if (showLoading) setLoading(false);
     }
   }, [notify]);
+
+  // Xuất Excel danh sách món ăn kèm định mức nguyên liệu
+  async function handleExportExcel() {
+    if (!dishes.length) {
+      notify("Không có món ăn để xuất Excel.", "error");
+      return;
+    }
+
+    setExporting(true);
+
+    try {
+      // Lấy chi tiết và định mức của tất cả món ăn
+      const details = await Promise.all(
+        dishes.map(async (dish) => {
+          const id = getId(dish);
+
+          if (id == null) {
+            return {
+              dish,
+              dinh_muc: [],
+            };
+          }
+
+        const result = await requestJson(`${DISH_API}/${id}`);
+
+      const detail = result?.data ?? result;
+
+      console.log("Chi tiết món:", detail);
+      console.log("Định mức nguyên liệu:", detail?.dinh_muc);
+
+      return {
+        dish,
+        dinh_muc: Array.isArray(detail?.dinh_muc)
+          ? detail.dinh_muc
+          : [],
+      };
+        })
+      );
+
+      // Tiêu đề bảng Excel
+      const rows = [[
+        "STT",
+        "Mã món",
+        "Tên món ăn",
+        "Danh mục",
+        "Giá bán (VNĐ)",
+        "Đơn vị tính",
+        "Nguyên liệu",
+        "Định mức / phần",
+        "Đơn vị nguyên liệu",
+      ]];
+
+      let stt = 1;
+
+      details.forEach(({ dish, dinh_muc }) => {
+        const baseInfo = [
+          getId(dish) ?? "",
+          dish.ten || "",
+          getCategoryName(dish),
+          Number(dish.gia || 0),
+          dish.don_vi_tinh || "Phần",
+        ];
+
+        // Món chưa có định mức vẫn được xuất vào Excel
+        if (!dinh_muc.length) {
+          rows.push([
+            stt++,
+            ...baseInfo,
+            "",
+            "",
+            "",
+          ]);
+          return;
+        }
+
+        // Mỗi nguyên liệu là một dòng
+        dinh_muc.forEach((item) => {
+          rows.push([
+            stt++,
+            ...baseInfo,
+            item.nguyen_lieu_ten || "",
+            Number(item.so_luong || 0),
+            item.don_vi || "",
+          ]);
+        });
+      });
+
+      // Sheet danh sách món ăn và định mức
+      const worksheet = XLSX.utils.aoa_to_sheet(rows);
+
+      worksheet["!cols"] = [
+        { wch: 8 },
+        { wch: 12 },
+        { wch: 28 },
+        { wch: 20 },
+        { wch: 18 },
+        { wch: 15 },
+        { wch: 20 },
+        { wch: 25 },
+        { wch: 20 },
+        { wch: 18 },
+      ];
+
+      worksheet["!autofilter"] = {
+        ref: worksheet["!ref"],
+      };
+
+      const workbook = XLSX.utils.book_new();
+
+      XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        "Mon an va dinh muc"
+      );
+
+      // Sheet thống kê
+      const summary = [
+        ["THỐNG KÊ THỰC ĐƠN"],
+        ["Tổng số món ăn", dishes.length],
+        [
+          "Món có định mức",
+          details.filter((item) => item.dinh_muc.length > 0).length,
+        ],
+        [
+          "Món chưa có định mức",
+          details.filter((item) => item.dinh_muc.length === 0).length,
+        ],
+        ["Ngày xuất", new Date().toLocaleString("vi-VN")],
+      ];
+
+      const summarySheet = XLSX.utils.aoa_to_sheet(summary);
+
+      summarySheet["!cols"] = [
+        { wch: 25 },
+        { wch: 25 },
+      ];
+
+      XLSX.utils.book_append_sheet(
+        workbook,
+        summarySheet,
+        "Thong ke"
+      );
+
+      // Tạo và tải file Excel
+      const date = new Date().toISOString().slice(0, 10);
+
+      XLSX.writeFile(
+        workbook,
+        `Com_Viet_Mon_An_Dinh_Muc_${date}.xlsx`
+      );
+
+      notify("Xuất Excel danh sách món ăn và định mức thành công.");
+    } catch (error) {
+      console.error("Lỗi xuất Excel:", error);
+      notify(
+        error.message || "Không thể xuất Excel.",
+        "error"
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
 
   useEffect(() => {
     loadData();
@@ -697,10 +861,20 @@ export default function MonAn() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={handleExportExcel}
+              disabled={exporting || loading}
+            >
+              <Icon name="layers" size={17} />
+              {exporting ? "Đang xuất..." : "Xuất Excel"}
+            </Button>
+
             <Button variant="secondary" onClick={() => setCategoryModal(true)}>
               <Icon name="layers" size={17} />
               Quản lý danh mục
             </Button>
+
             <Button variant="primary" onClick={openAddDish}>
               <Icon name="plus" size={18} />
               Thêm món ăn
@@ -1471,7 +1645,7 @@ export default function MonAn() {
                 </div>
               </div>
             </div>
-                   </div>
+          </div>
 
           {/* Nguyên liệu & định mức */}
           <div className="border-t border-[#eee5d9] px-5 pb-5 pt-4 sm:px-6">

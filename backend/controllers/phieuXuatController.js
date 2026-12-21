@@ -1,7 +1,11 @@
 
 const model = require("../models/phieuXuatModel");
 const { HttpError, asyncHandler } = require("../utils/helpers");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
+// ==========================================
+// LẤY ID NHÂN VIÊN
+// ==========================================
 const nhanVienId = (req) =>
   Number(
     req.get("x-nhan-vien-id") ||
@@ -10,7 +14,9 @@ const nhanVienId = (req) =>
       1
   );
 
-// Chuẩn hóa danh sách nguyên liệu xuất kho
+// ==========================================
+// CHUẨN HÓA DANH SÁCH NGUYÊN LIỆU XUẤT KHO
+// ==========================================
 const parseXuatItems = (raw) =>
   Array.isArray(raw)
     ? raw.map((i) => ({
@@ -19,10 +25,16 @@ const parseXuatItems = (raw) =>
       }))
     : [];
 
+// ==========================================
+// DANH SÁCH PHIẾU XUẤT
+// ==========================================
 exports.list = asyncHandler(async (req, res) => {
   res.json(await model.list());
 });
 
+// ==========================================
+// CHI TIẾT PHIẾU XUẤT
+// ==========================================
 exports.get = asyncHandler(async (req, res) => {
   const p = await model.get(req.params.id);
 
@@ -33,6 +45,9 @@ exports.get = asyncHandler(async (req, res) => {
   res.json(p);
 });
 
+// ==========================================
+// TẠO PHIẾU XUẤT
+// ==========================================
 exports.create = asyncHandler(async (req, res) => {
   const items = parseXuatItems(req.body.items);
 
@@ -57,6 +72,24 @@ exports.create = asyncHandler(async (req, res) => {
     ghi_chu: req.body.ghi_chu || null,
     items,
   });
+
+  // Lấy ID phiếu xuất từ kết quả model
+  const phieuXuatId =
+    p?.id ??
+    p?.phieu_xuat_id ??
+    p?.ma_phieu_xuat ??
+    null;
+
+  // Ghi nhật ký sau khi xuất kho thành công
+  await ghiNhatKy(
+    req,
+    "THEM_MOI",
+    "PHIEU_XUAT",
+    phieuXuatId,
+    `Tạo phiếu xuất kho gồm ${items.length} loại nguyên liệu. Lý do: ${
+      req.body.ly_do || "khac"
+    }`
+  );
 
   res.status(201).json(p);
 });

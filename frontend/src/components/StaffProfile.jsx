@@ -16,7 +16,10 @@ import {
   FiCamera,
   FiUpload,
   FiImage,
+  FiMessageCircle,
 } from "react-icons/fi";
+
+import ChatNoiBo from "../pages/chat/ChatNoiBo";
 import api from "../services/api";
 
 const MAX_AVATAR_SIZE = 3 * 1024 * 1024;
@@ -121,8 +124,11 @@ export default function StaffProfile() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("profile");
 
-  // Đọc thông tin đã lưu để hiển thị ảnh ngay khi khởi tạo.
+  // Trạng thái mở chat nội bộ
+  const [chatOpen, setChatOpen] = useState(false);
+
   const [profile, setProfile] = useState(null);
+
   const [storedAvatar, setStoredAvatar] = useState(
     () => getStoredEmployee().anh_dai_dien || ""
   );
@@ -133,11 +139,16 @@ export default function StaffProfile() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const [previewUrl, setPreviewUrl] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  // =====================================================
+  // QUẢN LÝ ẢNH XEM TRƯỚC
+  // =====================================================
 
   const clearPreview = useCallback(() => {
     if (previewUrlRef.current) {
@@ -156,7 +167,10 @@ export default function StaffProfile() {
     };
   }, []);
 
-  // Tải hồ sơ ngay khi component được mount, không đợi mở modal.
+  // =====================================================
+  // TẢI HỒ SƠ NHÂN VIÊN
+  // =====================================================
+
   const loadProfile = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -182,7 +196,6 @@ export default function StaffProfile() {
         ngay_sinh: dateInputValue(data.ngay_sinh),
       });
 
-      // Đồng bộ dữ liệu nhân viên vào phiên đăng nhập.
       saveStoredEmployee(data);
     } catch (err) {
       setError(
@@ -198,6 +211,10 @@ export default function StaffProfile() {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  // =====================================================
+  // MỞ / ĐÓNG MODAL HỒ SƠ
+  // =====================================================
 
   const showModal = () => {
     clearPreview();
@@ -215,10 +232,13 @@ export default function StaffProfile() {
     setPassword(emptyPassword);
   };
 
+  // =====================================================
+  // CẬP NHẬT ẢNH ĐẠI DIỆN
+  // =====================================================
+
   const handleAvatarSelect = async (event) => {
     const file = event.target.files?.[0];
 
-    // Cho phép chọn lại cùng một ảnh.
     event.target.value = "";
 
     if (!file) return;
@@ -241,6 +261,7 @@ export default function StaffProfile() {
     const localPreview = URL.createObjectURL(file);
     previewUrlRef.current = localPreview;
     setPreviewUrl(localPreview);
+
     setAvatarFailed(false);
 
     const formData = new FormData();
@@ -263,6 +284,7 @@ export default function StaffProfile() {
         }));
 
         const oldUser = getStoredEmployee();
+
         const avatar =
           data.anh_dai_dien ?? oldUser.anh_dai_dien ?? "";
 
@@ -274,11 +296,11 @@ export default function StaffProfile() {
           anh_dai_dien: avatar,
         });
       } else {
-        // Nếu API chỉ trả message, tải lại hồ sơ để lấy đường dẫn ảnh.
         await loadProfile();
       }
 
       clearPreview();
+
       setMessage(
         response.data?.message ||
           "Cập nhật ảnh đại diện thành công."
@@ -295,8 +317,13 @@ export default function StaffProfile() {
     }
   };
 
+  // =====================================================
+  // CẬP NHẬT HỒ SƠ
+  // =====================================================
+
   const handleProfileSave = async (event) => {
     event.preventDefault();
+
     setSaving(true);
     setError("");
     setMessage("");
@@ -320,13 +347,13 @@ export default function StaffProfile() {
           ngay_sinh: dateInputValue(data.ngay_sinh),
         });
 
-        // Không làm mất ảnh nếu API cập nhật hồ sơ không trả trường ảnh.
         const avatar =
           data.anh_dai_dien ??
           profile?.anh_dai_dien ??
           storedAvatar;
 
         setStoredAvatar(avatar || "");
+
         saveStoredEmployee({
           ...data,
           anh_dai_dien: avatar || null,
@@ -346,6 +373,10 @@ export default function StaffProfile() {
       setSaving(false);
     }
   };
+
+  // =====================================================
+  // ĐỔI MẬT KHẨU
+  // =====================================================
 
   const handlePasswordChange = async (event) => {
     event.preventDefault();
@@ -385,6 +416,10 @@ export default function StaffProfile() {
     }
   };
 
+  // =====================================================
+  // STYLE
+  // =====================================================
+
   const fieldClass =
     "mt-1.5 w-full rounded-xl border border-[#e7ded1] bg-white px-3.5 py-3 text-sm text-[#49372c] outline-none transition placeholder:text-[#b4a79a] focus:border-[#a67c52] focus:ring-2 focus:ring-[#c8a97e]/20";
 
@@ -396,6 +431,10 @@ export default function StaffProfile() {
       storedAvatar
   );
 
+  // =====================================================
+  // COMPONENT THÔNG TIN
+  // =====================================================
+
   const InfoItem = ({ icon: Icon, label, value }) => (
     <div className="flex min-w-0 items-start gap-3 rounded-xl border border-[#eee5da] bg-[#fffdf9] p-3.5">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f5eee4] text-[#8d6848]">
@@ -404,12 +443,17 @@ export default function StaffProfile() {
 
       <div className="min-w-0">
         <p className="text-xs text-[#948579]">{label}</p>
+
         <p className="mt-1 break-words text-sm font-medium text-[#49372c]">
           {value || "Chưa cập nhật"}
         </p>
       </div>
     </div>
   );
+
+  // =====================================================
+  // COMPONENT AVATAR
+  // =====================================================
 
   const Avatar = ({ size = "large" }) => (
     <div
@@ -430,8 +474,13 @@ export default function StaffProfile() {
     </div>
   );
 
+  // =====================================================
+  // GIAO DIỆN
+  // =====================================================
+
   return (
     <>
+      {/* NÚT HỒ SƠ NHÂN VIÊN */}
       <button
         type="button"
         onClick={showModal}
@@ -457,6 +506,58 @@ export default function StaffProfile() {
         />
       </button>
 
+      {/* =================================================
+          NÚT CHAT CỐ ĐỊNH BÊN PHẢI MÀN HÌNH
+      ================================================= */}
+
+      {!chatOpen && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          className="fixed bottom-6 right-6 z-[90] flex items-center gap-3 rounded-full bg-[#805b3d] px-5 py-3.5 text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-[#674a32] hover:shadow-2xl"
+          title="Mở chat nội bộ"
+        >
+          <span className="relative">
+            <FiMessageCircle size={22} />
+
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[#805b3d] bg-green-400" />
+          </span>
+
+          <span className="text-sm font-semibold">
+            Chat nội bộ
+          </span>
+        </button>
+      )}
+
+      {/* =================================================
+          CỬA SỔ CHAT NỘI BỘ
+      ================================================= */}
+
+      {chatOpen && (
+        <div className="fixed inset-0 z-[120] bg-[#261b14]/60 p-2 backdrop-blur-sm sm:p-4">
+          <div className="mx-auto flex h-full max-w-6xl flex-col">
+            <div className="flex shrink-0 justify-end py-2">
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#5c4033] shadow-lg transition hover:bg-[#f5eee4]"
+              >
+                <FiX size={18} />
+                Đóng chat
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-hidden rounded-2xl">
+              <ChatNoiBo />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================
+          MODAL HỒ SƠ NHÂN VIÊN
+      ================================================= */}
+
       {open && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-[#261b14]/55 p-3 backdrop-blur-[3px] sm:p-6"
@@ -472,6 +573,7 @@ export default function StaffProfile() {
             aria-labelledby="staff-profile-title"
             className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-[#fffaf3] shadow-2xl"
           >
+            {/* HEADER */}
             <header className="flex items-center justify-between border-b border-[#e9dfd2] bg-white px-5 py-4 sm:px-7">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f1e4d2] text-[#805b3d]">
@@ -502,6 +604,7 @@ export default function StaffProfile() {
               </button>
             </header>
 
+            {/* TABS */}
             <div className="flex gap-2 border-b border-[#e9dfd2] bg-white px-5 sm:px-7">
               <button
                 type="button"
@@ -538,6 +641,7 @@ export default function StaffProfile() {
               </button>
             </div>
 
+            {/* NỘI DUNG */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-7">
               {error && (
                 <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -571,6 +675,7 @@ export default function StaffProfile() {
                 </div>
               ) : tab === "profile" ? (
                 <>
+                  {/* THÔNG TIN NHÂN VIÊN */}
                   <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#e8d8c3] bg-gradient-to-r from-[#f7eee1] to-[#fffaf3] p-4 sm:flex-row sm:items-center">
                     <div className="relative shrink-0 self-start">
                       <Avatar />
@@ -678,6 +783,7 @@ export default function StaffProfile() {
                     />
                   </div>
 
+                  {/* FORM CẬP NHẬT */}
                   <form onSubmit={handleProfileSave}>
                     <h3 className="mb-3 text-sm font-bold text-[#49372c]">
                       Chỉnh sửa thông tin cá nhân
@@ -692,7 +798,10 @@ export default function StaffProfile() {
                           className={fieldClass}
                           value={form.ho_ten}
                           onChange={(e) =>
-                            setForm({ ...form, ho_ten: e.target.value })
+                            setForm({
+                              ...form,
+                              ho_ten: e.target.value,
+                            })
                           }
                           placeholder="Nhập họ và tên"
                         />
@@ -702,6 +811,7 @@ export default function StaffProfile() {
                         Số điện thoại
                         <span className="relative block">
                           <FiPhone className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
+
                           <input
                             className={`${fieldClass} pl-9`}
                             maxLength={20}
@@ -721,6 +831,7 @@ export default function StaffProfile() {
                         Email
                         <span className="relative block">
                           <FiMail className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
+
                           <input
                             type="email"
                             maxLength={150}
@@ -775,6 +886,7 @@ export default function StaffProfile() {
                         Địa chỉ
                         <span className="relative block">
                           <FiMapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
+
                           <input
                             maxLength={255}
                             className={`${fieldClass} pl-9`}
@@ -806,6 +918,7 @@ export default function StaffProfile() {
                   </form>
                 </>
               ) : (
+                /* FORM ĐỔI MẬT KHẨU */
                 <form
                   onSubmit={handlePasswordChange}
                   className="mx-auto max-w-lg"
@@ -843,7 +956,11 @@ export default function StaffProfile() {
                         required
                         type="password"
                         autoComplete="current-password"
-                        minLength={key === "mat_khau_hien_tai" ? undefined : 8}
+                        minLength={
+                          key === "mat_khau_hien_tai"
+                            ? undefined
+                            : 8
+                        }
                         className={fieldClass}
                         value={password[key]}
                         onChange={(e) =>
@@ -873,6 +990,7 @@ export default function StaffProfile() {
               )}
             </div>
 
+            {/* FOOTER */}
             <footer className="flex justify-end border-t border-[#e9dfd2] bg-white px-5 py-3 sm:px-7">
               <button
                 type="button"

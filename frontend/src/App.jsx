@@ -16,15 +16,16 @@ import NhanVien from './pages/admin/features/NhanVien.jsx';
 import DatBanAdmin from './pages/admin/features/DatBan.jsx';
 import ProtectedAdminRoute from "./components/ProtectedAdminRoute";
 import ThongKe from "./pages/admin/features/ThongKe";
-import CaiDat from "./pages/admin/features/CaiDat";
+import CaiDat from "./pages/admin/features/CaiDat/index.jsx";
 import Dashboard from "./pages/admin/features/Dashboard";
+import KhachHang from "./pages/admin/features/KhachHang";
 
 import LoginNhanVien from "./pages/staff/LoginNhanVien";
 import GoiMon from "./pages/staff/GoiMon";
 import QuanLyDonHang from "./pages/staff/QuanLyDonHang";
 import QuanLyDonDat from "./pages/staff/QuanLyDonDat";
 import TachGopBan from "./pages/staff/TachGopBan";
-import ThanhToan from "./pages/staff/ThanhToan";
+import ThanhToan from "./pages/staff/ThanhToan/index.jsx";
 
 
 import GiaoDienBep from "./pages/kitchen/GiaoDienBep";
@@ -100,6 +101,7 @@ export default function App() {
           <Route path="features/nhapkho" element={<NhapKho />} />
           <Route path="features/xuatkho" element={<XuatKho />} />
 
+        <Route path="features/khachhang" element={<KhachHang />} />
           <Route path="features/nhanvien" element={<NhanVien />} />
           <Route path="features/datban" element={<DatBanAdmin />} />
           <Route path="features/thongke" element={<ThongKe />} />

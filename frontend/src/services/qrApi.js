@@ -2,8 +2,11 @@
 import axios from "axios";
 
 const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+  import.meta.env.VITE_API_URL?.trim() ||
+  `${window.location.protocol}//${window.location.hostname}:5000/api`
 ).replace(/\/+$/, "");
+
+console.log("QR API Backend:", API);
 
 const qrApi = axios.create({
   baseURL: API,
@@ -13,7 +16,7 @@ const qrApi = axios.create({
 });
 
 const qrService = {
-  // Lấy thông tin bàn và trạng thái đơn đang mở
+  // Lấy thông tin bàn
   getQrInfo: (token) =>
     qrApi.get(`/qr-ban/${token}`),
 
@@ -21,11 +24,11 @@ const qrService = {
   getMenu: (token) =>
     qrApi.get(`/qr-ban/${token}/thuc-don`),
 
-  // Lấy toàn bộ món đã gọi và tổng tiền hóa đơn
+  // Lấy đơn hàng đang mở
   getOrder: (token) =>
     qrApi.get(`/qr-ban/${token}/don-hang`),
 
-  // Gửi món khách chọn đến đơn đang mở
+  // Gửi món đến bếp
   addItems: (token, data) =>
     qrApi.post(`/qr-ban/${token}/goi-mon`, data),
 };

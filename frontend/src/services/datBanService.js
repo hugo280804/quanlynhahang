@@ -148,11 +148,40 @@ export const capNhatTrangThaiDatBan = async (id, trangThai) => {
   return result;
 };
 // Tra cứu đơn đặt bàn bằng số điện thoại
+// Xóa nhiều đặt bàn đã chọn
+export const xoaNhieuDatBan = async (ids) => {
+  const token = sessionStorage.getItem("token");
 
+  if (!token) {
+    throw new Error("Vui lòng đăng nhập tài khoản nhân viên.");
+  }
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    throw new Error("Vui lòng chọn ít nhất một đặt bàn.");
+  }
+
+  const response = await fetch(`${API_URL}/dat-ban/xoa-nhieu`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ids }),
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok || result.success === false) {
+    throw new Error(result.message || "Không thể xóa đặt bàn.");
+  }
+
+  return result;
+};
 export default {
   layLichSuDatBan,
   layDanhSachDatBan,
   layChiTietDatBan,
   capNhatTrangThaiDatBan,
+  xoaNhieuDatBan,
 
 };

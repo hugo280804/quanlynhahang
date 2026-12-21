@@ -328,7 +328,7 @@ export default function TrangChu() {
                   </div>
 
                   <div className="[&_article]:h-full [&_article]:overflow-hidden [&_article]:rounded-xl [&_article]:border-0 [&_article]:bg-transparent [&_article]:shadow-none [&_article>div:first-child]:overflow-hidden [&_article>div:first-child]:rounded-xl [&_article>div:first-child_img]:aspect-[4/3] [&_article>div:first-child_img]:h-auto [&_article>div:first-child_img]:min-h-[230px] [&_article>div:first-child_img]:w-full [&_article>div:first-child_img]:object-cover [&_article>div:first-child_img]:transition-transform [&_article>div:first-child_img]:duration-700 [&_article>div:first-child_img]:group-hover:scale-105 [&_article>div:last-child]:border-0 [&_article>div:last-child]:px-2 [&_article>div:last-child]:pb-3 [&_article>div:last-child]:pt-5">
-                    <MonAnCard mon={mon} />
+                    <MonAnCard mon={mon} chiXem />
                   </div>
 
                   <div className="pointer-events-none absolute bottom-4 right-5 text-[9px] font-semibold uppercase tracking-[0.18em] text-[#a58a66]/70">

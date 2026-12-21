@@ -1,5 +1,6 @@
 const db = require("../config/database");
 const { HttpError, genCode } = require("../utils/helpers");
+const MonAnModel = require("./monAnModel");
 
 // Gắn chi tiết nguyên liệu vào phiếu nhập
 async function attachItems(headers) {
@@ -175,8 +176,12 @@ exports.create = async ({
 
     await conn.commit();
 
-    return exports.get(header.insertId);
+    await conn.commit();
 
+  // Đồng bộ trạng thái món ăn sau khi nhập kho
+  await MonAnModel.capNhatTrangThaiTheoKho();
+
+  return exports.get(header.insertId);
   } catch (error) {
     await conn.rollback();
     throw error;
@@ -184,6 +189,8 @@ exports.create = async ({
     conn.release();
   }
 };
+
+// LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
 
 // LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
 exports.lichSuNhap = async (nguyenLieuId) => {
@@ -205,38 +212,78 @@ exports.lichSuNhap = async (nguyenLieuId) => {
     throw new HttpError(404, "Không tìm thấy nguyên liệu");
   }
 
-  // Lấy từng lần nhập của nguyên liệu
+  // Lấy toàn bộ lịch sử nhập, bao gồm số lượng còn lại từng lô
   const [rows] = await db.query(
     `SELECT
         pn.id AS phieu_nhap_id,
         pn.ma_phieu,
         pn.ngay_nhap,
         pn.ghi_chu,
+
         ct.id AS chi_tiet_id,
         ct.nguyen_lieu_id,
         ct.so_luong,
+        ct.so_luong_con,
         ct.don_gia,
         ct.han_su_dung,
+
         (ct.so_luong * ct.don_gia) AS thanh_tien,
+
         nl.ten AS nguyen_lieu_ten,
         nl.don_vi
+
      FROM chi_tiet_phieu_nhap ct
+
      INNER JOIN phieu_nhap_kho pn
        ON pn.id = ct.phieu_nhap_id
+
      INNER JOIN nguyen_lieu nl
        ON nl.id = ct.nguyen_lieu_id
+
      WHERE ct.nguyen_lieu_id = ?
+
      ORDER BY pn.id DESC, ct.id DESC`,
     [id]
   );
 
+  const lichSu = rows.map(item => {
+    const soLuongNhap = Number(item.so_luong || 0);
+    const soLuongCon = Math.max(
+      0,
+      Number(item.so_luong_con || 0)
+    );
+
+    return {
+      ...item,
+      so_luong: soLuongNhap,
+      so_luong_con: soLuongCon,
+      so_luong_da_xuat: Math.max(
+        0,
+        soLuongNhap - soLuongCon
+      ),
+      da_xuat_het: soLuongCon <= 0
+    };
+  });
+
   return {
     nguyen_lieu: nguyenLieu[0],
-    tong_so_lan_nhap: rows.length,
-    tong_so_luong_nhap: rows.reduce(
-      (sum, item) => sum + Number(item.so_luong || 0),
+
+    // Tổng lịch sử nhập, không phải số lô còn hàng
+    tong_so_lan_nhap: lichSu.length,
+
+    // Tổng lượng đã nhập trong toàn bộ lịch sử
+    tong_so_luong_nhap: lichSu.reduce(
+      (sum, item) => sum + item.so_luong,
       0
     ),
-    lich_su: rows
+
+    // Số lô hiện vẫn còn hàng
+    tong_so_lo_con_hang: lichSu.filter(
+      item => item.so_luong_con > 0
+    ).length,
+
+    lich_su: lichSu
   };
 };
+
+

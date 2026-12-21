@@ -710,8 +710,66 @@ const layTrangThaiCoc = async (req, res) => {
   }
 };
 // =============================================
+// 13. ADMIN XÓA NHIỀU ĐẶT BÀN
+// =============================================
+
+const xoaNhieuDatBan = async (req, res) => {
+  try {
+    const { ids } = req.body || {};
+
+    // Kiểm tra danh sách ID
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng chọn ít nhất một đặt bàn.",
+      });
+    }
+
+    if (ids.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Chỉ được xóa tối đa 100 đặt bàn mỗi lần.",
+      });
+    }
+
+    // Kiểm tra ID
+    const danhSachId = ids.map(Number);
+
+    if (
+      danhSachId.some(
+        (id) => !Number.isSafeInteger(id) || id <= 0
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Danh sách ID đặt bàn không hợp lệ.",
+      });
+    }
+
+    // Gọi Model xử lý xóa
+    const data = await datBanModel.xoaNhieuDatBan(
+      danhSachId
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: `Đã xóa ${data.daXoa}/${data.tongSo} đặt bàn.`,
+      data,
+    });
+  } catch (error) {
+    console.error("Lỗi xóa nhiều đặt bàn:", error);
+
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message:
+        error.message || "Không thể xóa đặt bàn.",
+    });
+  }
+};
+// =============================================
 // EXPORT
 // =============================================
+
 
 module.exports = {
   taoDatBan,
@@ -726,4 +784,5 @@ module.exports = {
   capNhatTrangThai,
   xacNhanDaCoc,
   layTrangThaiCoc,
+  xoaNhieuDatBan,
 };

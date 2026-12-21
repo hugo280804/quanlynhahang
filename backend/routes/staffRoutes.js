@@ -15,6 +15,12 @@ const uploadAvatar = require("../middleware/uploadAvatar");
 // MIDDLEWARE PHÂN QUYỀN
 // =====================================================
 
+// Tất cả nhân viên được truy cập nghiệp vụ phục vụ
+const nhanVien = [
+  authenticateToken,
+  authorizeRoles("ADMIN", "PHUC_VU", "BEP"),
+];
+
 // Chỉ Admin và nhân viên bếp được truy cập chức năng bếp
 const chiBep = [
   authenticateToken,
@@ -31,25 +37,56 @@ const capNhatTrangThaiMon = [
 // DỮ LIỆU DÙNG CHUNG CHO NHÂN VIÊN
 // =====================================================
 
-router.get("/ban-an", controller.getTables);
+router.get(
+  "/ban-an",
+  ...nhanVien,
+  controller.getTables
+);
 
-router.get("/mon-an", controller.getDishes);
+router.get(
+  "/mon-an",
+  ...nhanVien,
+  controller.getDishes
+);
 
-router.get("/khu-vuc", controller.getAreas);
+router.get(
+  "/khu-vuc",
+  ...nhanVien,
+  controller.getAreas
+);
 
 // =====================================================
 // QUẢN LÝ ĐƠN GỌI MÓN
 // =====================================================
+// Xóa nhiều đơn gọi món - chỉ Admin
+router.delete(
+  "/don-hang/xoa-nhieu",
+  authenticateToken,
+  authorizeRoles("ADMIN"),
+  controller.deleteMany
+);
+router.get(
+  "/don-hang",
+  ...nhanVien,
+  controller.getOrders
+);
 
-router.get("/don-hang", controller.getOrders);
+router.get(
+  "/don-hang/:id",
+  ...nhanVien,
+  controller.getOrderById
+);
 
-router.get("/don-hang/:id", controller.getOrderById);
-
-router.post("/don-hang", controller.createOrder);
+router.post(
+  "/don-hang",
+  ...nhanVien,
+  controller.createOrder
+);
 
 // Cập nhật ghi chú đơn hàng
 router.put(
   "/don-goi-mon/:id/ghi-chu",
+  ...nhanVien,
   controller.updateOrderNote
 );
 
@@ -60,18 +97,21 @@ router.put(
 // Thêm món vào đơn
 router.post(
   "/don-hang/:id/mon",
+  ...nhanVien,
   controller.addItem
 );
 
 // Chỉnh sửa món
 router.put(
   "/chi-tiet/:itemId",
+  ...nhanVien,
   controller.updateItem
 );
 
 // Xóa món
 router.delete(
   "/chi-tiet/:itemId",
+  ...nhanVien,
   controller.deleteItem
 );
 
@@ -82,11 +122,11 @@ router.delete(
 // Gửi món xuống bếp
 router.post(
   "/don-hang/:id/gui-bep",
+  ...nhanVien,
   controller.sendToKitchen
 );
 
 // Cập nhật trạng thái món gọi tại bàn
-// ADMIN, BEP và PHUC_VU được truy cập
 router.put(
   "/chi-tiet/:itemId/trang-thai",
   ...capNhatTrangThaiMon,
@@ -100,12 +140,14 @@ router.put(
 // Chuyển bàn
 router.put(
   "/don-hang/:id/chuyen-ban",
+  ...nhanVien,
   controller.transferTable
 );
 
 // Gộp đơn
 router.post(
   "/don-hang/gop-ban",
+  ...nhanVien,
   controller.mergeOrders
 );
 
@@ -116,12 +158,14 @@ router.post(
 // Tạo hóa đơn
 router.post(
   "/don-hang/:id/hoa-don",
+  ...nhanVien,
   controller.createInvoice
 );
 
 // Danh sách hóa đơn chờ thanh toán
 router.get(
   "/hoa-don/cho-thanh-toan",
+  ...nhanVien,
   controller.getPendingInvoices
 );
 
@@ -132,12 +176,14 @@ router.get(
 // Danh sách combo đang kinh doanh
 router.get(
   "/combo",
+  ...nhanVien,
   controller.getCombos
 );
 
 // Thêm combo vào đơn gọi món
 router.post(
   "/don-hang/:id/combo",
+  ...nhanVien,
   controller.addCombo
 );
 
@@ -164,11 +210,6 @@ router.get(
 );
 
 // Cập nhật trạng thái chế biến món đặt trước
-// router.put(
-//   "/dat-ban-chi-tiet/:itemId/trang-thai",
-//   ...chiBep,
-//   controller.updateBookingKitchenStatus
-// );
 router.put(
   "/dat-ban-chi-tiet/:itemId/trang-thai",
   ...capNhatTrangThaiMon,

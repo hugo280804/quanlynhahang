@@ -5,7 +5,11 @@ const {
   asyncHandler,
   parseNhapItems,
 } = require("../utils/helpers");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
+// ==========================================
+// LẤY ID NHÂN VIÊN
+// ==========================================
 const nhanVienId = (req) =>
   Number(
     req.get("x-nhan-vien-id") ||
@@ -14,12 +18,16 @@ const nhanVienId = (req) =>
     1
   );
 
+// ==========================================
 // DANH SÁCH PHIẾU NHẬP
+// ==========================================
 exports.list = asyncHandler(async (req, res) => {
   res.json(await model.list());
 });
 
+// ==========================================
 // CHI TIẾT PHIẾU NHẬP
+// ==========================================
 exports.get = asyncHandler(async (req, res) => {
   const p = await model.get(req.params.id);
 
@@ -30,7 +38,9 @@ exports.get = asyncHandler(async (req, res) => {
   res.json(p);
 });
 
+// ==========================================
 // TẠO PHIẾU NHẬP
+// ==========================================
 exports.create = asyncHandler(async (req, res) => {
   console.log(
     "DỮ LIỆU NHẬP GỐC:",
@@ -54,9 +64,28 @@ exports.create = asyncHandler(async (req, res) => {
     items,
   });
 
+  // Lấy mã phiếu nhập từ kết quả model
+  const phieuNhapId =
+    p?.id ??
+    p?.phieu_nhap_id ??
+    p?.ma_phieu_nhap ??
+    null;
+
+  // Ghi nhật ký sau khi tạo phiếu nhập thành công
+  await ghiNhatKy(
+    req,
+    "THEM_MOI",
+    "PHIEU_NHAP",
+    phieuNhapId,
+    `Tạo phiếu nhập kho gồm ${items.length} loại nguyên liệu`
+  );
+
   res.status(201).json(p);
 });
+
+// ==========================================
 // LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
+// ==========================================
 exports.lichSuNhap = asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
 
@@ -68,6 +97,6 @@ exports.lichSuNhap = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    data
+    data,
   });
 });

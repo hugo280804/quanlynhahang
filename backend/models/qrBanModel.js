@@ -1,8 +1,10 @@
+
 const db = require("../config/database");
 const crypto = require("crypto");
 
 const staffModel = require("./staffModel");
 const comboModel = require("./comboModel");
+const hoaDonModel = require("./hoaDonModel");
 
 function taoQrToken() {
   return crypto.randomBytes(32).toString("hex");
@@ -75,19 +77,20 @@ async function getQrInfo(token) {
       throw new Error("Bàn hiện đang bảo trì.");
     }
 
-    const [orders] = await connection.execute(
-      `SELECT
-         id,
-         ma_don,
-         so_khach,
-         gio_mo
-       FROM don_goi_mon
-       WHERE ban_id = ?
-         AND trang_thai = 'dang_mo'
-       ORDER BY id DESC
-       LIMIT 1`,
-      [ban.id]
-    );
+  const [orders] = await connection.execute(
+    `SELECT
+      id,
+      nhan_vien_id,
+      trang_thai,
+      ghi_chu
+    FROM don_goi_mon
+    WHERE ban_id = ?
+      AND trang_thai = 'dang_mo'
+    ORDER BY id DESC
+    LIMIT 1
+    FOR UPDATE`,
+    [ban.id]
+  );
 
     return {
       ban: {
@@ -112,7 +115,6 @@ async function getMenu() {
     comboModel.getAll({ trang_thai: "dang_ban" }),
   ]);
 
-  // Không hiển thị combo có món thành phần ngừng kinh doanh.
   const comboHopLe = combo.filter((item) => {
     return (
       Array.isArray(item.mon_an) &&
@@ -133,7 +135,7 @@ async function getMenu() {
 // THÊM MÓN VÀO ĐƠN ĐANG MỞ BẰNG QR
 // =====================================================
 
-async function addQrItems(token, data) {
+async function addQrItems(token, data = {}) {
   const connection = await db.getConnection();
 
   try {
@@ -162,9 +164,9 @@ async function addQrItems(token, data) {
       throw new Error("Bàn hiện đang bảo trì.");
     }
 
-    // Không nhận orderId từ client.
+    // Lấy đơn đang mở.
     const [orders] = await connection.execute(
-      `SELECT id, trang_thai
+      `SELECT id, trang_thai, ghi_chu
        FROM don_goi_mon
        WHERE ban_id = ?
          AND trang_thai = 'dang_mo'
@@ -180,7 +182,8 @@ async function addQrItems(token, data) {
       );
     }
 
-    const orderId = orders[0].id;
+    const order = orders[0];
+    const orderId = order.id;
 
     const items = Array.isArray(data.mon_an)
       ? data.mon_an
@@ -192,6 +195,32 @@ async function addQrItems(token, data) {
 
     if (!items.length && !combos.length) {
       throw new Error("Vui lòng chọn ít nhất một món.");
+    }
+
+    // Gom ghi chú món lẻ và combo vào ghi_chu của đơn.
+    const ghiChuMoi = [
+      ...items.map((item) => item.ghi_chu),
+      ...combos.map((item) => item.ghi_chu),
+    ]
+      .map((value) => String(value || "").trim())
+      .filter(Boolean);
+
+    if (ghiChuMoi.length > 0) {
+      const ghiChuCu = String(order.ghi_chu || "").trim();
+
+      const ghiChuTong = [
+        ghiChuCu,
+        ...ghiChuMoi,
+      ]
+        .filter(Boolean)
+        .join("; ");
+
+      await connection.execute(
+        `UPDATE don_goi_mon
+         SET ghi_chu = ?
+         WHERE id = ?`,
+        [ghiChuTong, orderId]
+      );
     }
 
     let soMonThem = 0;
@@ -239,121 +268,130 @@ async function addQrItems(token, data) {
             chi_tiet_dat_ban_id,
             so_luong,
             don_gia,
-            ghi_chu,
             trang_thai,
             gio_chuyen_bep
           )
-         VALUES (?, ?, NULL, NULL, ?, ?, ?, 'cho_che_bien', NOW())`,
+         VALUES (?, ?, NULL, NULL, ?, ?, 'cho_che_bien', NOW())`,
         [
           orderId,
           monId,
           soLuong,
           dishes[0].gia,
-          item.ghi_chu || null,
         ]
       );
 
       soMonThem += soLuong;
     }
 
-   // -------------------------------------------------
-// THÊM COMBO
-// -------------------------------------------------
+    // -------------------------------------------------
+    // THÊM COMBO
+    // -------------------------------------------------
 
-for (const item of combos) {
-  const comboId = Number(item.combo_id);
-  const soLuong = Number(item.so_luong);
+    for (const item of combos) {
+      const comboId = Number(item.combo_id);
+      const soLuong = Number(item.so_luong);
 
-  if (
-    !Number.isInteger(comboId) ||
-    comboId < 1 ||
-    !Number.isInteger(soLuong) ||
-    soLuong < 1 ||
-    soLuong > 20
-  ) {
-    throw new Error("Thông tin combo không hợp lệ.");
-  }
+      if (
+        !Number.isInteger(comboId) ||
+        comboId < 1 ||
+        !Number.isInteger(soLuong) ||
+        soLuong < 1 ||
+        soLuong > 20
+      ) {
+        throw new Error("Thông tin combo không hợp lệ.");
+      }
 
-  const [comboRows] = await connection.execute(
-    `SELECT id, gia
-     FROM combo
-     WHERE id = ?
-       AND trang_thai = 'dang_ban'
-     LIMIT 1
-     FOR UPDATE`,
-    [comboId]
-  );
+      const [comboRows] = await connection.execute(
+        `SELECT id, gia
+         FROM combo
+         WHERE id = ?
+           AND trang_thai = 'dang_ban'
+         LIMIT 1
+         FOR UPDATE`,
+        [comboId]
+      );
 
-  if (!comboRows.length) {
-    throw new Error(
-      `Combo ID ${comboId} hiện không còn kinh doanh.`
-    );
-  }
+      if (!comboRows.length) {
+        throw new Error(
+          `Combo ID ${comboId} hiện không còn kinh doanh.`
+        );
+      }
 
-  const [details] = await connection.execute(
-    `SELECT
-       ct.mon_an_id,
-       ct.so_luong,
-       m.trang_thai
-     FROM chi_tiet_combo ct
-     INNER JOIN mon_an m ON m.id = ct.mon_an_id
-     WHERE ct.combo_id = ?
-     ORDER BY ct.id ASC`,
-    [comboId]
-  );
+      const [details] = await connection.execute(
+        `SELECT
+           ct.mon_an_id,
+           ct.so_luong,
+           m.trang_thai
+         FROM chi_tiet_combo ct
+         INNER JOIN mon_an m ON m.id = ct.mon_an_id
+         WHERE ct.combo_id = ?
+         ORDER BY ct.id ASC`,
+        [comboId]
+      );
 
-  if (!details.length) {
-    throw new Error("Combo chưa có món thành phần.");
-  }
+      if (!details.length) {
+        throw new Error("Combo chưa có món thành phần.");
+      }
 
-  if (
-    details.some(
-      (mon) => mon.trang_thai !== "dang_ban"
-    )
-  ) {
-    throw new Error(
-      "Combo có món thành phần đã ngừng bán."
-    );
-  }
-
-  // Giống hoàn toàn addCombo() hiện tại.
-  for (let i = 0; i < details.length; i++) {
-    const mon = details[i];
-
-    await connection.execute(
-      `INSERT INTO chi_tiet_goi_mon
-        (
-          don_goi_mon_id,
-          mon_an_id,
-          combo_id,
-          so_luong,
-          don_gia,
-          ghi_chu,
-          trang_thai
+      if (
+        details.some(
+          (mon) => mon.trang_thai !== "dang_ban"
         )
-       VALUES (?, ?, ?, ?, ?, ?, 'cho_che_bien')`,
-      [
-        orderId,
-        mon.mon_an_id,
-        comboRows[0].id,
-        Number(mon.so_luong) * soLuong,
-        i === 0
-  ? Number(comboRows[0].gia)
-  : 0,
-        item.ghi_chu || null,
-      ]
+      ) {
+        throw new Error(
+          "Combo có món thành phần đã ngừng bán."
+        );
+      }
+
+      for (let i = 0; i < details.length; i++) {
+        const mon = details[i];
+
+        await connection.execute(
+          `INSERT INTO chi_tiet_goi_mon
+            (
+              don_goi_mon_id,
+              mon_an_id,
+              combo_id,
+              so_luong,
+              don_gia,
+              trang_thai
+            )
+           VALUES (?, ?, ?, ?, ?, 'cho_che_bien')`,
+          [
+            orderId,
+            mon.mon_an_id,
+            comboRows[0].id,
+            Number(mon.so_luong) * soLuong,
+            i === 0
+              ? Number(comboRows[0].gia)
+              : 0,
+          ]
+        );
+
+        soMonThem += Number(mon.so_luong) * soLuong;
+      }
+    }
+
+    // -------------------------------------------------
+    // ĐỒNG BỘ HÓA ĐƠN SAU KHI KHÁCH GỌI MÓN QR
+    // -------------------------------------------------
+
+    await hoaDonModel.createForOrder(
+      orderId,
+      order.nhan_vien_id,
+      undefined,
+      connection
     );
 
-    soMonThem += Number(mon.so_luong) * soLuong;
-  }
-}
+    // Chỉ commit khi cả việc thêm món và đồng bộ hóa đơn
+    // đều thành công.
     await connection.commit();
 
     return {
       don_goi_mon_id: orderId,
       ma_ban: ban.ma_ban,
       so_mon_them: soMonThem,
-      message: "Đã gửi món đến bếp.",
+      message: "Đã gửi món đến bếp và cập nhật hóa đơn.",
     };
   } catch (error) {
     await connection.rollback();
@@ -362,6 +400,10 @@ for (const item of combos) {
     connection.release();
   }
 }
+
+// =====================================================
+// LẤY ĐƠN GỌI MÓN QR
+// =====================================================
 
 async function getQrOrder(token) {
   const connection = await db.getConnection();
@@ -383,7 +425,8 @@ async function getQrOrder(token) {
          ma_don,
          so_khach,
          gio_mo,
-         trang_thai
+         trang_thai,
+         ghi_chu
        FROM don_goi_mon
        WHERE ban_id = ?
          AND trang_thai = 'dang_mo'
@@ -410,7 +453,6 @@ async function getQrOrder(token) {
          ct.combo_id,
          ct.so_luong,
          ct.don_gia,
-         ct.ghi_chu,
          ct.trang_thai,
          ma.ten AS ten_mon,
          cb.ten AS ten_combo
@@ -434,7 +476,10 @@ async function getQrOrder(token) {
 
     return {
       co_don_dang_mo: true,
-      don_hang: order,
+      don_hang: {
+        ...order,
+        ghi_chu: order.ghi_chu || "",
+      },
       chi_tiet: details.map((item) => ({
         id: item.id,
         mon_an_id: item.mon_an_id,
@@ -446,7 +491,6 @@ async function getQrOrder(token) {
         thanh_tien:
           Number(item.so_luong || 0) *
           Number(item.don_gia || 0),
-        ghi_chu: item.ghi_chu,
         trang_thai: item.trang_thai,
       })),
       tong_tien: tongTien,

@@ -1,6 +1,7 @@
 const db = require("../config/database");
 const { HttpError, genCode } = require("../utils/helpers");
 const thongBaoModel = require("./thongBaoModel");
+const MonAnModel = require("./monAnModel");
 
 const LY_DO = [
   "che_bien",
@@ -358,7 +359,18 @@ exports.create = async ({
     }
 
     // 8. Hoàn tất giao dịch
-    await conn.commit();
+    // 8. Hoàn tất giao dịch
+      await conn.commit();
+
+      // 9. Đồng bộ trạng thái món ăn sau khi xuất kho
+      await MonAnModel.capNhatTrangThaiTheoKho();
+
+      // 10. Tạo thông báo sau khi xuất kho thành công
+      for (const nguyenLieu of danhSachCanhBao) {
+        await taoThongBaoNguyenLieuSapHet(nguyenLieu);
+      }
+
+      return exports.get(header.insertId);
 
     // 9. Tạo thông báo sau khi xuất kho thành công
     for (const nguyenLieu of danhSachCanhBao) {

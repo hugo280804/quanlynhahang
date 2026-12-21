@@ -21,6 +21,7 @@ import {
   FiFileText,
   FiAlertCircle,
   FiDollarSign,
+  FiTrash2,
 } from "react-icons/fi";
 
 // =====================================================
@@ -46,6 +47,7 @@ const STATUS_OPTIONS = [
   { value: "hoan_thanh", label: "Hoàn thành" },
   { value: "da_phuc_vu", label: "Đã phục vụ" },
   { value: "da_huy", label: "Đã hủy" },
+  { value: "da_thanh_toan", label: "Đã thanh toán" },
 ];
 
 const STATUS_CONFIG = {
@@ -145,12 +147,42 @@ const formatDate = (value) => {
   });
 };
 
+// Lấy ID đơn hàng
 const getOrderId = (order) =>
   order?.id ??
   order?.don_hang_id ??
   order?.don_id ??
   order?.ma_don_hang ??
   null;
+
+// Kiểm tra ID có hợp lệ hay không
+const isValidOrderId = (id) => {
+  if (id === null || id === undefined || id === "") {
+    return false;
+  }
+
+  const numericId = Number(id);
+
+  return (
+    Number.isSafeInteger(numericId) &&
+    numericId > 0
+  );
+};
+
+// Chuẩn hóa trạng thái
+const normalizeStatus = (status) =>
+  String(status || "").trim().toLowerCase();
+
+// Kiểm tra đơn có được phép chọn để xóa hay không
+const isDeletableOrder = (order) => {
+  const status = normalizeStatus(getOrderStatus(order));
+  const id = getOrderId(order);
+
+  return (
+    ["da_huy", "da_thanh_toan"].includes(status) &&
+    isValidOrderId(id)
+  );
+};
 
 const getOrderCode = (order) =>
   order?.ma_don_hang ??
@@ -193,10 +225,10 @@ const getOrderStatus = (order) =>
 const getOrderTotal = (order) =>
   Number(
     order?.tong_tien ??
-    order?.hoa_don?.tong_tien ??
-    order?.tong_tien_mon ??
-    order?.tam_tinh ??
-    0
+      order?.hoa_don?.tong_tien ??
+      order?.tong_tien_mon ??
+      order?.tam_tinh ??
+      0
   );
 
 const getOrderDate = (order) =>
@@ -239,10 +271,10 @@ const getItemQuantity = (item) =>
 const getItemPrice = (item) =>
   Number(
     item?.don_gia ??
-    item?.gia_ban ??
-    item?.gia ??
-    item?.thanh_tien ??
-    0
+      item?.gia_ban ??
+      item?.gia ??
+      item?.thanh_tien ??
+      0
   );
 
 // =====================================================
@@ -281,9 +313,7 @@ function StatCard({ title, value, icon: Icon, description }) {
           <p className="mt-2 text-2xl font-bold text-[#5c4033]">
             {value}
           </p>
-          <p className="mt-1 text-xs text-gray-400">
-            {description}
-          </p>
+          <p className="mt-1 text-xs text-gray-400">{description}</p>
         </div>
 
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f5f1ea] text-[#8b654b]">
@@ -304,7 +334,7 @@ function PaymentDetails({ order }) {
   if (!invoice) {
     return (
       <div className="rounded-xl border border-[#e8ded2] bg-[#fffaf3] p-4">
-        <h3 className="mb-4 flex items-center gap-2 font-bold text-lg text-[#5c4033]">
+        <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-[#5c4033]">
           <FiDollarSign className="text-[#a67c52]" />
           Chi tiết thanh toán
         </h3>
@@ -315,15 +345,13 @@ function PaymentDetails({ order }) {
           </span>
 
           <span className="font-bold text-[#6b4b3e]">
-            {formatCurrency(
-              order?.tam_tinh ?? getOrderTotal(order)
-            )}
+            {formatCurrency(order?.tam_tinh ?? getOrderTotal(order))}
           </span>
         </div>
 
         <p className="mt-3 text-xs text-amber-700">
-          Đơn hàng chưa có hóa đơn. Khuyến mãi, phụ thu và thuế
-          sẽ được cập nhật khi hóa đơn được tạo.
+          Đơn hàng chưa có hóa đơn. Khuyến mãi, phụ thu và thuế sẽ
+          được cập nhật khi hóa đơn được tạo.
         </p>
       </div>
     );
@@ -340,7 +368,7 @@ function PaymentDetails({ order }) {
 
   return (
     <div className="rounded-xl border border-[#e8ded2] bg-[#fffaf3] p-4">
-      <h3 className="mb-4 flex items-center gap-2 font-bold text-lg text-[#5c4033]">
+      <h3 className="mb-4 flex items-center gap-2 text-lg font-bold text-[#5c4033]">
         <FiDollarSign className="text-[#a67c52]" />
         Chi tiết thanh toán
       </h3>
@@ -357,9 +385,7 @@ function PaymentDetails({ order }) {
       <div className="space-y-3 text-sm">
         <div className="flex justify-between gap-3">
           <span className="text-gray-600">Tổng tiền món</span>
-          <span className="font-medium">
-            {formatCurrency(tamTinh)}
-          </span>
+          <span className="font-medium">{formatCurrency(tamTinh)}</span>
         </div>
 
         <div className="flex justify-between gap-3">
@@ -388,9 +414,7 @@ function PaymentDetails({ order }) {
               ? ` (${Number(invoice.ty_le_thue)}%)`
               : ""}
           </span>
-          <span className="font-medium">
-            {formatCurrency(tienThue)}
-          </span>
+          <span className="font-medium">{formatCurrency(tienThue)}</span>
         </div>
 
         <div className="flex justify-between gap-3">
@@ -414,7 +438,6 @@ function PaymentDetails({ order }) {
 
         <div className="mt-3 flex justify-between gap-3 text-sm">
           <span className="text-gray-600">Đã thanh toán</span>
-
           <span className="font-semibold text-green-700">
             {formatCurrency(daThanhToan)}
           </span>
@@ -456,6 +479,11 @@ export default function DonHang() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+
+  // Trạng thái chọn và xóa nhiều đơn
+  const [selectedOrderIds, setSelectedOrderIds] = useState([]);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteMessage, setDeleteMessage] = useState(null);
 
   const getAuthConfig = () => {
     const token = sessionStorage.getItem("token");
@@ -543,8 +571,7 @@ export default function DonHang() {
         employeeName.includes(keyword);
 
       const matchesStatus =
-        !statusFilter ||
-        getOrderStatus(order) === statusFilter;
+        !statusFilter || getOrderStatus(order) === statusFilter;
 
       let matchesDate = true;
 
@@ -619,6 +646,184 @@ export default function DonHang() {
   useEffect(() => {
     setCurrentPage(1);
   }, [search, statusFilter, dateFilter]);
+
+  // =====================================================
+  // CHỌN NHIỀU ĐƠN GỌI MÓN
+  // =====================================================
+
+  // Chỉ lấy những đơn đủ điều kiện trên trang hiện tại
+  const selectablePageIds = useMemo(() => {
+    return paginatedOrders
+      .filter((order) => isDeletableOrder(order))
+      .map((order) => String(getOrderId(order)));
+  }, [paginatedOrders]);
+
+  // Kiểm tra đã chọn toàn bộ đơn đủ điều kiện trên trang chưa
+  const isAllPageSelected =
+    selectablePageIds.length > 0 &&
+    selectablePageIds.every((id) =>
+      selectedOrderIds.includes(id)
+    );
+
+  // Kiểm tra có chọn một phần đơn trên trang hay không
+  const isSomePageSelected =
+    selectablePageIds.some((id) =>
+      selectedOrderIds.includes(id)
+    );
+
+  // Chọn hoặc bỏ chọn một đơn
+  const handleSelectOrder = (id) => {
+    if (!isValidOrderId(id) || deleteLoading) {
+      return;
+    }
+
+    const normalizedId = String(Number(id));
+
+    setSelectedOrderIds((prev) =>
+      prev.includes(normalizedId)
+        ? prev.filter((item) => item !== normalizedId)
+        : [...prev, normalizedId]
+    );
+  };
+
+  // Chọn hoặc bỏ chọn tất cả đơn đủ điều kiện trên trang hiện tại
+  const handleSelectAllOrders = () => {
+    if (deleteLoading || selectablePageIds.length === 0) {
+      return;
+    }
+
+    if (isAllPageSelected) {
+      setSelectedOrderIds((prev) =>
+        prev.filter((id) => !selectablePageIds.includes(id))
+      );
+    } else {
+      setSelectedOrderIds((prev) =>
+        [...new Set([...prev, ...selectablePageIds])]
+      );
+    }
+  };
+
+  // Bỏ chọn tất cả
+  const handleClearSelection = () => {
+    if (deleteLoading) return;
+
+    setSelectedOrderIds([]);
+  };
+
+  // =====================================================
+  // XÓA NHIỀU ĐƠN GỌI MÓN
+  // =====================================================
+
+  const handleDeleteMany = async () => {
+    if (selectedOrderIds.length === 0 || deleteLoading) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Bạn có chắc chắn muốn xóa ${selectedOrderIds.length} đơn hàng đã chọn không?\n\n` +
+        "Chỉ những đơn đủ điều kiện mới được xóa. Các đơn có dữ liệu liên kết hoặc lịch sử sẽ được giữ nguyên."
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeleteLoading(true);
+      setDeleteMessage(null);
+
+      const ids = selectedOrderIds
+        .map(Number)
+        .filter(
+          (id) => Number.isSafeInteger(id) && id > 0
+        );
+
+      if (ids.length === 0) {
+        throw new Error("Không có ID đơn hàng hợp lệ để xóa.");
+      }
+
+      const authConfig = getAuthConfig();
+
+      const response = await axios.delete(
+        `${ORDER_API}/xoa-nhieu`,
+        {
+          ...authConfig,
+          headers: {
+            ...authConfig.headers,
+            "Content-Type": "application/json",
+          },
+          data: { ids },
+        }
+      );
+
+      const result = response.data?.data;
+
+      if (!result || !Array.isArray(result.ketQua)) {
+        throw new Error(
+          response.data?.message ||
+            "Máy chủ không trả về kết quả xóa hợp lệ."
+        );
+      }
+
+      // Chỉ lấy các đơn thực sự xóa thành công
+      const deletedIds = result.ketQua
+        .filter((item) => item.success)
+        .map((item) => String(item.id));
+
+      const failedResults = result.ketQua.filter(
+        (item) => !item.success
+      );
+
+      // Cập nhật danh sách, chỉ bỏ các đơn xóa thành công
+      if (deletedIds.length > 0) {
+        setOrders((prev) =>
+          prev.filter(
+            (order) =>
+              !deletedIds.includes(String(getOrderId(order)))
+          )
+        );
+      }
+
+      // Bỏ chọn các đơn đã được xử lý
+      const processedIds = ids.map(String);
+
+      setSelectedOrderIds((prev) =>
+        prev.filter((id) => !processedIds.includes(id))
+      );
+
+      // Nếu đơn đang xem chi tiết đã bị xóa thì đóng modal
+      if (
+        selectedOrder &&
+        deletedIds.includes(String(getOrderId(selectedOrder)))
+      ) {
+        setSelectedOrder(null);
+        setDetailError("");
+      }
+
+      // Hiển thị kết quả
+      setDeleteMessage({
+        type:
+          deletedIds.length === result.ketQua.length
+            ? "success"
+            : deletedIds.length > 0
+              ? "warning"
+              : "error",
+        daXoa: deletedIds.length,
+        thatBai: failedResults.length,
+        ketQua: result.ketQua,
+      });
+    } catch (err) {
+      console.error("Lỗi xóa nhiều đơn hàng:", err);
+
+      setDeleteMessage({
+        type: "error",
+        message:
+          err.response?.data?.message ||
+          err.message ||
+          "Không thể xóa các đơn hàng đã chọn.",
+      });
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
 
   // =====================================================
   // XEM CHI TIẾT ĐƠN HÀNG
@@ -713,7 +918,7 @@ export default function DonHang() {
           <button
             type="button"
             onClick={fetchOrders}
-            disabled={loading}
+            disabled={loading || deleteLoading}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6b4b3e] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#50372d] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <FiRefreshCw
@@ -724,7 +929,7 @@ export default function DonHang() {
           </button>
         </div>
 
-        {/* THÔNG BÁO LỖI */}
+        {/* THÔNG BÁO LỖI TẢI DỮ LIỆU */}
         {error && (
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <FiAlertCircle className="mt-0.5 shrink-0" size={18} />
@@ -830,6 +1035,89 @@ export default function DonHang() {
           </div>
         </div>
 
+        {/* KẾT QUẢ XÓA NHIỀU */}
+        {deleteMessage && (
+          <div
+            className={`rounded-xl border p-4 ${
+              deleteMessage.type === "success"
+                ? "border-green-200 bg-green-50"
+                : deleteMessage.type === "warning"
+                  ? "border-amber-200 bg-amber-50"
+                  : "border-red-200 bg-red-50"
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              {deleteMessage.type === "success" ? (
+                <FiCheckCircle
+                  className="mt-0.5 shrink-0 text-green-600"
+                  size={20}
+                />
+              ) : deleteMessage.type === "warning" ? (
+                <FiAlertCircle
+                  className="mt-0.5 shrink-0 text-amber-600"
+                  size={20}
+                />
+              ) : (
+                <FiXCircle
+                  className="mt-0.5 shrink-0 text-red-600"
+                  size={20}
+                />
+              )}
+
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`font-semibold ${
+                    deleteMessage.type === "success"
+                      ? "text-green-800"
+                      : deleteMessage.type === "warning"
+                        ? "text-amber-800"
+                        : "text-red-800"
+                  }`}
+                >
+                  {deleteMessage.message ||
+                    `Đã xóa ${deleteMessage.daXoa} đơn hàng; ${deleteMessage.thatBai} đơn không thể xóa.`}
+                </p>
+
+                {deleteMessage.ketQua?.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {deleteMessage.ketQua.map((item, index) => (
+                      <div
+                        key={`${item.id}-${index}`}
+                        className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <span className="font-medium text-gray-700">
+                          {item.ma_don || `Đơn hàng #${item.id}`}
+                        </span>
+
+                        <span
+                          className={
+                            item.success
+                              ? "text-green-700"
+                              : "text-red-700"
+                          }
+                        >
+                          {item.success
+                            ? "Đã xóa thành công"
+                            : item.message || "Không đủ điều kiện xóa"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDeleteMessage(null)}
+                className="shrink-0 rounded-lg p-1 text-gray-500 transition hover:bg-black/5"
+                aria-label="Đóng thông báo"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* BẢNG ĐƠN HÀNG */}
         <div className="overflow-hidden rounded-2xl border border-[#eee5d9] bg-white shadow-sm">
           <div className="flex flex-col justify-between gap-2 border-b border-[#eee5d9] p-5 sm:flex-row sm:items-center">
@@ -847,6 +1135,34 @@ export default function DonHang() {
               Hiển thị {paginatedOrders.length} / {filteredOrders.length} đơn
             </span>
           </div>
+
+          {/* THANH THAO TÁC CHỌN NHIỀU */}
+          {selectedOrderIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-[#eadfce] bg-[#fffaf3] p-4">
+              <span className="text-sm font-semibold text-[#5c4033]">
+                Đã chọn {selectedOrderIds.length} đơn hàng
+              </span>
+
+              <button
+                type="button"
+                onClick={handleDeleteMany}
+                disabled={deleteLoading}
+                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FiTrash2 />
+                {deleteLoading ? "Đang xóa..." : "Xóa đã chọn"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearSelection}
+                disabled={deleteLoading}
+                className="rounded-lg border border-[#d8c6b2] bg-white px-4 py-2 text-sm font-medium text-[#5c4033] hover:bg-[#f5f1ea]"
+              >
+                Bỏ chọn tất cả
+              </button>
+            </div>
+          )}
 
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-gray-400">
@@ -872,74 +1188,163 @@ export default function DonHang() {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1050px] text-left text-sm">
+                <table className="w-full min-w-[1150px] text-left text-sm">
                   <thead className="bg-[#f8f5ef] text-xs uppercase text-[#806b5b]">
                     <tr>
-                      <th className="px-5 py-4 font-semibold">Mã đơn</th>
-                      <th className="px-5 py-4 font-semibold">Khách hàng</th>
-                      <th className="px-5 py-4 font-semibold">Nhân viên phục vụ</th>
-                      <th className="px-5 py-4 font-semibold">Bàn</th>
-                      <th className="px-5 py-4 font-semibold">Thời gian</th>
-                      <th className="px-5 py-4 text-right font-semibold">Tổng hóa đơn</th>
-                      <th className="px-5 py-4 font-semibold">Trạng thái</th>
-                      <th className="px-5 py-4 text-center font-semibold">Thao tác</th>
+                      <th className="w-12 px-4 py-4 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isAllPageSelected}
+                          ref={(element) => {
+                            if (element) {
+                              element.indeterminate =
+                                isSomePageSelected && !isAllPageSelected;
+                            }
+                          }}
+                          onChange={handleSelectAllOrders}
+                          disabled={
+                            selectablePageIds.length === 0 ||
+                            deleteLoading
+                          }
+                          title="Chọn tất cả đơn đã hủy hoặc đã thanh toán trên trang này"
+                          aria-label="Chọn tất cả đơn đủ điều kiện trên trang này"
+                          className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[#8b654b] disabled:cursor-not-allowed disabled:opacity-40"
+                        />
+                      </th>
+
+                      <th className="px-5 py-4 font-semibold">
+                        Mã đơn
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Khách hàng
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Nhân viên phục vụ
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Bàn
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Thời gian
+                      </th>
+                      <th className="px-5 py-4 text-right font-semibold">
+                        Tổng hóa đơn
+                      </th>
+                      <th className="px-5 py-4 font-semibold">
+                        Trạng thái
+                      </th>
+                      <th className="px-5 py-4 text-center font-semibold">
+                        Thao tác
+                      </th>
                     </tr>
                   </thead>
 
                   <tbody className="divide-y divide-[#f0ebe4]">
                     {paginatedOrders.map((order, index) => {
                       const id = getOrderId(order);
+                      const status = normalizeStatus(
+                        getOrderStatus(order)
+                      );
+
+                      const isSelectable = isDeletableOrder(order);
+
+                      const normalizedId = isValidOrderId(id)
+                        ? String(Number(id))
+                        : "";
+
+                      const isSelected =
+                        isSelectable &&
+                        selectedOrderIds.includes(normalizedId);
 
                       return (
                         <tr
                           key={id ?? index}
-                          className="transition hover:bg-[#fffdfa]"
+                          className={`transition ${
+                            isSelected
+                              ? "bg-[#fff8ed]"
+                              : "hover:bg-[#fffdfa]"
+                          }`}
                         >
+                          {/* CHECKBOX */}
+                          <td className="px-4 py-4 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => handleSelectOrder(id)}
+                              disabled={!isSelectable || deleteLoading}
+                              title={
+                                isSelectable
+                                  ? "Chọn đơn hàng này"
+                                  : "Chỉ có thể chọn đơn đã hủy hoặc đã thanh toán có ID hợp lệ"
+                              }
+                              aria-label={`Chọn ${getOrderCode(order)}`}
+                              className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[#8b654b] disabled:cursor-not-allowed disabled:opacity-30"
+                            />
+                          </td>
+
+                          {/* MÃ ĐƠN */}
                           <td className="px-5 py-4">
                             <span className="font-bold text-[#8b654b]">
                               {getOrderCode(order)}
                             </span>
                           </td>
 
+                          {/* KHÁCH HÀNG */}
                           <td className="px-5 py-4">
                             <p className="font-semibold text-gray-700">
                               {getCustomerName(order)}
                             </p>
 
                             <p className="mt-1 text-xs text-gray-400">
-                              {getCustomerPhone(order) || "Chưa có số điện thoại"}
+                              {getCustomerPhone(order) ||
+                                "Chưa có số điện thoại"}
                             </p>
                           </td>
 
+                          {/* NHÂN VIÊN */}
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center gap-2 text-gray-600">
-                              <FiUser size={14} className="shrink-0 text-[#a67c52]" />
+                              <FiUser
+                                size={14}
+                                className="shrink-0 text-[#a67c52]"
+                              />
                               {getEmployeeName(order)}
                             </span>
                           </td>
 
+                          {/* BÀN */}
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center gap-1.5 text-gray-600">
-                              <FiMapPin size={14} className="text-[#a67c52]" />
+                              <FiMapPin
+                                size={14}
+                                className="text-[#a67c52]"
+                              />
                               {getTableName(order)}
                             </span>
                           </td>
 
+                          {/* THỜI GIAN */}
                           <td className="px-5 py-4 text-gray-500">
                             <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                              <FiClock className="shrink-0 text-[#a67c52]" size={14} />
+                              <FiClock
+                                className="shrink-0 text-[#a67c52]"
+                                size={14}
+                              />
                               {formatDate(getOrderDate(order))}
                             </span>
                           </td>
 
+                          {/* TỔNG TIỀN */}
                           <td className="px-5 py-4 text-right font-bold text-[#6b4b3e]">
                             {formatCurrency(getOrderTotal(order))}
                           </td>
 
+                          {/* TRẠNG THÁI */}
                           <td className="px-5 py-4">
-                            <StatusBadge status={getOrderStatus(order)} />
+                            <StatusBadge status={status} />
                           </td>
 
+                          {/* THAO TÁC */}
                           <td className="px-5 py-4 text-center">
                             <button
                               type="button"
@@ -955,6 +1360,25 @@ export default function DonHang() {
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* GHI CHÚ CHECKBOX */}
+              <div className="border-t border-[#eee5d9] bg-[#fffdfa] px-5 py-3">
+                <p className="text-xs text-gray-500">
+                  <span className="font-semibold text-[#8b654b]">
+                    Lưu ý:
+                  </span>{" "}
+                  Checkbox chỉ khả dụng với đơn hàng có trạng thái{" "}
+                  <span className="font-semibold text-[#8b654b]">
+                    Đã hủy
+                  </span>{" "}
+                  hoặc{" "}
+                  <span className="font-semibold text-[#8b654b]">
+                    Đã thanh toán
+                  </span>
+                  , đồng thời phải có ID hợp lệ. Đơn hàng còn dữ liệu liên kết
+                  không thể xóa để đảm bảo an toàn dữ liệu.
+                </p>
               </div>
 
               {/* PHÂN TRANG */}
@@ -986,10 +1410,14 @@ export default function DonHang() {
                         Math.abs(page - safePage) <= 1
                     )
                     .map((page, index, pages) => (
-                      <span key={page} className="flex items-center gap-2">
-                        {index > 0 && page - pages[index - 1] > 1 && (
-                          <span className="text-gray-400">...</span>
-                        )}
+                      <span
+                        key={page}
+                        className="flex items-center gap-2"
+                      >
+                        {index > 0 &&
+                          page - pages[index - 1] > 1 && (
+                            <span className="text-gray-400">...</span>
+                          )}
 
                         <button
                           type="button"
@@ -1063,8 +1491,13 @@ export default function DonHang() {
 
             {detailLoading ? (
               <div className="flex flex-col items-center justify-center py-24 text-gray-400">
-                <FiRefreshCw className="mb-3 animate-spin" size={28} />
-                <p className="text-sm">Đang tải chi tiết đơn hàng...</p>
+                <FiRefreshCw
+                  className="mb-3 animate-spin"
+                  size={28}
+                />
+                <p className="text-sm">
+                  Đang tải chi tiết đơn hàng...
+                </p>
               </div>
             ) : selectedOrder ? (
               <div className="max-h-[calc(92vh-75px)] space-y-5 overflow-y-auto p-5 md:p-6">
@@ -1077,9 +1510,14 @@ export default function DonHang() {
                 {/* THÔNG TIN CHUNG */}
                 <div className="grid grid-cols-1 gap-4 rounded-xl bg-[#faf8f4] p-4 sm:grid-cols-2">
                   <div className="flex items-start gap-3">
-                    <FiUser className="mt-1 shrink-0 text-[#a67c52]" size={18} />
+                    <FiUser
+                      className="mt-1 shrink-0 text-[#a67c52]"
+                      size={18}
+                    />
                     <div>
-                      <p className="text-xs text-gray-400">Khách hàng</p>
+                      <p className="text-xs text-gray-400">
+                        Khách hàng
+                      </p>
                       <p className="mt-1 font-semibold text-gray-700">
                         {getCustomerName(selectedOrder)}
                       </p>
@@ -1087,19 +1525,30 @@ export default function DonHang() {
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiPhone className="mt-1 shrink-0 text-[#a67c52]" size={18} />
+                    <FiPhone
+                      className="mt-1 shrink-0 text-[#a67c52]"
+                      size={18}
+                    />
                     <div>
-                      <p className="text-xs text-gray-400">Số điện thoại</p>
+                      <p className="text-xs text-gray-400">
+                        Số điện thoại
+                      </p>
                       <p className="mt-1 font-semibold text-gray-700">
-                        {getCustomerPhone(selectedOrder) || "Chưa có số điện thoại"}
+                        {getCustomerPhone(selectedOrder) ||
+                          "Chưa có số điện thoại"}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiUser className="mt-1 shrink-0 text-[#a67c52]" size={18} />
+                    <FiUser
+                      className="mt-1 shrink-0 text-[#a67c52]"
+                      size={18}
+                    />
                     <div>
-                      <p className="text-xs text-gray-400">Nhân viên phục vụ</p>
+                      <p className="text-xs text-gray-400">
+                        Nhân viên phục vụ
+                      </p>
                       <p className="mt-1 font-semibold text-gray-700">
                         {getEmployeeName(selectedOrder)}
                       </p>
@@ -1107,9 +1556,14 @@ export default function DonHang() {
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiMapPin className="mt-1 shrink-0 text-[#a67c52]" size={18} />
+                    <FiMapPin
+                      className="mt-1 shrink-0 text-[#a67c52]"
+                      size={18}
+                    />
                     <div>
-                      <p className="text-xs text-gray-400">Bàn ăn</p>
+                      <p className="text-xs text-gray-400">
+                        Bàn ăn
+                      </p>
                       <p className="mt-1 font-semibold text-gray-700">
                         {getTableName(selectedOrder)}
                       </p>
@@ -1117,9 +1571,14 @@ export default function DonHang() {
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <FiCalendar className="mt-1 shrink-0 text-[#a67c52]" size={18} />
+                    <FiCalendar
+                      className="mt-1 shrink-0 text-[#a67c52]"
+                      size={18}
+                    />
                     <div>
-                      <p className="text-xs text-gray-400">Thời gian tạo</p>
+                      <p className="text-xs text-gray-400">
+                        Thời gian tạo
+                      </p>
                       <p className="mt-1 font-semibold text-gray-700">
                         {formatDate(getOrderDate(selectedOrder))}
                       </p>
@@ -1130,14 +1589,19 @@ export default function DonHang() {
                     <p className="mb-2 text-xs text-gray-400">
                       Trạng thái đơn hàng
                     </p>
-                    <StatusBadge status={getOrderStatus(selectedOrder)} />
+                    <StatusBadge
+                      status={getOrderStatus(selectedOrder)}
+                    />
                   </div>
                 </div>
 
                 {/* DANH SÁCH MÓN */}
                 <div>
                   <div className="mb-3 flex items-center gap-2">
-                    <FiFileText className="text-[#a67c52]" size={18} />
+                    <FiFileText
+                      className="text-[#a67c52]"
+                      size={18}
+                    />
                     <h3 className="font-bold text-[#5c4033]">
                       Chi tiết món gọi
                     </h3>
@@ -1152,16 +1616,30 @@ export default function DonHang() {
                       <table className="w-full min-w-[500px] text-sm">
                         <thead className="bg-[#f8f5ef] text-xs text-[#806b5b]">
                           <tr>
-                            <th className="px-4 py-3 text-left">Tên món</th>
-                            <th className="px-4 py-3 text-center">Số lượng</th>
-                            <th className="px-4 py-3 text-right">Đơn giá</th>
-                            <th className="px-4 py-3 text-right">Thành tiền</th>
+                            <th className="px-4 py-3 text-left">
+                              Tên món
+                            </th>
+                            <th className="px-4 py-3 text-center">
+                              Số lượng
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              Đơn giá
+                            </th>
+                            <th className="px-4 py-3 text-right">
+                              Thành tiền
+                            </th>
                           </tr>
                         </thead>
 
                         <tbody className="divide-y divide-[#f0ebe4]">
                           {detailItems.map((item, index) => (
-                            <tr key={item?.id ?? item?.chi_tiet_id ?? index}>
+                            <tr
+                              key={
+                                item?.id ??
+                                item?.chi_tiet_id ??
+                                index
+                              }
+                            >
                               <td className="px-4 py-3">
                                 <p className="font-medium text-gray-700">
                                   {getItemName(item)}
@@ -1184,7 +1662,8 @@ export default function DonHang() {
 
                               <td className="px-4 py-3 text-right font-semibold text-[#6b4b3e]">
                                 {formatCurrency(
-                                  getItemQuantity(item) * getItemPrice(item)
+                                  getItemQuantity(item) *
+                                    getItemPrice(item)
                                 )}
                               </td>
                             </tr>

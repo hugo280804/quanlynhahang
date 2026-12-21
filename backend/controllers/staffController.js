@@ -828,3 +828,60 @@ exports.updateBookingKitchenStatus = async (req, res) => {
     });
   }
 };
+// =====================================================
+// XÓA NHIỀU ĐƠN GỌI MÓN
+// Chỉ ADMIN được phép thực hiện.
+// =====================================================
+
+exports.deleteMany = async (req, res) => {
+  try {
+    const { ids } = req.body || {};
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng chọn ít nhất một đơn hàng.",
+      });
+    }
+
+    if (ids.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Chỉ được xóa tối đa 100 đơn hàng mỗi lần.",
+      });
+    }
+
+    const danhSachId = ids.map(Number);
+
+    if (
+      danhSachId.some(
+        (id) => !Number.isSafeInteger(id) || id <= 0
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Danh sách ID đơn hàng không hợp lệ.",
+      });
+    }
+
+    // Gọi đúng model đã import ở đầu file.
+    const data = await donGoiMonModel.deleteMany(danhSachId);
+
+    return res.status(200).json({
+      success: true,
+      message: `Đã xóa ${data.daXoa}/${data.tongSo} đơn hàng.`,
+      data,
+    });
+  } catch (error) {
+    console.error("Lỗi xóa nhiều đơn gọi món:", error);
+
+    const isDatabaseError =
+      Boolean(error.code?.startsWith("ER_")) ||
+      Boolean(error.sqlMessage);
+
+    return res.status(isDatabaseError ? 500 : 400).json({
+      success: false,
+      message: error.message || "Không thể xóa đơn hàng.",
+    });
+  }
+};

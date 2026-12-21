@@ -1,5 +1,14 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { useLocation, useNavigate } from "react-router-dom";
+
 import {
   FiSearch,
   FiRefreshCw,
@@ -20,9 +29,12 @@ import {
   FiRotateCcw,
   FiCalendar,
 } from "react-icons/fi";
+
 import staffApi from "../../services/staffApi";
 
-/* ================= Helpers ================= */
+/* ======================================================
+   HELPERS
+====================================================== */
 
 const money = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + " ₫";
@@ -35,7 +47,7 @@ const STATUSES = [
   { value: "da_phuc_vu", label: "Đã phục vụ" },
 ];
 
-const DEFAULT_PRESET = "all";
+const DEFAULT_PRESET = "today";
 
 const DATE_PRESETS = [
   { value: "today", label: "Hôm nay" },
@@ -85,9 +97,11 @@ const getItemStatus = (status) =>
     className: "bg-stone-100 text-stone-600 ring-stone-200",
     dot: "bg-stone-400",
   };
-// Gắn loại chi tiết để gọi đúng API khi cập nhật trạng thái.
-// chi_tiet: món gọi thêm tại bàn (chi_tiet_goi_mon)
-// mon_dat_truoc: món khách đã đặt trước cùng đặt bàn (chi_tiet_dat_ban)
+
+/* ======================================================
+   LẤY DANH SÁCH MÓN CỦA ĐƠN
+====================================================== */
+
 const getOrderItems = (order) => [
   ...(Array.isArray(order?.chi_tiet)
     ? order.chi_tiet.map((item) => ({
@@ -95,6 +109,7 @@ const getOrderItems = (order) => [
         loai_chi_tiet: "goi_mon",
       }))
     : []),
+
   ...(Array.isArray(order?.mon_dat_truoc)
     ? order.mon_dat_truoc.map((item) => ({
         ...item,
@@ -117,7 +132,9 @@ const getOrderProgress = (order) => {
   return Math.round((completed / items.length) * 100);
 };
 
-/* ================= Ngày giờ ================= */
+/* ======================================================
+   NGÀY GIỜ
+====================================================== */
 
 const DATE_KEYS = [
   "gio_mo",
@@ -149,7 +166,9 @@ const getOrderDate = (order) => {
       /ngay|date|time|thoi_gian|created/i.test(key) &&
       order[key] &&
       !Number.isNaN(
-        new Date(String(order[key]).replace(" ", "T")).getTime()
+        new Date(
+          String(order[key]).replace(" ", "T")
+        ).getTime()
       )
   );
 
@@ -159,7 +178,9 @@ const getOrderDate = (order) => {
 const parseDate = (value) => {
   if (!value) return null;
 
-  const date = new Date(String(value).replace(" ", "T"));
+  const date = new Date(
+    String(value).replace(" ", "T")
+  );
 
   return Number.isNaN(date.getTime()) ? null : date;
 };
@@ -172,13 +193,20 @@ const addDays = (date, number) =>
   );
 
 const startOfDay = (date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  );
 
 const getDateRange = (preset, from, to) => {
   const today = startOfDay(new Date());
 
   if (preset === "today") {
-    return { start: today, end: addDays(today, 1) };
+    return {
+      start: today,
+      end: addDays(today, 1),
+    };
   }
 
   if (preset === "yesterday") {
@@ -196,8 +224,13 @@ const getDateRange = (preset, from, to) => {
   }
 
   if (preset === "custom") {
-    const a = from ? parseDate(`${from}T00:00:00`) : null;
-    const b = to ? parseDate(`${to}T00:00:00`) : a;
+    const a = from
+      ? parseDate(`${from}T00:00:00`)
+      : null;
+
+    const b = to
+      ? parseDate(`${to}T00:00:00`)
+      : a;
 
     if (!a && !b) return null;
 
@@ -205,7 +238,9 @@ const getDateRange = (preset, from, to) => {
     const last = b || a;
 
     const [low, high] =
-      first <= last ? [first, last] : [last, first];
+      first <= last
+        ? [first, last]
+        : [last, first];
 
     return {
       start: startOfDay(low),
@@ -223,7 +258,10 @@ const inDateRange = (value, range) => {
 
   if (!date) return false;
 
-  return date >= range.start && date < range.end;
+  return (
+    date >= range.start &&
+    date < range.end
+  );
 };
 
 const formatTime = (value) => {
@@ -258,7 +296,9 @@ const formatDateTime = (value) => {
     : "";
 };
 
-/* ================= Components nhỏ ================= */
+/* ======================================================
+   COMPONENT NHỎ
+====================================================== */
 
 function StatCard({
   icon: Icon,
@@ -316,27 +356,46 @@ const chipClass = (active) =>
       : "border-[#e3d6c6] bg-white text-[#79563d] hover:bg-[#f8f1e7]"
   }`;
 
-/* ================= Trang chính ================= */
+/* ======================================================
+   TRANG QUẢN LÝ ĐƠN HÀNG
+====================================================== */
 
 export default function QuanLyDonHang() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Dùng để cuộn đến phần chi tiết đơn hàng
+  const detailRef = useRef(null);
+
   const [orders, setOrders] = useState([]);
   const [selected, setSelected] = useState(null);
+
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // State xác nhận món đã phục vụ
   const [servingItemId, setServingItemId] = useState(null);
 
-  // Bộ lọc
+  /* ==================================================
+     BỘ LỌC
+  ================================================== */
+
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
-  const [datePreset, setDatePreset] = useState(DEFAULT_PRESET);
+
+  // Mặc định luôn là hôm nay khi vào trang bình thường
+  const [datePreset, setDatePreset] = useState(
+    DEFAULT_PRESET
+  );
+
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+
   const [sortDir, setSortDir] = useState("desc");
 
-  /* ================= Tải danh sách đơn ================= */
+  /* ==================================================
+     TẢI DANH SÁCH ĐƠN
+  ================================================== */
 
   const load = useCallback(async (silent = false) => {
     try {
@@ -375,12 +434,16 @@ export default function QuanLyDonHang() {
       setSelected((current) =>
         current
           ? data.find(
-              (order) => String(order.id) === String(current.id)
+              (order) =>
+                String(order.id) === String(current.id)
             ) || current
           : null
       );
     } catch (error) {
-      console.error("Lỗi tải danh sách đơn:", error);
+      console.error(
+        "Lỗi tải danh sách đơn:",
+        error
+      );
 
       setMessage(
         error.response?.data?.message ||
@@ -392,19 +455,31 @@ export default function QuanLyDonHang() {
     }
   }, []);
 
-  /* ================= Tải chi tiết đơn ================= */
+  /* ==================================================
+     TẢI CHI TIẾT ĐƠN
+  ================================================== */
 
   const openOrder = async (id) => {
     try {
+      setMessage("");
+
       const response = await staffApi.getOrder(id);
 
-      const detail = response?.data?.data || response?.data || null;
+      const detail =
+        response?.data?.data ||
+        response?.data ||
+        null;
 
       if (detail) {
         setSelected(detail);
+      } else {
+        setMessage("Không tìm thấy thông tin đơn hàng.");
       }
     } catch (error) {
-      console.error("Lỗi tải chi tiết đơn:", error);
+      console.error(
+        "Lỗi tải chi tiết đơn:",
+        error
+      );
 
       setMessage(
         error.response?.data?.message ||
@@ -413,7 +488,100 @@ export default function QuanLyDonHang() {
     }
   };
 
-  /* ================= Xác nhận đã mang món ra ================= */
+  /* ==================================================
+     TỰ ĐỘNG MỞ ĐƠN TỪ THÔNG BÁO
+  ================================================== */
+
+  useEffect(() => {
+    const orderId = location.state?.orderId;
+
+    if (!orderId) return;
+
+    let cancelled = false;
+
+    const openNotificationOrder = async () => {
+      try {
+        // Bỏ toàn bộ bộ lọc để tìm thấy đơn được thông báo
+        setSearch("");
+        setFilter("all");
+        setDatePreset("all");
+        setDateFrom("");
+        setDateTo("");
+        setMessage("");
+
+        // Tải trực tiếp chi tiết đơn theo ID
+        const response = await staffApi.getOrder(orderId);
+
+        const detail =
+          response?.data?.data ||
+          response?.data ||
+          null;
+
+        if (cancelled) return;
+
+        if (!detail) {
+          setMessage(
+            "Không tìm thấy thông tin đơn hàng được thông báo."
+          );
+          return;
+        }
+
+        // Mở đúng chi tiết đơn hàng
+        setSelected(detail);
+
+        // Cập nhật lại danh sách đơn
+        await load(true);
+
+        if (cancelled) return;
+
+        // Cuộn đến khu vực chi tiết
+        requestAnimationFrame(() => {
+          if (!cancelled) {
+            detailRef.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "start",
+            });
+          }
+        });
+      } catch (error) {
+        console.error(
+          "Lỗi tự động mở đơn từ thông báo:",
+          error
+        );
+
+        if (!cancelled) {
+          setMessage(
+            error.response?.data?.message ||
+              "Không thể mở đơn hàng từ thông báo."
+          );
+        }
+      } finally {
+        // Xóa state để tránh mở lại khi tải lại trang
+        if (!cancelled) {
+          navigate(location.pathname, {
+            replace: true,
+            state: null,
+          });
+        }
+      }
+    };
+
+    openNotificationOrder();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    location.key,
+    location.pathname,
+    location.state?.orderId,
+    load,
+    navigate,
+  ]);
+
+  /* ==================================================
+     XÁC NHẬN ĐÃ MANG MÓN RA PHỤC VỤ
+  ================================================== */
 
   const confirmServed = async (item) => {
     if (
@@ -428,13 +596,13 @@ export default function QuanLyDonHang() {
       setServingItemId(item.id);
       setMessage("");
 
-      // Gọi đúng API theo nguồn của món:
-      // - Món gọi thêm: chi_tiet_goi_mon
-      // - Món đặt trước: chi_tiet_dat_ban
       if (item.loai_chi_tiet === "dat_truoc") {
-        if (typeof staffApi.updateBookingKitchenStatus !== "function") {
+        if (
+          typeof staffApi.updateBookingKitchenStatus !==
+          "function"
+        ) {
           throw new Error(
-            "staffApi chưa khai báo updateBookingKitchenStatus. Vui lòng bổ sung API món đặt trước."
+            "staffApi chưa khai báo updateBookingKitchenStatus."
           );
         }
 
@@ -449,15 +617,19 @@ export default function QuanLyDonHang() {
         );
       }
 
-      // Tải lại danh sách đơn
+      // Tải lại danh sách
       await load(true);
 
       // Tải lại chi tiết đơn đang xem
       if (selected?.id) {
-        const response = await staffApi.getOrder(selected.id);
+        const response = await staffApi.getOrder(
+          selected.id
+        );
 
         const detail =
-          response?.data?.data || response?.data || null;
+          response?.data?.data ||
+          response?.data ||
+          null;
 
         if (detail) {
           setSelected(detail);
@@ -468,10 +640,14 @@ export default function QuanLyDonHang() {
         `Đã xác nhận mang món "${item.ten_mon || "Món ăn"}" ra phục vụ.`
       );
     } catch (error) {
-      console.error("Lỗi xác nhận món đã phục vụ:", error);
+      console.error(
+        "Lỗi xác nhận món đã phục vụ:",
+        error
+      );
 
       setMessage(
         error.response?.data?.message ||
+          error.message ||
           "Không thể xác nhận món đã phục vụ. Vui lòng thử lại."
       );
     } finally {
@@ -479,24 +655,42 @@ export default function QuanLyDonHang() {
     }
   };
 
+  /* ==================================================
+     TẢI DỮ LIỆU LẦN ĐẦU
+  ================================================== */
+
   useEffect(() => {
     load();
   }, [load]);
 
-  /* ================= Bộ lọc ================= */
+  /* ==================================================
+     BỘ LỌC NGÀY
+  ================================================== */
 
   const range = useMemo(
-    () => getDateRange(datePreset, dateFrom, dateTo),
+    () =>
+      getDateRange(
+        datePreset,
+        dateFrom,
+        dateTo
+      ),
     [datePreset, dateFrom, dateTo]
   );
 
   const ordersInRange = useMemo(
     () =>
       orders.filter((order) =>
-        inDateRange(getOrderDate(order), range)
+        inDateRange(
+          getOrderDate(order),
+          range
+        )
       ),
     [orders, range]
   );
+
+  /* ==================================================
+     TÌM KIẾM
+  ================================================== */
 
   const ordersSearched = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -508,7 +702,9 @@ export default function QuanLyDonHang() {
         order.ma_don,
         order.ma_ban,
         order.ten_khu_vuc,
-        ...getOrderItems(order).map((item) => item.ten_mon),
+        ...getOrderItems(order).map(
+          (item) => item.ten_mon
+        ),
       ]
         .join(" ")
         .toLowerCase()
@@ -516,21 +712,31 @@ export default function QuanLyDonHang() {
     );
   }, [ordersInRange, search]);
 
+  /* ==================================================
+     ĐẾM TRẠNG THÁI
+  ================================================== */
+
   const statusCounts = useMemo(() => {
     const counts = {
       all: ordersSearched.length,
     };
 
     STATUSES.slice(1).forEach((status) => {
-      counts[status.value] = ordersSearched.filter((order) =>
-        getOrderItems(order).some(
-          (item) => item.trang_thai === status.value
-        )
+      counts[status.value] = ordersSearched.filter(
+        (order) =>
+          getOrderItems(order).some(
+            (item) =>
+              item.trang_thai === status.value
+          )
       ).length;
     });
 
     return counts;
   }, [ordersSearched]);
+
+  /* ==================================================
+     LỌC VÀ SẮP XẾP ĐƠN
+  ================================================== */
 
   const filteredOrders = useMemo(() => {
     const sign = sortDir === "desc" ? -1 : 1;
@@ -540,24 +746,32 @@ export default function QuanLyDonHang() {
         (order) =>
           filter === "all" ||
           getOrderItems(order).some(
-            (item) => item.trang_thai === filter
+            (item) =>
+              item.trang_thai === filter
           )
       )
       .sort(
         (a, b) =>
           sign *
-          ((parseDate(getOrderDate(a))?.getTime() || 0) -
-            (parseDate(getOrderDate(b))?.getTime() || 0))
+          (
+            (parseDate(getOrderDate(a))?.getTime() || 0) -
+            (parseDate(getOrderDate(b))?.getTime() || 0)
+          )
       );
   }, [ordersSearched, filter, sortDir]);
 
-  /* ================= Gom đơn theo ngày ================= */
+  /* ==================================================
+     GOM ĐƠN THEO NGÀY
+  ================================================== */
 
   const groups = useMemo(() => {
     const result = [];
 
     filteredOrders.forEach((order) => {
-      const label = formatDay(getOrderDate(order));
+      const label = formatDay(
+        getOrderDate(order)
+      );
+
       const last = result[result.length - 1];
 
       if (last && last.label === label) {
@@ -573,10 +787,14 @@ export default function QuanLyDonHang() {
     return result;
   }, [filteredOrders]);
 
-  /* ================= Thống kê ================= */
+  /* ==================================================
+     THỐNG KÊ
+  ================================================== */
 
   const stats = useMemo(() => {
-    const allItems = ordersInRange.flatMap(getOrderItems);
+    const allItems = ordersInRange.flatMap(
+      getOrderItems
+    );
 
     const count = (list) =>
       allItems.filter((item) =>
@@ -587,11 +805,16 @@ export default function QuanLyDonHang() {
       total: ordersInRange.length,
       waiting: count(["cho_che_bien"]),
       cooking: count(["dang_che_bien"]),
-      completed: count(["hoan_thanh", "da_phuc_vu"]),
+      completed: count([
+        "hoan_thanh",
+        "da_phuc_vu",
+      ]),
     };
   }, [ordersInRange]);
 
-  /* ================= Dữ liệu chi tiết ================= */
+  /* ==================================================
+     DỮ LIỆU CHI TIẾT
+  ================================================== */
 
   const selectedItems = getOrderItems(selected);
 
@@ -599,8 +822,11 @@ export default function QuanLyDonHang() {
     (item) => item.trang_thai !== "da_huy"
   );
 
-  const completedItems = activeItems.filter((item) =>
-    ["hoan_thanh", "da_phuc_vu"].includes(item.trang_thai)
+  const completedItems = activeItems.filter(
+    (item) =>
+      ["hoan_thanh", "da_phuc_vu"].includes(
+        item.trang_thai
+      )
   );
 
   const dangLoc =
@@ -617,16 +843,19 @@ export default function QuanLyDonHang() {
   };
 
   const moTaNgay =
-    DATE_PRESETS.find((preset) => preset.value === datePreset)
-      ?.label.toLowerCase() || "";
+    DATE_PRESETS.find(
+      (preset) => preset.value === datePreset
+    )?.label.toLowerCase() || "";
 
-  /* ================= Giao diện ================= */
+  /* ==================================================
+     GIAO DIỆN
+  ================================================== */
 
   return (
     <main className="min-h-screen bg-[#f5f1ea] px-4 py-6 text-[#5c4033] sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1600px] space-y-6">
 
-        {/* Header */}
+        {/* HEADER */}
 
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -649,13 +878,15 @@ export default function QuanLyDonHang() {
           >
             <FiRefreshCw
               size={16}
-              className={refreshing ? "animate-spin" : ""}
+              className={
+                refreshing ? "animate-spin" : ""
+              }
             />
             Làm mới
           </button>
         </header>
 
-        {/* Thông báo */}
+        {/* THÔNG BÁO */}
 
         {message && (
           <div
@@ -693,7 +924,7 @@ export default function QuanLyDonHang() {
           </div>
         )}
 
-        {/* Thanh lọc */}
+        {/* THANH LỌC */}
 
         <section className="space-y-4 rounded-2xl border border-[#e9dfd2] bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
@@ -706,7 +937,9 @@ export default function QuanLyDonHang() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) =>
+                  setSearch(e.target.value)
+                }
                 placeholder="Tìm mã đơn, bàn, khu vực, tên món..."
                 className="h-11 w-full rounded-xl border border-[#e7ded1] bg-[#fffdf9] pl-10 pr-10 text-sm outline-none transition placeholder:text-stone-400 focus:border-[#b9956a] focus:ring-4 focus:ring-[#c8a97e]/15"
               />
@@ -726,7 +959,9 @@ export default function QuanLyDonHang() {
             <button
               type="button"
               onClick={() =>
-                setSortDir(sortDir === "desc" ? "asc" : "desc")
+                setSortDir(
+                  sortDir === "desc" ? "asc" : "desc"
+                )
               }
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e3d6c6] bg-white px-4 text-sm font-semibold text-[#79563d] transition hover:bg-[#f8f1e7]"
             >
@@ -742,7 +977,7 @@ export default function QuanLyDonHang() {
             </button>
           </div>
 
-          {/* Lọc ngày */}
+          {/* LỌC NGÀY */}
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <span className="flex items-center gap-1.5 text-sm font-semibold lg:w-24">
@@ -755,8 +990,12 @@ export default function QuanLyDonHang() {
                 <button
                   key={preset.value}
                   type="button"
-                  aria-pressed={datePreset === preset.value}
-                  onClick={() => setDatePreset(preset.value)}
+                  aria-pressed={
+                    datePreset === preset.value
+                  }
+                  onClick={() =>
+                    setDatePreset(preset.value)
+                  }
                   className={chipClass(
                     datePreset === preset.value
                   )}
@@ -770,6 +1009,7 @@ export default function QuanLyDonHang() {
               <div className="flex flex-wrap items-center gap-2 text-sm text-stone-600">
                 <label className="flex items-center gap-2">
                   Từ
+
                   <input
                     type="date"
                     value={dateFrom}
@@ -783,6 +1023,7 @@ export default function QuanLyDonHang() {
 
                 <label className="flex items-center gap-2">
                   đến
+
                   <input
                     type="date"
                     value={dateTo}
@@ -797,7 +1038,7 @@ export default function QuanLyDonHang() {
             )}
           </div>
 
-          {/* Lọc trạng thái */}
+          {/* LỌC TRẠNG THÁI */}
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <span className="text-sm font-semibold lg:w-24">
@@ -809,8 +1050,12 @@ export default function QuanLyDonHang() {
                 <button
                   key={item.value}
                   type="button"
-                  aria-pressed={filter === item.value}
-                  onClick={() => setFilter(item.value)}
+                  aria-pressed={
+                    filter === item.value
+                  }
+                  onClick={() =>
+                    setFilter(item.value)
+                  }
                   className={`${chipClass(
                     filter === item.value
                   )} inline-flex items-center gap-2`}
@@ -843,7 +1088,7 @@ export default function QuanLyDonHang() {
           </div>
         </section>
 
-        {/* Cảnh báo lọc ngày */}
+        {/* CẢNH BÁO LỌC NGÀY */}
 
         {!loading &&
           orders.length > 0 &&
@@ -868,11 +1113,14 @@ export default function QuanLyDonHang() {
 
         {!loading &&
           datePreset !== "all" &&
-          orders.some((order) => !getOrderDate(order)) && (
+          orders.some(
+            (order) => !getOrderDate(order)
+          ) && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               {
-                orders.filter((order) => !getOrderDate(order))
-                  .length
+                orders.filter(
+                  (order) => !getOrderDate(order)
+                ).length
               }{" "}
               đơn không có thông tin ngày nên bị ẩn khi lọc
               theo ngày. API danh sách đơn cần trả thêm trường
@@ -880,14 +1128,16 @@ export default function QuanLyDonHang() {
             </div>
           )}
 
-        {!loading && orders.length === 0 && !message && (
-          <div className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600">
-            API không trả về đơn nào. Mở F12 → Console để kiểm
-            tra dữ liệu API.
-          </div>
-        )}
+        {!loading &&
+          orders.length === 0 &&
+          !message && (
+            <div className="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600">
+              API không trả về đơn nào. Mở F12 → Console để kiểm
+              tra dữ liệu API.
+            </div>
+          )}
 
-        {/* Thống kê */}
+        {/* THỐNG KÊ */}
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
@@ -923,11 +1173,11 @@ export default function QuanLyDonHang() {
           />
         </section>
 
-        {/* Nội dung chính */}
+        {/* NỘI DUNG CHÍNH */}
 
         <section className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.45fr)]">
 
-          {/* Danh sách đơn */}
+          {/* DANH SÁCH ĐƠN */}
 
           <div className="min-w-0 overflow-hidden rounded-2xl border border-[#e9dfd2] bg-white shadow-sm">
             <div className="flex items-center justify-between gap-3 border-b border-[#eee5da] p-5">
@@ -1006,7 +1256,8 @@ export default function QuanLyDonHang() {
                         const progress =
                           getOrderProgress(order);
 
-                        const items = getOrderItems(order);
+                        const items =
+                          getOrderItems(order);
 
                         const count = (status) =>
                           items.filter(
@@ -1031,7 +1282,9 @@ export default function QuanLyDonHang() {
                           <button
                             key={order.id}
                             type="button"
-                            onClick={() => openOrder(order.id)}
+                            onClick={() =>
+                              openOrder(order.id)
+                            }
                             className={`w-full rounded-xl border p-4 text-left transition ${
                               isSelected
                                 ? "border-[#b9956a] bg-[#fbf5eb] shadow-sm ring-1 ring-[#c8a97e]/30"
@@ -1149,9 +1402,12 @@ export default function QuanLyDonHang() {
             </div>
           </div>
 
-          {/* Chi tiết đơn */}
+          {/* CHI TIẾT ĐƠN */}
 
-          <div className="min-w-0 overflow-hidden rounded-2xl border border-[#e9dfd2] bg-white shadow-sm">
+          <div
+            ref={detailRef}
+            className="min-w-0 scroll-mt-24 overflow-hidden rounded-2xl border border-[#e9dfd2] bg-white shadow-sm"
+          >
             {!selected ? (
               <div className="flex min-h-[460px] flex-col items-center justify-center px-6 py-14 text-center">
                 <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-[#f5f1ea] text-[#a67c52]">
@@ -1169,7 +1425,7 @@ export default function QuanLyDonHang() {
               </div>
             ) : (
               <>
-                {/* Thông tin đơn */}
+                {/* THÔNG TIN ĐƠN */}
 
                 <div className="border-b border-[#eee5da] bg-gradient-to-r from-[#fffaf3] to-white p-5 sm:p-6">
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -1210,7 +1466,9 @@ export default function QuanLyDonHang() {
 
                     <button
                       type="button"
-                      onClick={() => openOrder(selected.id)}
+                      onClick={() =>
+                        openOrder(selected.id)
+                      }
                       className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg border border-[#e3d6c6] bg-white px-3 text-xs font-semibold text-[#79563d] transition hover:bg-[#f8f1e7]"
                     >
                       <FiRefreshCw size={14} />
@@ -1243,6 +1501,7 @@ export default function QuanLyDonHang() {
                   <div className="mt-4">
                     <div className="mb-2 flex justify-between text-xs text-stone-500">
                       <span>Tiến độ chế biến</span>
+
                       <span>
                         {getOrderProgress(selected)}%
                       </span>
@@ -1268,7 +1527,7 @@ export default function QuanLyDonHang() {
                   </div>
                 </div>
 
-                {/* Danh sách món */}
+                {/* DANH SÁCH MÓN */}
 
                 <div className="p-5 sm:p-6">
                   <div className="mb-4 flex items-center justify-between gap-3">
@@ -1323,7 +1582,7 @@ export default function QuanLyDonHang() {
                                 </p>
                               )}
 
-                              {/* Món đã hoàn thành: hiện nút xác nhận */}
+                              {/* MÓN HOÀN THÀNH */}
 
                               {item.trang_thai ===
                                 "hoan_thanh" && (
@@ -1366,6 +1625,8 @@ export default function QuanLyDonHang() {
                                 </div>
                               )}
 
+                              {/* MÓN ĐÃ PHỤC VỤ */}
+
                               {item.trang_thai ===
                                 "da_phuc_vu" && (
                                 <div className="mt-3 flex items-center gap-2 rounded-lg border border-stone-200 bg-stone-100 px-3 py-2 text-xs font-medium text-stone-600">
@@ -1375,6 +1636,8 @@ export default function QuanLyDonHang() {
                                 </div>
                               )}
 
+                              {/* MÓN ĐANG CHẾ BIẾN */}
+
                               {item.trang_thai ===
                                 "dang_che_bien" && (
                                 <div className="mt-3 flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">
@@ -1382,6 +1645,8 @@ export default function QuanLyDonHang() {
                                   Nhà bếp đang chế biến món này.
                                 </div>
                               )}
+
+                              {/* MÓN ĐANG CHỜ */}
 
                               {item.trang_thai ===
                                 "cho_che_bien" && (
@@ -1398,7 +1663,7 @@ export default function QuanLyDonHang() {
                   )}
                 </div>
 
-                {/* Tổng tiền */}
+                {/* TỔNG TIỀN */}
 
                 <div className="border-t border-[#eee5da] bg-[#fffaf3] p-5 sm:p-6">
                   <div className="flex items-center justify-between gap-4">

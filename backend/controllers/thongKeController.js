@@ -61,9 +61,26 @@ function toNumber(value) {
 }
 
 // ==============================
+// CHUẨN HÓA NGÀY
+// Đảm bảo ngày luôn có dạng YYYY-MM-DD
+// ==============================
+function chuanHoaNgay(value) {
+  if (value instanceof Date) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  }
+
+  return String(value ?? "").slice(0, 10);
+}
+
+// ==============================
 // API: LẤY THỐNG KÊ
 // GET /api/thong-ke
 // ==============================
+
 exports.getThongKe = async (req, res) => {
   try {
     const today = getTodayVietnam();
@@ -74,9 +91,7 @@ exports.getThongKe = async (req, res) => {
     const den_ngay =
       req.query.den_ngay || today;
 
-    // ==============================
-    // KIỂM TRA NGÀY
-    // ==============================
+    // 1. Kiểm tra ngày
     if (!isValidDate(tu_ngay) || !isValidDate(den_ngay)) {
       return res.status(400).json({
         success: false,
@@ -84,9 +99,7 @@ exports.getThongKe = async (req, res) => {
       });
     }
 
-    // ==============================
-    // KIỂM TRA KHOẢNG NGÀY
-    // ==============================
+    // 2. Kiểm tra khoảng ngày
     if (tu_ngay > den_ngay) {
       return res.status(400).json({
         success: false,
@@ -97,9 +110,7 @@ exports.getThongKe = async (req, res) => {
     const tu_thang = tu_ngay.slice(0, 7);
     const den_thang = getNextMonth(den_ngay);
 
-    // ==============================
-    // LẤY DỮ LIỆU TỪ MODEL
-    // ==============================
+    // 3. Lấy dữ liệu
     const [
       doanhThuNgay,
       doanhThuThang,
@@ -107,49 +118,24 @@ exports.getThongKe = async (req, res) => {
       donHang,
       giaVonTheoNgay,
     ] = await Promise.all([
-      thongKeModel.getDoanhThuNgay(
-        tu_ngay,
-        den_ngay
-      ),
-
-      thongKeModel.getDoanhThuThang(
-        tu_thang,
-        den_thang
-      ),
-
+      thongKeModel.getDoanhThuNgay(tu_ngay, den_ngay),
+      thongKeModel.getDoanhThuThang(tu_thang, den_thang),
       thongKeModel.getMonBanChay(),
-
-      thongKeModel.getDanhSachDonHang(),
-
-      thongKeModel.getLoiNhuanTheoNgay(
-        tu_ngay,
-        den_ngay
-      ),
+      thongKeModel.getDanhSachDonHang(tu_ngay, den_ngay),
+      thongKeModel.getLoiNhuanTheoNgay(tu_ngay, den_ngay),
     ]);
 
-    // ==============================
-    // 1. TỔNG QUAN DOANH THU
-    // LẤY TRỰC TIẾP TỪ VIEW
-    // ==============================
+    // 4. Tổng quan doanh thu
     const tongQuan = doanhThuNgay.reduce(
       (result, row) => {
         result.so_hoa_don += toNumber(row.so_hoa_don);
+        result.tong_tien_hang += toNumber(row.tong_tien_hang);
+        result.tong_giam_gia += toNumber(row.tong_giam_gia);
+        result.tong_thue += toNumber(row.tong_thue);
+        result.doanh_thu += toNumber(row.doanh_thu);
 
-        result.tong_tien_hang += toNumber(
-          row.tong_tien_hang
-        );
-
-        result.tong_giam_gia += toNumber(
-          row.tong_giam_gia
-        );
-
-        result.tong_thue += toNumber(
-          row.tong_thue
-        );
-
-        result.doanh_thu += toNumber(
-          row.doanh_thu
-        );
+        // Phụ thu được bổ sung từ model riêng
+        result.tong_phu_thu += toNumber(row.tong_phu_thu);
 
         return result;
       },
@@ -158,62 +144,44 @@ exports.getThongKe = async (req, res) => {
         tong_tien_hang: 0,
         tong_giam_gia: 0,
         tong_thue: 0,
+        tong_phu_thu: 0,
         doanh_thu: 0,
       }
     );
 
-    // ==============================
-    // 2. TẠO MAP GIÁ VỐN THEO NGÀY
-    // ==============================
+    // 5. Map giá vốn theo ngày
     const mapGiaVon = new Map();
 
     giaVonTheoNgay.forEach((row) => {
-      const ngay = String(row.ngay).slice(0, 10);
-
-      mapGiaVon.set(
-        ngay,
-        toNumber(row.gia_von)
-      );
+      const ngay = chuanHoaNgay(row.ngay);
+      mapGiaVon.set(ngay, toNumber(row.gia_von));
     });
 
-    // ==============================
-    // 3. DOANH THU THUẦN + GIÁ VỐN
-    // DOANH THU THUẦN = TIỀN HÀNG - GIẢM GIÁ
-    // ==============================
+    // 6. Doanh thu thuần và lợi nhuận
     const loiNhuanNgay = doanhThuNgay.map((row) => {
-      const ngay = String(row.ngay).slice(0, 10);
+      const ngay = chuanHoaNgay(row.ngay);
 
       const doanhThuThuan =
         toNumber(row.tong_tien_hang) -
         toNumber(row.tong_giam_gia);
 
-      const giaVon = mapGiaVon.get(ngay) || 0;
+      const giaVon = mapGiaVon.get(ngay) ?? 0;
 
       return {
         ngay,
-
         so_hoa_don: toNumber(row.so_hoa_don),
-
         doanh_thu_thuan: doanhThuThuan,
-
         gia_von: giaVon,
-
         loi_nhuan: doanhThuThuan - giaVon,
       };
     });
 
-    // ==============================
-    // 4. TỔNG QUAN LỢI NHUẬN
-    // ==============================
+    // 7. Tổng quan lợi nhuận
     const tongQuanLoiNhuan = loiNhuanNgay.reduce(
       (result, row) => {
         result.so_hoa_don += row.so_hoa_don;
-
-        result.doanh_thu_thuan +=
-          row.doanh_thu_thuan;
-
+        result.doanh_thu_thuan += row.doanh_thu_thuan;
         result.gia_von += row.gia_von;
-
         result.loi_nhuan += row.loi_nhuan;
 
         return result;
@@ -226,9 +194,7 @@ exports.getThongKe = async (req, res) => {
       }
     );
 
-    // ==============================
-    // 5. TỶ LỆ LỢI NHUẬN
-    // ==============================
+    // 8. Tỷ lệ lợi nhuận
     tongQuanLoiNhuan.ty_le_loi_nhuan =
       tongQuanLoiNhuan.doanh_thu_thuan > 0
         ? Number(
@@ -240,32 +206,21 @@ exports.getThongKe = async (req, res) => {
           )
         : 0;
 
-    // ==============================
-    // 6. TRẢ KẾT QUẢ
-    // ==============================
+    // 9. Trả kết quả
     return res.status(200).json({
       success: true,
-
       message: "Lấy dữ liệu thống kê thành công.",
-
       data: {
         bo_loc: {
           tu_ngay,
           den_ngay,
         },
-
         tong_quan: tongQuan,
-
         tong_quan_loi_nhuan: tongQuanLoiNhuan,
-
         doanh_thu_ngay: doanhThuNgay,
-
         doanh_thu_thang: doanhThuThang,
-
         loi_nhuan_theo_ngay: loiNhuanNgay,
-
         mon_ban_chay: monBanChay,
-
         don_hang: donHang,
       },
     });
@@ -274,9 +229,7 @@ exports.getThongKe = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-
       message: "Không thể lấy dữ liệu thống kê.",
-
       error:
         process.env.NODE_ENV === "development"
           ? error.message

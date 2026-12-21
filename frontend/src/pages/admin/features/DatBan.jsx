@@ -20,12 +20,14 @@ import {
   FiUser,
   FiChevronDown,
   FiDollarSign,
+  FiTrash2,
 } from "react-icons/fi";
 
 import {
   layDanhSachDatBan,
   layChiTietDatBan,
   capNhatTrangThaiDatBan,
+  xoaNhieuDatBan,
 } from "../../../services/datBanService";
 
 // ==========================================
@@ -65,6 +67,21 @@ const formatGio = (value) => {
 
 const formatTien = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + "đ";
+
+// Chuẩn hóa ID
+const layIdDatBan = (item) => {
+  const id = Number(item?.id);
+
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+// Kiểm tra điều kiện xóa
+const duDieuKienXoa = (item) => {
+  return (
+    ["da_huy", "hoan_thanh"].includes(item?.trang_thai) &&
+    layIdDatBan(item) !== null
+  );
+};
 
 // ==========================================
 // TRẠNG THÁI ĐẶT BÀN
@@ -159,21 +176,27 @@ function ThongTinTienCoc({ data }) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <p className="text-xs text-gray-500">Số tiền cần đặt cọc</p>
+          <p className="text-xs text-gray-500">
+            Số tiền cần đặt cọc
+          </p>
           <p className="mt-1 text-lg font-bold text-[#8b6848]">
             {formatTien(tienCoc)}
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-gray-500">Tỷ lệ đặt cọc</p>
+          <p className="text-xs text-gray-500">
+            Tỷ lệ đặt cọc
+          </p>
           <p className="mt-1 font-semibold text-gray-800">
             {Number(data?.phan_tram_coc || 0)}%
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-gray-500">Trạng thái thanh toán</p>
+          <p className="text-xs text-gray-500">
+            Trạng thái thanh toán
+          </p>
           <div className="mt-2">
             <TrangThaiCocBadge
               status={data?.trang_thai_coc}
@@ -184,7 +207,9 @@ function ThongTinTienCoc({ data }) {
 
         {data?.thoi_gian_thanh_toan_coc && (
           <div>
-            <p className="text-xs text-gray-500">Thời gian thanh toán</p>
+            <p className="text-xs text-gray-500">
+              Thời gian thanh toán
+            </p>
             <p className="mt-1 text-sm font-semibold text-emerald-700">
               {formatNgay(data.thoi_gian_thanh_toan_coc)}{" "}
               {formatGio(data.thoi_gian_thanh_toan_coc)}
@@ -229,6 +254,7 @@ function ModalChiTiet({ data, onClose }) {
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             className="rounded-full p-2 text-gray-500 hover:bg-[#f1e8dc]"
           >
@@ -248,7 +274,9 @@ function ModalChiTiet({ data, onClose }) {
             <div className="flex gap-3">
               <FiUser className="mt-1 text-[#a67c52]" size={18} />
               <div>
-                <p className="text-xs text-gray-500">Tên khách hàng</p>
+                <p className="text-xs text-gray-500">
+                  Tên khách hàng
+                </p>
                 <p className="font-semibold text-gray-800">
                   {data.ten_khach || "Chưa có thông tin"}
                 </p>
@@ -258,7 +286,9 @@ function ModalChiTiet({ data, onClose }) {
             <div className="flex gap-3">
               <FiPhone className="mt-1 text-[#a67c52]" size={18} />
               <div>
-                <p className="text-xs text-gray-500">Số điện thoại</p>
+                <p className="text-xs text-gray-500">
+                  Số điện thoại
+                </p>
                 <p className="font-semibold text-gray-800">
                   {data.so_dien_thoai || "--"}
                 </p>
@@ -298,7 +328,9 @@ function ModalChiTiet({ data, onClose }) {
             <div className="flex gap-3">
               <FiUsers className="mt-1 text-[#a67c52]" size={18} />
               <div>
-                <p className="text-xs text-gray-500">Số lượng khách</p>
+                <p className="text-xs text-gray-500">
+                  Số lượng khách
+                </p>
                 <p className="font-semibold text-gray-800">
                   {data.so_nguoi || 0} người
                 </p>
@@ -392,6 +424,7 @@ function ModalChiTiet({ data, onClose }) {
 
         <div className="border-t border-[#eee4d8] p-5 text-right">
           <button
+            type="button"
             onClick={onClose}
             className="rounded-xl bg-[#5c4033] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#765440]"
           >
@@ -419,6 +452,10 @@ export default function QuanLyDatBan() {
   // PHÂN TRANG
   const [trangHienTai, setTrangHienTai] = useState(1);
   const [soLuongMoiTrang, setSoLuongMoiTrang] = useState(10);
+
+  // XÓA NHIỀU
+  const [danhSachDaChon, setDanhSachDaChon] = useState([]);
+  const [dangXoaNhieu, setDangXoaNhieu] = useState(false);
 
   // ==========================================
   // TẢI DANH SÁCH
@@ -472,6 +509,8 @@ export default function QuanLyDatBan() {
         thoi_gian_thanh_toan_coc:
           itemMoi.thoi_gian_thanh_toan_coc,
       }));
+    } else {
+      setChiTiet(null);
     }
   }, [danhSach, chiTiet?.id]);
 
@@ -557,17 +596,167 @@ export default function QuanLyDatBan() {
     danhSachLoc.length
   );
 
-  // Tìm kiếm, lọc hoặc đổi số lượng thì về trang đầu
   useEffect(() => {
     setTrangHienTai(1);
   }, [tuKhoa, boLoc, soLuongMoiTrang]);
 
-  // Đảm bảo trang hiện tại luôn hợp lệ
   useEffect(() => {
     if (trangHienTai > Math.max(1, tongSoTrang)) {
       setTrangHienTai(Math.max(1, tongSoTrang));
     }
   }, [trangHienTai, tongSoTrang]);
+
+  // ==========================================
+  // CHỌN NHIỀU ĐẶT BÀN
+  // ==========================================
+
+  // Chỉ lấy ID hợp lệ của đơn đủ điều kiện trên trang hiện tại
+  const idsTrangHienTai = useMemo(
+    () =>
+      danhSachPhanTrang
+        .filter(duDieuKienXoa)
+        .map(layIdDatBan)
+        .filter((id) => id !== null)
+        .map(String),
+    [danhSachPhanTrang]
+  );
+
+  // Kiểm tra tất cả đã được chọn
+  const tatCaTrangDuocChon =
+    idsTrangHienTai.length > 0 &&
+    idsTrangHienTai.every((id) =>
+      danhSachDaChon.includes(id)
+    );
+
+  // Kiểm tra chọn một phần để hiển thị indeterminate
+  const motPhanTrangDuocChon =
+    idsTrangHienTai.some((id) =>
+      danhSachDaChon.includes(id)
+    );
+
+  // Chọn hoặc bỏ chọn một đơn
+  const chonMotDatBan = (id, checked) => {
+    const idNumber = Number(id);
+
+    if (
+      !Number.isSafeInteger(idNumber) ||
+      idNumber <= 0 ||
+      dangXoaNhieu
+    ) {
+      return;
+    }
+
+    const normalizedId = String(idNumber);
+
+    setDanhSachDaChon((prev) =>
+      checked
+        ? [...new Set([...prev, normalizedId])]
+        : prev.filter((item) => item !== normalizedId)
+    );
+  };
+
+  // Chọn hoặc bỏ chọn tất cả trên trang hiện tại
+  const chonTatCaTrang = () => {
+    if (dangXoaNhieu || idsTrangHienTai.length === 0) {
+      return;
+    }
+
+    if (tatCaTrangDuocChon) {
+      setDanhSachDaChon((prev) =>
+        prev.filter((id) => !idsTrangHienTai.includes(id))
+      );
+    } else {
+      setDanhSachDaChon((prev) =>
+        [...new Set([...prev, ...idsTrangHienTai])]
+      );
+    }
+  };
+
+  // Loại bỏ ID không còn tồn tại hoặc không còn đủ điều kiện
+  useEffect(() => {
+    const idsHopLe = new Set(
+      danhSach
+        .filter(duDieuKienXoa)
+        .map(layIdDatBan)
+        .filter((id) => id !== null)
+        .map(String)
+    );
+
+    setDanhSachDaChon((prev) =>
+      prev.filter((id) => idsHopLe.has(id))
+    );
+  }, [danhSach]);
+
+  // ==========================================
+  // XÓA NHIỀU ĐẶT BÀN
+  // ==========================================
+
+  const xuLyXoaNhieu = async () => {
+    if (!danhSachDaChon.length || dangXoaNhieu) return;
+
+    const soLuong = danhSachDaChon.length;
+
+    const dongY = window.confirm(
+      `Bạn có chắc chắn muốn xóa ${soLuong} đơn đặt bàn đã chọn?\n\nChỉ những đơn đã hủy hoặc hoàn thành mới đủ điều kiện xóa. Dữ liệu có giao dịch liên quan sẽ được giữ lại.`
+    );
+
+    if (!dongY) return;
+
+    try {
+      setDangXoaNhieu(true);
+      setLoi("");
+
+      const ids = danhSachDaChon
+        .map(Number)
+        .filter(
+          (id) => Number.isSafeInteger(id) && id > 0
+        );
+
+      if (ids.length === 0) {
+        throw new Error("Không có ID đặt bàn hợp lệ để xóa.");
+      }
+
+      const result = await xoaNhieuDatBan(ids);
+
+      const ketQua = result?.data?.ketQua || [];
+
+      const idsDaXoa = ketQua
+        .filter((item) => item.success)
+        .map((item) => String(item.id));
+
+      setDanhSach((prev) =>
+        prev.filter(
+          (item) => !idsDaXoa.includes(String(layIdDatBan(item)))
+        )
+      );
+
+      setDanhSachDaChon((prev) =>
+        prev.filter((id) => !idsDaXoa.includes(id))
+      );
+
+      const daXoa = Number(result?.data?.daXoa || 0);
+      const thatBai = Number(result?.data?.thatBai || 0);
+
+      if (thatBai > 0) {
+        const lyDo = ketQua
+          .filter((item) => !item.success)
+          .map((item) => `${item.id}: ${item.message}`)
+          .join("\n");
+
+        window.alert(
+          `Đã xóa ${daXoa}/${soLuong} đơn đặt bàn.\n\n${thatBai} đơn không thể xóa:\n${lyDo}`
+        );
+      } else {
+        window.alert(`Đã xóa thành công ${daXoa} đơn đặt bàn.`);
+      }
+
+      await taiDanhSach(false);
+    } catch (error) {
+      setLoi(error.message || "Không thể xóa đặt bàn đã chọn.");
+    } finally {
+      setDangXoaNhieu(false);
+    }
+  };
 
   // ==========================================
   // XEM CHI TIẾT
@@ -656,8 +845,9 @@ export default function QuanLyDatBan() {
           </div>
 
           <button
+            type="button"
             onClick={() => taiDanhSach()}
-            disabled={dangTai}
+            disabled={dangTai || dangXoaNhieu}
             className="flex items-center gap-2 rounded-xl border border-[#d9c7b3] bg-white px-4 py-3 text-sm font-semibold text-[#76563b] shadow-sm transition hover:bg-[#fffaf3] disabled:opacity-60"
           >
             <FiRefreshCw
@@ -745,10 +935,9 @@ export default function QuanLyDatBan() {
                   />
 
                   <input
+                    type="text"
                     value={tuKhoa}
-                    onChange={(e) =>
-                      setTuKhoa(e.target.value)
-                    }
+                    onChange={(e) => setTuKhoa(e.target.value)}
                     placeholder="Tìm mã, tên, số điện thoại..."
                     className="w-full rounded-xl border border-[#e7ded3] py-3 pl-10 pr-4 text-sm outline-none transition focus:border-[#a67c52] sm:w-72"
                   />
@@ -757,30 +946,70 @@ export default function QuanLyDatBan() {
                 <div className="relative">
                   <select
                     value={boLoc}
-                    onChange={(e) =>
-                      setBoLoc(e.target.value)
-                    }
+                    onChange={(e) => setBoLoc(e.target.value)}
                     className="w-full appearance-none rounded-xl border border-[#e7ded3] bg-white py-3 pl-4 pr-10 text-sm outline-none focus:border-[#a67c52]"
                   >
-                    <option value="tat_ca">
-                      Tất cả trạng thái
-                    </option>
-                    <option value="cho_xac_nhan">
-                      Chờ xác nhận
-                    </option>
-                    <option value="da_xac_nhan">
-                      Đã xác nhận
-                    </option>
-                    <option value="da_huy">
-                      Đã hủy
-                    </option>
-                    <option value="hoan_thanh">
-                      Hoàn thành
-                    </option>
+                    <option value="tat_ca">Tất cả trạng thái</option>
+                    <option value="cho_xac_nhan">Chờ xác nhận</option>
+                    <option value="da_xac_nhan">Đã xác nhận</option>
+                    <option value="da_huy">Đã hủy</option>
+                    <option value="hoan_thanh">Hoàn thành</option>
                   </select>
 
                   <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 </div>
+              </div>
+            </div>
+
+            {/* THANH XÓA NHIỀU */}
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#eee4d8] bg-[#fffaf3] p-3">
+              <div className="flex items-center gap-2 text-sm text-[#76563b]">
+                <span>
+                  Đã chọn{" "}
+                  <strong className="text-[#5c4033]">
+                    {danhSachDaChon.length}
+                  </strong>{" "}
+                  đơn đặt bàn
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="hidden text-xs text-gray-500 sm:inline">
+                  Chỉ xóa đơn đã hủy hoặc hoàn thành
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setDanhSachDaChon([])}
+                  disabled={
+                    danhSachDaChon.length === 0 ||
+                    dangXoaNhieu
+                  }
+                  className="rounded-lg border border-[#d9c7b3] bg-white px-3 py-2 text-sm font-medium text-[#76563b] transition hover:bg-[#f5eee5] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Bỏ chọn
+                </button>
+
+                <button
+                  type="button"
+                  onClick={xuLyXoaNhieu}
+                  disabled={
+                    danhSachDaChon.length === 0 ||
+                    dangXoaNhieu
+                  }
+                  className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {dangXoaNhieu ? (
+                    <FiRefreshCw className="animate-spin" />
+                  ) : (
+                    <FiTrash2 />
+                  )}
+
+                  {dangXoaNhieu
+                    ? "Đang xóa..."
+                    : `Xóa đã chọn (${danhSachDaChon.length})`}
+                </button>
               </div>
             </div>
           </div>
@@ -793,6 +1022,7 @@ export default function QuanLyDatBan() {
               <span>{loi}</span>
 
               <button
+                type="button"
                 onClick={() => taiDanhSach()}
                 className="ml-auto font-semibold underline"
               >
@@ -804,9 +1034,31 @@ export default function QuanLyDatBan() {
           {/* BẢNG */}
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1300px] text-left">
+            <table className="w-full min-w-[1350px] text-left">
               <thead>
                 <tr className="bg-[#faf6f0] text-xs uppercase tracking-wide text-[#8b7158]">
+                  <th className="w-14 px-5 py-4 text-center">
+                    <input
+                      type="checkbox"
+                      checked={tatCaTrangDuocChon}
+                      ref={(element) => {
+                        if (element) {
+                          element.indeterminate =
+                            motPhanTrangDuocChon &&
+                            !tatCaTrangDuocChon;
+                        }
+                      }}
+                      onChange={chonTatCaTrang}
+                      disabled={
+                        idsTrangHienTai.length === 0 ||
+                        dangXoaNhieu
+                      }
+                      title="Chọn tất cả đơn đủ điều kiện trên trang này"
+                      aria-label="Chọn tất cả đơn đủ điều kiện trên trang này"
+                      className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[#8b654b] disabled:cursor-not-allowed disabled:opacity-40"
+                    />
+                  </th>
+
                   <th className="px-5 py-4">Mã đặt bàn</th>
                   <th className="px-5 py-4">Khách hàng</th>
                   <th className="px-5 py-4">Thời gian</th>
@@ -823,7 +1075,7 @@ export default function QuanLyDatBan() {
                 {dangTai ? (
                   <tr>
                     <td
-                      colSpan="9"
+                      colSpan="10"
                       className="py-16 text-center text-gray-500"
                     >
                       <FiRefreshCw
@@ -835,10 +1087,7 @@ export default function QuanLyDatBan() {
                   </tr>
                 ) : danhSachLoc.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan="9"
-                      className="py-16 text-center"
-                    >
+                    <td colSpan="10" className="py-16 text-center">
                       <FiClipboard
                         className="mx-auto mb-3 text-gray-300"
                         size={38}
@@ -854,153 +1103,208 @@ export default function QuanLyDatBan() {
                     </td>
                   </tr>
                 ) : (
-                  danhSachPhanTrang.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="transition hover:bg-[#fffdf9]"
-                    >
-                      <td className="px-5 py-4">
-                        <p className="font-bold text-[#8b6848]">
-                          {item.ma_dat_ban || `DB${item.id}`}
-                        </p>
-                      </td>
+                  danhSachPhanTrang.map((item) => {
+                    const id = layIdDatBan(item);
+                    const duocChon = duDieuKienXoa(item);
 
-                      <td className="px-5 py-4">
-                        <p className="font-semibold text-gray-800">
-                          {item.ten_khach || "Khách hàng"}
-                        </p>
+                    const daChon =
+                      duocChon &&
+                      danhSachDaChon.includes(String(id));
 
-                        <p className="mt-1 flex items-center gap-1 text-xs text-gray-500">
-                          <FiPhone size={12} />
-                          {item.so_dien_thoai || "--"}
-                        </p>
-                      </td>
+                    return (
+                      <tr
+                        key={item.id}
+                        className={`transition ${
+                          daChon
+                            ? "bg-[#fff8ed]"
+                            : "hover:bg-[#fffdf9]"
+                        }`}
+                      >
+                        {/* CHECKBOX GIỐNG DONHANG.JSX */}
 
-                      <td className="px-5 py-4">
-                        <p className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                          <FiCalendar className="text-[#a67c52]" />
-                          {formatNgay(item.thoi_gian_dat)}
-                        </p>
+                        <td className="px-5 py-4 text-center">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(daChon)}
+                            onChange={(e) =>
+                              chonMotDatBan(
+                                id,
+                                e.target.checked
+                              )
+                            }
+                            disabled={
+                              !duocChon || dangXoaNhieu
+                            }
+                            title={
+                              duocChon
+                                ? "Chọn đơn đặt bàn này"
+                                : "Chỉ có thể chọn đơn đã hủy hoặc hoàn thành có ID hợp lệ"
+                            }
+                            aria-label={`Chọn ${item.ma_dat_ban || `DB${item.id}`}`}
+                            className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[#8b654b] disabled:cursor-not-allowed disabled:opacity-30"
+                          />
+                        </td>
 
-                        <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
-                          <FiClock />
-                          {formatGio(item.thoi_gian_dat)}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span className="flex items-center gap-2 text-sm text-gray-700">
-                          <FiUsers className="text-[#a67c52]" />
-                          {item.so_nguoi || 0} người
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <p className="text-sm font-medium text-gray-700">
-                          {item.ten_khu_vuc || "Chưa chọn"}
-                        </p>
-
-                        <p className="mt-1 text-xs text-gray-500">
-                          {item.ma_ban || "Chưa xếp bàn"}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <TrangThaiBadge
-                          status={item.trang_thai}
-                        />
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <p className="font-bold text-[#8b6848]">
-                          {formatTien(item.tien_coc)}
-                        </p>
-
-                        {Number(item.tien_coc || 0) > 0 && (
-                          <p className="mt-1 text-xs text-gray-500">
-                            {Number(item.phan_tram_coc || 0)}% giá trị món
+                        <td className="px-5 py-4">
+                          <p className="font-bold text-[#8b6848]">
+                            {item.ma_dat_ban || `DB${item.id}`}
                           </p>
-                        )}
-                      </td>
+                        </td>
 
-                      <td className="px-5 py-4">
-                        <TrangThaiCocBadge
-                          status={item.trang_thai_coc}
-                          tienCoc={item.tien_coc}
-                        />
+                        <td className="px-5 py-4">
+                          <p className="font-semibold text-gray-800">
+                            {item.ten_khach || "Khách hàng"}
+                          </p>
 
-                        {item.trang_thai_coc === "da_thanh_toan" &&
-                          item.thoi_gian_thanh_toan_coc && (
+                          <p className="mt-1 flex items-center gap-1 text-xs text-gray-500">
+                            <FiPhone size={12} />
+                            {item.so_dien_thoai || "--"}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <p className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                            <FiCalendar className="text-[#a67c52]" />
+                            {formatNgay(item.thoi_gian_dat)}
+                          </p>
+
+                          <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                            <FiClock />
+                            {formatGio(item.thoi_gian_dat)}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="flex items-center gap-2 text-sm text-gray-700">
+                            <FiUsers className="text-[#a67c52]" />
+                            {item.so_nguoi || 0} người
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <p className="text-sm font-medium text-gray-700">
+                            {item.ten_khu_vuc || "Chưa chọn"}
+                          </p>
+
+                          <p className="mt-1 text-xs text-gray-500">
+                            {item.ma_ban || "Chưa xếp bàn"}
+                          </p>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <TrangThaiBadge
+                            status={item.trang_thai}
+                          />
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <p className="font-bold text-[#8b6848]">
+                            {formatTien(item.tien_coc)}
+                          </p>
+
+                          {Number(item.tien_coc || 0) > 0 && (
                             <p className="mt-1 text-xs text-gray-500">
-                              {formatNgay(
-                                item.thoi_gian_thanh_toan_coc
-                              )}{" "}
-                              {formatGio(
-                                item.thoi_gian_thanh_toan_coc
-                              )}
+                              {Number(item.phan_tram_coc || 0)}% giá trị món
                             </p>
                           )}
-                      </td>
+                        </td>
 
-                      <td className="px-5 py-4">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            title="Xem chi tiết"
-                            onClick={() => xemChiTiet(item)}
-                            className="rounded-lg bg-[#f5eee5] p-2 text-[#8b6848] transition hover:bg-[#eadac8]"
-                          >
-                            <FiEye size={17} />
-                          </button>
+                        <td className="px-5 py-4">
+                          <TrangThaiCocBadge
+                            status={item.trang_thai_coc}
+                            tienCoc={item.tien_coc}
+                          />
 
-                          {item.trang_thai === "cho_xac_nhan" && (
-                            <>
-                              <button
-                                title="Xác nhận"
-                                disabled={dangXuLy === item.id}
-                                onClick={() =>
-                                  xuLyTrangThai(
-                                    item,
-                                    "da_xac_nhan"
-                                  )
-                                }
-                                className="rounded-lg bg-emerald-50 p-2 text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50"
-                              >
-                                <FiCheckCircle size={17} />
-                              </button>
+                          {item.trang_thai_coc === "da_thanh_toan" &&
+                            item.thoi_gian_thanh_toan_coc && (
+                              <p className="mt-1 text-xs text-gray-500">
+                                {formatNgay(
+                                  item.thoi_gian_thanh_toan_coc
+                                )}{" "}
+                                {formatGio(
+                                  item.thoi_gian_thanh_toan_coc
+                                )}
+                              </p>
+                            )}
+                        </td>
 
-                              <button
-                                title="Hủy đặt bàn"
-                                disabled={dangXuLy === item.id}
-                                onClick={() =>
-                                  xuLyTrangThai(
-                                    item,
-                                    "da_huy"
-                                  )
-                                }
-                                className="rounded-lg bg-red-50 p-2 text-red-600 transition hover:bg-red-100 disabled:opacity-50"
-                              >
-                                <FiXCircle size={17} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              title="Xem chi tiết"
+                              onClick={() => xemChiTiet(item)}
+                              className="rounded-lg bg-[#f5eee5] p-2 text-[#8b6848] transition hover:bg-[#eadac8]"
+                            >
+                              <FiEye size={17} />
+                            </button>
+
+                            {item.trang_thai === "cho_xac_nhan" && (
+                              <>
+                                <button
+                                  type="button"
+                                  title="Xác nhận"
+                                  disabled={dangXuLy === item.id}
+                                  onClick={() =>
+                                    xuLyTrangThai(
+                                      item,
+                                      "da_xac_nhan"
+                                    )
+                                  }
+                                  className="rounded-lg bg-emerald-50 p-2 text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50"
+                                >
+                                  <FiCheckCircle size={17} />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  title="Hủy đặt bàn"
+                                  disabled={dangXuLy === item.id}
+                                  onClick={() =>
+                                    xuLyTrangThai(
+                                      item,
+                                      "da_huy"
+                                    )
+                                  }
+                                  className="rounded-lg bg-red-50 p-2 text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                                >
+                                  <FiXCircle size={17} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
 
-          {/* ==========================================
-              PHÂN TRANG
-          ========================================== */}
+          {/* GHI CHÚ CHECKBOX */}
+
+          <div className="border-t border-[#eee4d8] bg-[#fffdfa] px-5 py-3">
+            <p className="text-xs text-gray-500">
+              <span className="font-semibold text-[#8b654b]">
+                Lưu ý:
+              </span>{" "}
+              Checkbox chỉ khả dụng với đơn đặt bàn có trạng thái{" "}
+              <span className="font-semibold text-[#8b654b]">
+                Đã hủy
+              </span>{" "}
+              hoặc{" "}
+              <span className="font-semibold text-[#8b654b]">
+                Hoàn thành
+              </span>
+              , đồng thời phải có ID hợp lệ.
+            </p>
+          </div>
+
+          {/* PHÂN TRANG */}
 
           {!dangTai && danhSachLoc.length > 0 && (
             <div className="flex flex-col gap-4 border-t border-[#eee4d8] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-
-              {/* THÔNG TIN SỐ LƯỢNG */}
-
               <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
                 <span>
                   Hiển thị{" "}
@@ -1020,9 +1324,7 @@ export default function QuanLyDatBan() {
                   <select
                     value={soLuongMoiTrang}
                     onChange={(e) => {
-                      setSoLuongMoiTrang(
-                        Number(e.target.value)
-                      );
+                      setSoLuongMoiTrang(Number(e.target.value));
                       setTrangHienTai(1);
                     }}
                     className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#5c4033] outline-none focus:border-[#a67c52]"
@@ -1036,12 +1338,10 @@ export default function QuanLyDatBan() {
                 </div>
               </div>
 
-              {/* ĐIỀU HƯỚNG TRANG */}
-
               {tongSoTrang > 1 && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
-
                   <button
+                    type="button"
                     onClick={() => setTrangHienTai(1)}
                     disabled={trangHienTai === 1}
                     title="Trang đầu"
@@ -1051,6 +1351,7 @@ export default function QuanLyDatBan() {
                   </button>
 
                   <button
+                    type="button"
                     onClick={() =>
                       setTrangHienTai((prev) =>
                         Math.max(1, prev - 1)
@@ -1093,10 +1394,9 @@ export default function QuanLyDatBan() {
                         </span>
                       ) : (
                         <button
+                          type="button"
                           key={page}
-                          onClick={() =>
-                            setTrangHienTai(page)
-                          }
+                          onClick={() => setTrangHienTai(page)}
                           className={`min-w-10 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
                             trangHienTai === page
                               ? "border-[#5c4033] bg-[#5c4033] text-white shadow-sm"
@@ -1109,6 +1409,7 @@ export default function QuanLyDatBan() {
                     )}
 
                   <button
+                    type="button"
                     onClick={() =>
                       setTrangHienTai((prev) =>
                         Math.min(tongSoTrang, prev + 1)
@@ -1121,9 +1422,8 @@ export default function QuanLyDatBan() {
                   </button>
 
                   <button
-                    onClick={() =>
-                      setTrangHienTai(tongSoTrang)
-                    }
+                    type="button"
+                    onClick={() => setTrangHienTai(tongSoTrang)}
                     disabled={trangHienTai === tongSoTrang}
                     title="Trang cuối"
                     className="rounded-lg border border-[#e7ded3] bg-white px-3 py-2 text-sm font-medium text-[#76563b] transition hover:bg-[#fffaf3] disabled:cursor-not-allowed disabled:opacity-40"

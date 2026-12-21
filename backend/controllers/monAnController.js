@@ -1,5 +1,6 @@
 
 const MonAnModel = require("../models/monAnModel");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const STATUSES = [
   "dang_ban",
@@ -73,10 +74,16 @@ function validate(data) {
 }
 
 const MonAnController = {
+  // ==========================================
+  // LẤY DANH SÁCH MÓN ĂN
+  // ==========================================
   async getAll(req, res) {
     try {
-      const { search = "", danh_muc_id = "", trang_thai = "" } =
-        req.query;
+      const {
+        search = "",
+        danh_muc_id = "",
+        trang_thai = "",
+      } = req.query;
 
       if (
         danh_muc_id !== "" &&
@@ -102,16 +109,23 @@ const MonAnController = {
         trang_thai,
       });
 
-      res.json({ success: true, data });
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
       console.error("Lấy danh sách món ăn:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể lấy danh sách món ăn.",
       });
     }
   },
 
+  // ==========================================
+  // LẤY CHI TIẾT MÓN ĂN
+  // ==========================================
   async getById(req, res) {
     try {
       const id = Number(req.params.id);
@@ -132,16 +146,23 @@ const MonAnController = {
         });
       }
 
-      res.json({ success: true, data });
+      return res.json({
+        success: true,
+        data,
+      });
     } catch (error) {
       console.error("Lấy chi tiết món ăn:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể lấy thông tin món ăn.",
       });
     }
   },
 
+  // ==========================================
+  // THÊM MÓN ĂN
+  // ==========================================
   async create(req, res) {
     try {
       const errorMessage = validate(req.body);
@@ -169,29 +190,52 @@ const MonAnController = {
         });
       }
 
-      if (!(await MonAnModel.categoryExists(data.danh_muc_id))) {
+      if (
+        !(await MonAnModel.categoryExists(data.danh_muc_id))
+      ) {
         return res.status(400).json({
           success: false,
-          message: "Danh mục không tồn tại hoặc đã ngừng hoạt động.",
+          message:
+            "Danh mục không tồn tại hoặc đã ngừng hoạt động.",
         });
       }
 
       const result = await MonAnModel.create(data);
 
-      res.status(201).json({
+      // Lấy ID món ăn vừa tạo
+      const monAnId =
+        result?.id ??
+        result?.mon_an_id ??
+        result?.insertId ??
+        null;
+
+      // Ghi nhật ký
+      await ghiNhatKy(
+        req,
+        "THEM_MOI",
+        "MON_AN",
+        monAnId,
+        `Thêm món ăn ${data.ten}`
+      );
+
+      return res.status(201).json({
         success: true,
         message: "Thêm món ăn thành công.",
         data: result,
       });
     } catch (error) {
       console.error("Thêm món ăn:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể thêm món ăn.",
       });
     }
   },
 
+  // ==========================================
+  // CẬP NHẬT MÓN ĂN
+  // ==========================================
   async update(req, res) {
     try {
       const id = Number(req.params.id);
@@ -246,26 +290,40 @@ const MonAnController = {
       ) {
         return res.status(400).json({
           success: false,
-          message: "Danh mục không tồn tại hoặc đã ngừng hoạt động.",
+          message:
+            "Danh mục không tồn tại hoặc đã ngừng hoạt động.",
         });
       }
 
       const result = await MonAnModel.update(id, data);
 
-      res.json({
+      // Ghi nhật ký
+      await ghiNhatKy(
+        req,
+        "CAP_NHAT",
+        "MON_AN",
+        id,
+        `Cập nhật món ăn ${current.ten} thành ${data.ten}`
+      );
+
+      return res.json({
         success: true,
         message: "Cập nhật món ăn thành công.",
         data: result,
       });
     } catch (error) {
       console.error("Cập nhật món ăn:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Không thể cập nhật món ăn.",
       });
     }
   },
 
+  // ==========================================
+  // XÓA MÓN ĂN
+  // ==========================================
   async delete(req, res) {
     try {
       const id = Number(req.params.id);
@@ -295,14 +353,26 @@ const MonAnController = {
         });
       }
 
-      res.json({
+      // Ghi nhật ký sau khi xóa thành công
+      await ghiNhatKy(
+        req,
+        "XOA",
+        "MON_AN",
+        id,
+        `Xóa món ăn ${current.ten}`
+      );
+
+      return res.json({
         success: true,
         message: "Xóa món ăn thành công.",
       });
     } catch (error) {
       console.error("Xóa món ăn:", error);
 
-      if (error.code === "ER_ROW_IS_REFERENCED_2") {
+      if (
+        error.code === "ER_ROW_IS_REFERENCED_2" ||
+        error.code === "ER_ROW_IS_REFERENCED"
+      ) {
         return res.status(409).json({
           success: false,
           message:
@@ -310,7 +380,7 @@ const MonAnController = {
         });
       }
 
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: "Không thể xóa món ăn.",
       });

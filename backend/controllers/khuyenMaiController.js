@@ -1,4 +1,5 @@
 const KhuyenMai = require("../models/khuyenMaiModel");
+const ghiNhatKy = require("../utils/ghiNhatKy");
 
 const TRANG_THAI_HOP_LE = [
   "nhap",
@@ -6,6 +7,11 @@ const TRANG_THAI_HOP_LE = [
   "tam_dung",
   "het_han",
   "da_huy",
+];
+
+const LOAI_DIEU_KIEN_HOP_LE = [
+  "don_hang",
+  "chi_tieu_tich_luy",
 ];
 
 const isValidId = (id) =>
@@ -39,10 +45,7 @@ const validateData = (data) => {
     return "Tên khuyến mãi tối đa 150 ký tự.";
   }
 
-  if (
-    data.mo_ta != null &&
-    String(data.mo_ta).length > 255
-  ) {
+  if (data.mo_ta != null && String(data.mo_ta).length > 255) {
     return "Mô tả tối đa 255 ký tự.";
   }
 
@@ -64,6 +67,7 @@ const validateData = (data) => {
     "giam_toi_da",
     "don_toi_thieu",
     "gioi_han_su_dung",
+    "chi_tieu_tich_luy_toi_thieu",
   ];
 
   for (const field of numericFields) {
@@ -94,6 +98,24 @@ const validateData = (data) => {
     data.giam_toi_da !== ""
   ) {
     return "Không nhập giảm tối đa khi giảm theo số tiền cố định.";
+  }
+
+  const loaiDieuKien = data.loai_dieu_kien || "don_hang";
+
+  if (!LOAI_DIEU_KIEN_HOP_LE.includes(loaiDieuKien)) {
+    return "Loại điều kiện khuyến mãi không hợp lệ.";
+  }
+
+  if (
+    loaiDieuKien === "chi_tieu_tich_luy" &&
+    (
+      data.chi_tieu_tich_luy_toi_thieu === undefined ||
+      data.chi_tieu_tich_luy_toi_thieu === null ||
+      data.chi_tieu_tich_luy_toi_thieu === "" ||
+      Number(data.chi_tieu_tich_luy_toi_thieu) <= 0
+    )
+  ) {
+    return "Vui lòng nhập mức chi tiêu tích lũy tối thiểu lớn hơn 0.";
   }
 
   const start = new Date(data.bat_dau);
@@ -133,7 +155,8 @@ const handleError = (res, error) => {
   ) {
     return res.status(400).json({
       success: false,
-      message: "Lỗi liên kết dữ liệu. Hãy kiểm tra nhân viên hoặc dữ liệu đang sử dụng khuyến mãi.",
+      message:
+        "Lỗi liên kết dữ liệu. Hãy kiểm tra nhân viên hoặc dữ liệu đang sử dụng khuyến mãi.",
     });
   }
 
@@ -143,6 +166,10 @@ const handleError = (res, error) => {
     detail: error.sqlMessage || error.message,
   });
 };
+
+// ======================================================
+// LẤY DANH SÁCH
+// ======================================================
 
 exports.getAll = async (req, res) => {
   try {
@@ -156,6 +183,10 @@ exports.getAll = async (req, res) => {
     return handleError(res, error);
   }
 };
+
+// ======================================================
+// LẤY CHI TIẾT
+// ======================================================
 
 exports.getById = async (req, res) => {
   try {
@@ -181,6 +212,10 @@ exports.getById = async (req, res) => {
   }
 };
 
+// ======================================================
+// THÊM KHUYẾN MÃI
+// ======================================================
+
 exports.create = async (req, res) => {
   try {
     const errorMessage = validateData(req.body || {});
@@ -192,12 +227,33 @@ exports.create = async (req, res) => {
       });
     }
 
-    const data = await KhuyenMai.create({
+    const payload = {
       ...req.body,
       ma: String(req.body.ma).trim(),
       ten: String(req.body.ten).trim(),
+      loai_dieu_kien: req.body.loai_dieu_kien || "don_hang",
+      chi_tieu_tich_luy_toi_thieu:
+        req.body.loai_dieu_kien === "chi_tieu_tich_luy"
+          ? Number(req.body.chi_tieu_tich_luy_toi_thieu)
+          : null,
       trang_thai: req.body.trang_thai || "nhap",
-    });
+    };
+
+    const data = await KhuyenMai.create(payload);
+
+    const khuyenMaiId =
+      data?.id ??
+      data?.khuyen_mai_id ??
+      data?.insertId ??
+      null;
+
+    await ghiNhatKy(
+      req,
+      "THEM_MOI",
+      "KHUYEN_MAI",
+      khuyenMaiId,
+      `Thêm khuyến mãi ${payload.ma} - ${payload.ten}`
+    );
 
     return res.status(201).json({
       success: true,
@@ -209,6 +265,10 @@ exports.create = async (req, res) => {
   }
 };
 
+// ======================================================
+// CẬP NHẬT KHUYẾN MÃI
+// ======================================================
+
 exports.update = async (req, res) => {
   try {
     if (!isValidId(req.params.id)) {
@@ -218,7 +278,8 @@ exports.update = async (req, res) => {
       });
     }
 
-    const oldData = await KhuyenMai.getById(req.params.id);
+    const id = Number(req.params.id);
+    const oldData = await KhuyenMai.getById(id);
 
     if (!oldData) {
       return res.status(404).json({
@@ -236,12 +297,27 @@ exports.update = async (req, res) => {
       });
     }
 
-    const data = await KhuyenMai.update(req.params.id, {
+    const payload = {
       ...req.body,
       ma: String(req.body.ma).trim(),
       ten: String(req.body.ten).trim(),
+      loai_dieu_kien: req.body.loai_dieu_kien || "don_hang",
+      chi_tieu_tich_luy_toi_thieu:
+        req.body.loai_dieu_kien === "chi_tieu_tich_luy"
+          ? Number(req.body.chi_tieu_tich_luy_toi_thieu)
+          : null,
       trang_thai: req.body.trang_thai || "nhap",
-    });
+    };
+
+    const data = await KhuyenMai.update(id, payload);
+
+    await ghiNhatKy(
+      req,
+      "CAP_NHAT",
+      "KHUYEN_MAI",
+      id,
+      `Cập nhật khuyến mãi ${oldData.ma} - ${oldData.ten} thành ${payload.ma} - ${payload.ten}`
+    );
 
     return res.json({
       success: true,
@@ -253,6 +329,10 @@ exports.update = async (req, res) => {
   }
 };
 
+// ======================================================
+// XÓA KHUYẾN MÃI
+// ======================================================
+
 exports.remove = async (req, res) => {
   try {
     if (!isValidId(req.params.id)) {
@@ -262,7 +342,8 @@ exports.remove = async (req, res) => {
       });
     }
 
-    const oldData = await KhuyenMai.getById(req.params.id);
+    const id = Number(req.params.id);
+    const oldData = await KhuyenMai.getById(id);
 
     if (!oldData) {
       return res.status(404).json({
@@ -271,7 +352,15 @@ exports.remove = async (req, res) => {
       });
     }
 
-    await KhuyenMai.delete(req.params.id);
+    await KhuyenMai.delete(id);
+
+    await ghiNhatKy(
+      req,
+      "XOA",
+      "KHUYEN_MAI",
+      id,
+      `Xóa khuyến mãi ${oldData.ma} - ${oldData.ten}`
+    );
 
     return res.json({
       success: true,
