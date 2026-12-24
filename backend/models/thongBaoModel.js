@@ -1,7 +1,10 @@
-
 const db = require("../config/database");
 
-// Kiểm tra loại thông báo có đang được bật không
+// =====================================================
+// 1. KIỂM TRA CẤU HÌNH THÔNG BÁO
+// =====================================================
+
+// Kiểm tra loại thông báo có đang được bật không.
 async function isEnabled(loai) {
   const [rows] = await db.query(
     `SELECT kich_hoat
@@ -11,11 +14,15 @@ async function isEnabled(loai) {
     [loai]
   );
 
-  // Không có cấu hình hoặc đang tắt thì không tạo
+  // Không có cấu hình hoặc đang tắt thì không tạo thông báo.
   return rows.length > 0 && Number(rows[0].kich_hoat) === 1;
 }
 
-// Tạo thông báo
+// =====================================================
+// 2. TẠO THÔNG BÁO
+// =====================================================
+
+// Tạo một thông báo mới trong hệ thống.
 async function create({ tieu_de, noi_dung, loai, tham_chieu_id }) {
   const [result] = await db.query(
     `INSERT IGNORE INTO thong_bao
@@ -27,7 +34,7 @@ async function create({ tieu_de, noi_dung, loai, tham_chieu_id }) {
   return result.insertId;
 }
 
-// Chỉ tạo thông báo nếu loại đó được bật
+// Chỉ tạo thông báo khi loại thông báo tương ứng được bật.
 async function createIfEnabled(data) {
   if (!data || !data.loai) {
     throw new Error("Thiếu loại thông báo");
@@ -42,7 +49,11 @@ async function createIfEnabled(data) {
   return create(data);
 }
 
-// Lấy danh sách thông báo mới nhất
+// =====================================================
+// 3. LẤY DANH SÁCH THÔNG BÁO
+// =====================================================
+
+// Lấy tối đa 50 thông báo mới nhất.
 async function getAll() {
   const [rows] = await db.query(`
     SELECT
@@ -61,7 +72,11 @@ async function getAll() {
   return rows;
 }
 
-// Đánh dấu một thông báo đã đọc
+// =====================================================
+// 4. CẬP NHẬT TRẠNG THÁI ĐỌC
+// =====================================================
+
+// Đánh dấu một thông báo cụ thể đã đọc.
 async function markRead(id) {
   const [result] = await db.query(
     `UPDATE thong_bao
@@ -73,7 +88,7 @@ async function markRead(id) {
   return result.affectedRows > 0;
 }
 
-// Đánh dấu tất cả đã đọc
+// Đánh dấu toàn bộ thông báo chưa đọc thành đã đọc.
 async function markAllRead() {
   const [result] = await db.query(
     `UPDATE thong_bao
@@ -83,6 +98,10 @@ async function markAllRead() {
 
   return result.affectedRows;
 }
+
+// =====================================================
+// 5. EXPORT
+// =====================================================
 
 module.exports = {
   create,

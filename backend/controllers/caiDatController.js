@@ -1,7 +1,15 @@
+// ======================================================
+// 1. IMPORT MODULE
+// ======================================================
 
 const model = require("../models/caiDatModel");
 const bcrypt = require("bcryptjs");
 
+// ======================================================
+// 2. CẤU HÌNH NHÓM CÀI ĐẶT
+// ======================================================
+
+// Các khóa dữ liệu được phép cập nhật theo từng nhóm
 const NHOM_CAI_DAT = {
   nha_hang: [
     "ten_nha_hang",
@@ -13,35 +21,44 @@ const NHOM_CAI_DAT = {
     "logo",
   ],
 
-thanh_toan: [
-  "tien_te",
-  "phu_thu",
-  "ma_ngan_hang",
-  "so_tai_khoan",
-  "ten_tai_khoan",
-],
+  thanh_toan: [
+    "tien_te",
+    "phu_thu",
+    "ma_ngan_hang",
+    "so_tai_khoan",
+    "ten_tai_khoan",
+  ],
 
   dat_ban: [
-  "thoi_gian_giu_ban",
-  "thoi_gian_dat_truoc",
-  "so_khach_toi_da",
-  "phan_tram_dat_coc",
-  "cho_phep_huy_dat_ban",
-],
+    "thoi_gian_giu_ban",
+    "thoi_gian_dat_truoc",
+    "so_khach_toi_da",
+    "phan_tram_dat_coc",
+    "cho_phep_huy_dat_ban",
+  ],
 };
 
-const getNhanVienId = (req) =>
-  req.user?.nhan_vien_id ??
-  req.user?.id ??
-  null;
+// Tên hiển thị của từng nhóm cài đặt
 const TEN_NHOM = {
   nha_hang: "nhà hàng",
   thanh_toan: "thanh toán",
   dat_ban: "đặt bàn",
 };
 
+// ======================================================
+// 3. HÀM HỖ TRỢ
+// ======================================================
 
-// Ghi nhật ký
+// Lấy ID nhân viên từ thông tin xác thực
+const getNhanVienId = (req) =>
+  req.user?.nhan_vien_id ??
+  req.user?.id ??
+  null;
+
+// ------------------------------------------------------
+// 3.1. GHI NHẬT KÝ HOẠT ĐỘNG
+// ------------------------------------------------------
+
 async function ghiNhatKy(
   req,
   hanhDong,
@@ -63,16 +80,24 @@ async function ghiNhatKy(
   }
 }
 
-// Lấy dữ liệu cài đặt
+// ======================================================
+// 4. QUẢN LÝ CÀI ĐẶT HỆ THỐNG
+// ======================================================
+
+// ------------------------------------------------------
+// 4.1. LẤY TOÀN BỘ CÀI ĐẶT
+// ------------------------------------------------------
+
 exports.getSettings = async (req, res) => {
   try {
+    // Lấy cài đặt, cấu hình thuế và thông báo song song
     const [settings, taxes, notifications] = await Promise.all([
       model.getSettings(),
       model.getTaxes(),
       model.getNotifications(),
     ]);
 
-    res.json({
+    return res.json({
       success: true,
       settings,
       taxes,
@@ -81,20 +106,25 @@ exports.getSettings = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Không thể tải cài đặt",
     });
   }
 };
 
-// Cập nhật cài đặt
+// ------------------------------------------------------
+// 4.2. CẬP NHẬT CÀI ĐẶT THEO NHÓM
+// ------------------------------------------------------
+
 exports.updateSettings = async (req, res) => {
   try {
     const { nhom, duLieu } = req.body;
 
+    // Lấy danh sách khóa được phép cập nhật
     const allowedKeys = NHOM_CAI_DAT[nhom];
 
+    // Kiểm tra nhóm và cấu trúc dữ liệu
     if (
       !allowedKeys ||
       !duLieu ||
@@ -107,6 +137,7 @@ exports.updateSettings = async (req, res) => {
       });
     }
 
+    // Chỉ cho phép cập nhật các khóa thuộc nhóm tương ứng
     for (const key of Object.keys(duLieu)) {
       if (!allowedKeys.includes(key)) {
         return res.status(400).json({
@@ -116,6 +147,7 @@ exports.updateSettings = async (req, res) => {
       }
     }
 
+    // Kiểm tra các trường dữ liệu dạng số
     const numericKeys = [
       "phu_thu",
       "thoi_gian_giu_ban",
@@ -139,22 +171,25 @@ exports.updateSettings = async (req, res) => {
           });
         }
       }
-      if (duLieu.phan_tram_dat_coc !== undefined) {
-  const phanTram = Number(duLieu.phan_tram_dat_coc);
-
-  if (
-    !Number.isFinite(phanTram) ||
-    phanTram < 0 ||
-    phanTram > 100
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Phần trăm đặt cọc phải từ 0 đến 100",
-    });
-  }
-}
     }
 
+    // Kiểm tra phần trăm đặt cọc từ 0 đến 100
+    if (duLieu.phan_tram_dat_coc !== undefined) {
+      const phanTram = Number(duLieu.phan_tram_dat_coc);
+
+      if (
+        !Number.isFinite(phanTram) ||
+        phanTram < 0 ||
+        phanTram > 100
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Phần trăm đặt cọc phải từ 0 đến 100",
+        });
+      }
+    }
+
+    // Kiểm tra tên nhà hàng
     if (
       duLieu.ten_nha_hang !== undefined &&
       !String(duLieu.ten_nha_hang).trim()
@@ -165,6 +200,7 @@ exports.updateSettings = async (req, res) => {
       });
     }
 
+    // Kiểm tra định dạng email
     if (
       duLieu.email &&
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(duLieu.email)
@@ -175,8 +211,10 @@ exports.updateSettings = async (req, res) => {
       });
     }
 
+    // Cập nhật dữ liệu cài đặt
     await model.updateSettings(nhom, duLieu);
 
+    // Ghi nhật ký cập nhật cài đặt
     await ghiNhatKy(
       req,
       "CAP_NHAT",
@@ -185,25 +223,33 @@ exports.updateSettings = async (req, res) => {
       `Cập nhật cấu hình nhóm ${TEN_NHOM[nhom] || nhom}`
     );
 
-    res.json({
+    return res.json({
       success: true,
       message: "Lưu cài đặt thành công",
     });
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Không thể lưu cài đặt",
     });
   }
 };
 
-// Cập nhật VAT
+// ======================================================
+// 5. QUẢN LÝ CẤU HÌNH THUẾ
+// ======================================================
+
+// ------------------------------------------------------
+// 5.1. CẬP NHẬT VAT
+// ------------------------------------------------------
+
 exports.updateTax = async (req, res) => {
   try {
     const { id, ten, ty_le, dang_ap_dung } = req.body;
 
+    // Kiểm tra thông tin thuế
     if (
       !ten?.trim() ||
       !Number.isFinite(Number(ty_le)) ||
@@ -217,6 +263,7 @@ exports.updateTax = async (req, res) => {
       });
     }
 
+    // Cập nhật cấu hình thuế
     await model.updateTax({
       id,
       ten: ten.trim(),
@@ -224,6 +271,7 @@ exports.updateTax = async (req, res) => {
       dang_ap_dung: Number(dang_ap_dung),
     });
 
+    // Ghi nhật ký cập nhật thuế
     await ghiNhatKy(
       req,
       "CAP_NHAT",
@@ -232,25 +280,33 @@ exports.updateTax = async (req, res) => {
       `Cập nhật ${ten}: ${ty_le}%`
     );
 
-    res.json({
+    return res.json({
       success: true,
       message: "Cập nhật VAT thành công",
     });
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Không thể cập nhật VAT",
     });
   }
 };
 
-// Bật tắt thông báo
+// ======================================================
+// 6. QUẢN LÝ THÔNG BÁO
+// ======================================================
+
+// ------------------------------------------------------
+// 6.1. BẬT / TẮT THÔNG BÁO
+// ------------------------------------------------------
+
 exports.updateNotification = async (req, res) => {
   try {
     const { id, kich_hoat } = req.body;
 
+    // Kiểm tra ID và trạng thái kích hoạt
     if (
       !Number.isInteger(Number(id)) ||
       ![0, 1].includes(Number(kich_hoat))
@@ -261,6 +317,7 @@ exports.updateNotification = async (req, res) => {
       });
     }
 
+    // Cập nhật trạng thái thông báo
     const affected = await model.updateNotification(
       Number(id),
       Number(kich_hoat)
@@ -273,6 +330,7 @@ exports.updateNotification = async (req, res) => {
       });
     }
 
+    // Ghi nhật ký thay đổi trạng thái thông báo
     await ghiNhatKy(
       req,
       "CAP_NHAT",
@@ -281,23 +339,31 @@ exports.updateNotification = async (req, res) => {
       `Cập nhật trạng thái thông báo: ${kich_hoat}`
     );
 
-    res.json({
+    return res.json({
       success: true,
       message: "Cập nhật thông báo thành công",
     });
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Không thể cập nhật thông báo",
     });
   }
 };
 
-// Upload logo
+// ======================================================
+// 7. QUẢN LÝ LOGO NHÀ HÀNG
+// ======================================================
+
+// ------------------------------------------------------
+// 7.1. TẢI LÊN LOGO
+// ------------------------------------------------------
+
 exports.uploadLogo = async (req, res) => {
   try {
+    // Kiểm tra file logo
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -305,10 +371,13 @@ exports.uploadLogo = async (req, res) => {
       });
     }
 
+    // Tạo đường dẫn logo sau khi upload
     const logo = `/uploads/logo/${req.file.filename}`;
 
+    // Cập nhật đường dẫn logo trong cơ sở dữ liệu
     await model.updateLogo(logo);
 
+    // Ghi nhật ký cập nhật logo
     await ghiNhatKy(
       req,
       "CAP_NHAT",
@@ -317,7 +386,7 @@ exports.uploadLogo = async (req, res) => {
       "Cập nhật logo nhà hàng"
     );
 
-    res.json({
+    return res.json({
       success: true,
       message: "Cập nhật logo thành công",
       logo,
@@ -325,18 +394,24 @@ exports.uploadLogo = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Upload logo thất bại",
     });
   }
 };
 
-// Đổi mật khẩu
+// ======================================================
+// 8. QUẢN LÝ MẬT KHẨU NHÂN VIÊN
+// ======================================================
 
-// Đổi mật khẩu nhân viên
+// ------------------------------------------------------
+// 8.1. ĐỔI MẬT KHẨU NHÂN VIÊN
+// ------------------------------------------------------
+
 exports.changePassword = async (req, res) => {
   try {
+    // Lấy ID nhân viên đang đăng nhập
     const nhanVienId = Number(getNhanVienId(req));
 
     const {
@@ -345,6 +420,7 @@ exports.changePassword = async (req, res) => {
       xac_nhan,
     } = req.body || {};
 
+    // Kiểm tra tài khoản nhân viên
     if (!Number.isInteger(nhanVienId) || nhanVienId <= 0) {
       return res.status(401).json({
         success: false,
@@ -352,6 +428,7 @@ exports.changePassword = async (req, res) => {
       });
     }
 
+    // Kiểm tra các trường mật khẩu
     if (!mat_khau_cu || !mat_khau_moi || !xac_nhan) {
       return res.status(400).json({
         success: false,
@@ -359,6 +436,7 @@ exports.changePassword = async (req, res) => {
       });
     }
 
+    // Kiểm tra độ dài mật khẩu mới
     if (
       typeof mat_khau_moi !== "string" ||
       mat_khau_moi.length < 8
@@ -369,6 +447,7 @@ exports.changePassword = async (req, res) => {
       });
     }
 
+    // Kiểm tra mật khẩu xác nhận
     if (mat_khau_moi !== xac_nhan) {
       return res.status(400).json({
         success: false,
@@ -376,6 +455,7 @@ exports.changePassword = async (req, res) => {
       });
     }
 
+    // Lấy thông tin nhân viên
     const employee = await model.getEmployeeById(nhanVienId);
 
     if (!employee || !employee.mat_khau_hash) {
@@ -385,7 +465,7 @@ exports.changePassword = async (req, res) => {
       });
     }
 
-    // Database sử dụng mat_khau_hash
+    // So sánh mật khẩu hiện tại với mật khẩu đã mã hóa
     const match = await bcrypt.compare(
       mat_khau_cu,
       employee.mat_khau_hash
@@ -398,10 +478,12 @@ exports.changePassword = async (req, res) => {
       });
     }
 
+    // Mã hóa mật khẩu mới trước khi lưu
     const hash = await bcrypt.hash(mat_khau_moi, 12);
 
     await model.updatePassword(nhanVienId, hash);
 
+    // Ghi nhật ký đổi mật khẩu
     await ghiNhatKy(
       req,
       "DOI_MAT_KHAU",
@@ -424,18 +506,29 @@ exports.changePassword = async (req, res) => {
   }
 };
 
-// Nhật ký hoạt động
+// ======================================================
+// 9. QUẢN LÝ NHẬT KÝ HOẠT ĐỘNG
+// ======================================================
+
+// ------------------------------------------------------
+// 9.1. LẤY DANH SÁCH NHẬT KÝ
+// ------------------------------------------------------
+
 exports.getLogs = async (req, res) => {
   try {
+    // Phân trang và giới hạn số lượng bản ghi
     const page = Math.max(1, Number(req.query.page) || 1);
+
     const limit = Math.min(
       50,
       Math.max(1, Number(req.query.limit) || 10)
     );
 
+    // Lấy điều kiện tìm kiếm và lọc
     const search = String(req.query.search || "").trim();
     const hanh_dong = String(req.query.hanh_dong || "").trim();
 
+    // Truy vấn nhật ký từ model
     const result = await model.getLogs({
       page,
       limit,
@@ -443,7 +536,7 @@ exports.getLogs = async (req, res) => {
       hanh_dong,
     });
 
-    res.json({
+    return res.json({
       success: true,
       data: result.data,
       pagination: {
@@ -456,15 +549,23 @@ exports.getLogs = async (req, res) => {
   } catch (error) {
     console.error(error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Không thể tải nhật ký",
     });
   }
 };
 
-// Sao lưu database
+// ======================================================
+// 10. SAO LƯU CƠ SỞ DỮ LIỆU
+// ======================================================
+
+// ------------------------------------------------------
+// 10.1. TẠO VÀ TẢI FILE SAO LƯU DATABASE
+// ------------------------------------------------------
+
 exports.backupDatabase = async (req, res) => {
+  // Import các module phục vụ quá trình sao lưu
   const { spawn } = require("child_process");
   const fs = require("fs");
   const path = require("path");
@@ -486,18 +587,18 @@ exports.backupDatabase = async (req, res) => {
       );
     }
 
-    // Thư mục lưu file sao lưu
+    // Tạo thư mục lưu file sao lưu nếu chưa tồn tại
     const backupDir = path.join(__dirname, "../backups");
 
     if (!fs.existsSync(backupDir)) {
       fs.mkdirSync(backupDir, { recursive: true });
     }
 
-    // Tạo tên file
+    // Tạo tên file sao lưu theo thời gian
     const filename = `nhahang-${Date.now()}.sql`;
     filePath = path.join(backupDir, filename);
 
-    // Thông tin kết nối database
+    // Chuẩn bị thông tin kết nối database
     const env = {
       ...process.env,
       MYSQL_PWD: process.env.DB_PASSWORD || "",
@@ -519,7 +620,7 @@ exports.backupDatabase = async (req, res) => {
       process.env.DB_NAME || "nhahang_db",
     ];
 
-    // Chạy mysqldump
+    // Khởi chạy tiến trình mysqldump
     const child = spawn(MYSQLDUMP_PATH, args, {
       env,
       windowsHide: true,
@@ -528,15 +629,17 @@ exports.backupDatabase = async (req, res) => {
 
     let errorText = "";
 
+    // Thu thập thông báo lỗi từ mysqldump
     child.stderr.on("data", (data) => {
       errorText += data.toString();
     });
 
-    // Ghi dữ liệu xuất ra thành file SQL
+    // Tạo file SQL để ghi dữ liệu sao lưu
     const output = fs.createWriteStream(filePath, {
       mode: 0o600,
     });
 
+    // Chờ tiến trình hoàn tất và ghi dữ liệu ra file
     const closePromise = once(child, "close");
     const outputPromise = pipeline(child.stdout, output);
 
@@ -547,21 +650,21 @@ exports.backupDatabase = async (req, res) => {
 
     const [code, signal] = closeInfo;
 
-    // Kiểm tra kết quả sao lưu
+    // Kiểm tra mã kết thúc của tiến trình
     if (code !== 0) {
       throw new Error(
         errorText || `mysqldump thoát với mã ${code}, signal: ${signal}`
       );
     }
 
-    // Kiểm tra file có dữ liệu
+    // Kiểm tra file sao lưu có dữ liệu
     const stats = fs.statSync(filePath);
 
     if (stats.size === 0) {
       throw new Error("File sao lưu không có dữ liệu");
     }
 
-    // Ghi nhật ký
+    // Ghi nhật ký sao lưu thành công
     await ghiNhatKy(
       req,
       "SAO_LUU",
@@ -570,7 +673,7 @@ exports.backupDatabase = async (req, res) => {
       `Sao lưu database thành công: ${filename}`
     );
 
-    // Trả file cho Admin tải xuống
+    // Trả file SQL để Admin tải xuống
     return res.download(filePath, filename, (error) => {
       if (error) {
         console.error("Lỗi tải file sao lưu:", error);
@@ -586,7 +689,7 @@ exports.backupDatabase = async (req, res) => {
   } catch (error) {
     console.error("LỖI SAO LƯU DATABASE:", error);
 
-    // Xóa file lỗi nếu có
+    // Xóa file sao lưu nếu quá trình tạo file thất bại
     if (filePath && fs.existsSync(filePath)) {
       try {
         fs.unlinkSync(filePath);
@@ -604,10 +707,18 @@ exports.backupDatabase = async (req, res) => {
     }
   }
 };
-// Lấy thông tin công khai cho website
-// Lấy thông tin công khai cho website
+
+// ======================================================
+// 11. CÀI ĐẶT CÔNG KHAI CHO WEBSITE
+// ======================================================
+
+// ------------------------------------------------------
+// 11.1. LẤY THÔNG TIN CÔNG KHAI
+// ------------------------------------------------------
+
 exports.getPublicSettings = async (req, res) => {
   try {
+    // Lấy thông tin nhà hàng và đặt bàn được phép công khai
     const settings = await model.getPublicSettings();
 
     return res.json({
@@ -626,9 +737,18 @@ exports.getPublicSettings = async (req, res) => {
     });
   }
 };
-// Lấy cài đặt nhà hàng và ngân hàng cho thu ngân
+
+// ======================================================
+// 12. CÀI ĐẶT DÀNH CHO THU NGÂN
+// ======================================================
+
+// ------------------------------------------------------
+// 12.1. LẤY THÔNG TIN NHÀ HÀNG VÀ NGÂN HÀNG
+// ------------------------------------------------------
+
 exports.getCashierSettings = async (req, res) => {
   try {
+    // Lấy thông tin phục vụ chức năng thanh toán
     const data = await model.getCashierSettings();
 
     return res.json({

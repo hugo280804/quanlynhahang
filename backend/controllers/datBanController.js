@@ -1,9 +1,17 @@
+// ======================================================
+// 1. IMPORT CÁC MODULE
+// ======================================================
+
 const datBanModel = require("../models/datBanModel");
 const thongBaoModel = require("../models/thongBaoModel");
 
-// =============================================
-// LẤY ID KHÁCH HÀNG TỪ TOKEN
-// =============================================
+// ======================================================
+// 2. HÀM HỖ TRỢ
+// ======================================================
+
+// ------------------------------------------------------
+// 2.1. Lấy ID khách hàng từ thông tin xác thực
+// ------------------------------------------------------
 
 const layKhachHangId = (req) => {
   const id = Number(
@@ -21,9 +29,13 @@ const layKhachHangId = (req) => {
     : null;
 };
 
-// =============================================
-// 1. TẠO ĐẶT BÀN
-// =============================================
+// ======================================================
+// 3. QUẢN LÝ ĐẶT BÀN CỦA KHÁCH HÀNG
+// ======================================================
+
+// ------------------------------------------------------
+// 3.1. Tạo đặt bàn mới
+// ------------------------------------------------------
 
 const taoDatBan = async (req, res) => {
   try {
@@ -40,7 +52,7 @@ const taoDatBan = async (req, res) => {
       items,
     } = req.body || {};
 
-    // Kiểm tra thông tin bắt buộc.
+    // Kiểm tra thông tin bắt buộc
     if (
       !hoTen?.trim() ||
       !soDienThoai?.trim() ||
@@ -56,7 +68,7 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra số điện thoại.
+    // Kiểm tra định dạng số điện thoại
     if (
       !/^[0-9+\s().-]{9,20}$/.test(
         soDienThoai.trim()
@@ -68,7 +80,7 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra định dạng ngày giờ.
+    // Kiểm tra định dạng ngày và giờ
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(ngay) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(gio)
@@ -79,7 +91,7 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra ngày thực tế.
+    // Kiểm tra ngày có tồn tại thực tế hay không
     const [nam, thang, ngayTrongThang] = ngay
       .split("-")
       .map(Number);
@@ -103,11 +115,11 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Lấy quy định đặt bàn từ Admin.
+    // Lấy quy định đặt bàn từ Admin
     const quyDinh =
       await datBanModel.layQuyDinhDatBan();
 
-    // Kiểm tra số khách theo cấu hình.
+    // Kiểm tra số lượng khách theo cấu hình
     if (
       !Number.isInteger(Number(soKhach)) ||
       Number(soKhach) < 1 ||
@@ -119,7 +131,7 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra email.
+    // Kiểm tra định dạng email
     const emailValue = String(email || "").trim();
 
     if (
@@ -132,7 +144,7 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra ghi chú.
+    // Kiểm tra độ dài ghi chú
     if (
       ghiChu &&
       String(ghiChu).length > 255
@@ -143,7 +155,7 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra danh sách món/combo.
+    // Kiểm tra danh sách món ăn và combo đặt trước
     const danhSachMon =
       items === undefined ? [] : items;
 
@@ -161,9 +173,9 @@ const taoDatBan = async (req, res) => {
       });
     }
 
-    // Không nhận ID khách hàng từ body.
-    // Chỉ lấy ID khách hàng từ token đã xác thực.
-    // Tiền cọc luôn do model tính từ giá trong database.
+    // Chuẩn bị dữ liệu đặt bàn
+    // ID khách hàng chỉ được lấy từ token đã xác thực
+    // Tiền cọc do Model tính dựa trên giá trong database
     const data = {
       hoTen: hoTen.trim(),
       soDienThoai: soDienThoai.trim(),
@@ -177,13 +189,13 @@ const taoDatBan = async (req, res) => {
       khach_hang_id: layKhachHangId(req),
     };
 
-    // Tạo đặt bàn trong database.
+    // Tạo đặt bàn trong cơ sở dữ liệu
     const ketQua = await datBanModel.taoDatBan(
       data,
       danhSachMon
     );
 
-    // Lấy ID đặt bàn từ kết quả model.
+    // Lấy ID đặt bàn từ kết quả Model
     const datBanId =
       ketQua?.id ??
       ketQua?.dat_ban_id ??
@@ -192,8 +204,8 @@ const taoDatBan = async (req, res) => {
       ketQua?.data?.id ??
       null;
 
-    // Tạo thông báo đặt bàn mới.
-    // Lỗi thông báo không ảnh hưởng đến việc đặt bàn.
+    // Tạo thông báo đặt bàn mới
+    // Lỗi thông báo không ảnh hưởng đến kết quả đặt bàn
     try {
       const canCoc = Number(ketQua?.tien_coc) > 0;
 
@@ -236,152 +248,13 @@ const taoDatBan = async (req, res) => {
   }
 };
 
-// =============================================
-// 2. LẤY DỮ LIỆU KHU VỰC, MÓN ĂN, COMBO
-// =============================================
-
-const layDuLieu = async (req, res) => {
-  try {
-    const data = await datBanModel.layDuLieu();
-
-    return res.json({
-      success: true,
-      data,
-    });
-  } catch (error) {
-    console.error(
-      "Lỗi lấy dữ liệu đặt bàn:",
-      error
-    );
-
-    return res.status(500).json({
-      success: false,
-      message:
-        "Không thể tải khu vực, món ăn và combo.",
-    });
-  }
-};
-
-// =============================================
-// 3. LẤY QUY ĐỊNH ĐẶT BÀN
-// =============================================
-
-const layQuyDinhDatBan = async (req, res) => {
-  try {
-    const data =
-      await datBanModel.layQuyDinhDatBan();
-
-    return res.json({
-      success: true,
-      data,
-    });
-  } catch (error) {
-    console.error(
-      "Lỗi lấy quy định đặt bàn:",
-      error
-    );
-
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message:
-        error.message || "Không thể lấy quy định đặt bàn.",
-    });
-  }
-};
-
-// =============================================
-// 4. DANH SÁCH BÀN THEO NGÀY GIỜ
-// =============================================
-
-const layBanTrong = async (req, res) => {
-  try {
-    const {
-      khu_vuc_id,
-      so_khach,
-      ngay,
-      gio,
-    } = req.query;
-
-    const data =
-      await datBanModel.layBanTheoThoiGian({
-        khuVucId: khu_vuc_id || null,
-        soKhach: so_khach,
-        ngay,
-        gio,
-      });
-
-    return res.json({
-      success: true,
-      data,
-    });
-  } catch (error) {
-    if (!error.statusCode) {
-      console.error(
-        "Lỗi lấy danh sách bàn:",
-        error
-      );
-    }
-
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message: error.statusCode
-        ? error.message
-        : "Không thể tải danh sách bàn.",
-    });
-  }
-};
-
-// =============================================
-// 5. LẤY CHI TIẾT ĐẶT BÀN
-// =============================================
-
-const layChiTietDatBan = async (req, res) => {
-  try {
-    const id = Number(req.params.id);
-
-    if (
-      !Number.isInteger(id) ||
-      id < 1
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "ID đặt bàn không hợp lệ.",
-      });
-    }
-
-    const data =
-      await datBanModel.layChiTietDatBan(id);
-
-    if (!data) {
-      return res.status(404).json({
-        success: false,
-        message: "Không tìm thấy đặt bàn.",
-      });
-    }
-
-    return res.json({
-      success: true,
-      data,
-    });
-  } catch (error) {
-    console.error(
-      "Lỗi lấy chi tiết đặt bàn:",
-      error
-    );
-
-    return res.status(500).json({
-      success: false,
-      message: "Không thể lấy chi tiết đặt bàn.",
-    });
-  }
-};
-
-// =============================================
-// 6. LẤY LỊCH SỬ ĐẶT BÀN KHÁCH HÀNG
-// =============================================
+// ------------------------------------------------------
+// 3.2. Lấy lịch sử đặt bàn của khách hàng
+// ------------------------------------------------------
 
 const layDatBanTheoKhachHang = async (req, res) => {
   try {
+    // Lấy ID khách hàng từ token
     const khachHangId = layKhachHangId(req);
 
     if (!khachHangId) {
@@ -392,11 +265,13 @@ const layDatBanTheoKhachHang = async (req, res) => {
       });
     }
 
+    // Lấy danh sách đặt bàn của khách hàng
     const data =
       await datBanModel.layDatBanTheoKhachHang(
         khachHangId
       );
 
+    // Lấy thêm chi tiết món ăn và combo của từng đặt bàn
     const lichSu = await Promise.all(
       data.map(async (datBan) => {
         const chiTiet =
@@ -428,92 +303,16 @@ const layDatBanTheoKhachHang = async (req, res) => {
   }
 };
 
-// =============================================
-// 7. LẤY TẤT CẢ ĐẶT BÀN CHO ADMIN/NHÂN VIÊN
-// =============================================
-
-const layTatCaDatBan = async (req, res) => {
-  try {
-    const {
-      trang_thai,
-      ngay,
-    } = req.query;
-
-    const data =
-      await datBanModel.layTatCaDatBan({
-        trangThai: trang_thai || undefined,
-        ngay: ngay || undefined,
-      });
-
-    return res.json({
-      success: true,
-      data,
-    });
-  } catch (error) {
-    console.error(
-      "Lỗi lấy danh sách đặt bàn:",
-      error
-    );
-
-    return res.status(500).json({
-      success: false,
-      message: "Không thể tải danh sách đặt bàn.",
-    });
-  }
-};
-
-// =============================================
-// 8. TRA CỨU ĐẶT BÀN BẰNG SỐ ĐIỆN THOẠI
-// =============================================
-
-const traCuuDatBan = async (req, res) => {
-  try {
-    const soDienThoai = String(
-      req.body?.so_dien_thoai || ""
-    ).replace(/\D/g, "");
-
-    if (!/^\d{9,11}$/.test(soDienThoai)) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Vui lòng nhập số điện thoại hợp lệ.",
-      });
-    }
-
-    const data =
-      await datBanModel.traCuuDatBanTheoSoDienThoai(
-        soDienThoai
-      );
-
-    return res.status(200).json({
-      success: true,
-      message: data.length
-        ? "Tìm thấy đơn đặt bàn."
-        : "Không tìm thấy đơn đặt bàn.",
-      data,
-    });
-  } catch (error) {
-    console.error(
-      "Lỗi tra cứu đặt bàn:",
-      error
-    );
-
-    return res.status(500).json({
-      success: false,
-      message: "Không thể tra cứu đặt bàn.",
-    });
-  }
-};
-
-// =============================================
-// 9. KHÁCH HÀNG TỰ HỦY ĐẶT BÀN
-// =============================================
+// ------------------------------------------------------
+// 3.3. Khách hàng tự hủy đặt bàn
+// ------------------------------------------------------
 
 const khachHangHuyDatBan = async (req, res) => {
   try {
     const id = Number(req.params.id);
     const khachHangId = layKhachHangId(req);
 
+    // Kiểm tra ID đặt bàn
     if (
       !Number.isInteger(id) ||
       id < 1
@@ -524,6 +323,7 @@ const khachHangHuyDatBan = async (req, res) => {
       });
     }
 
+    // Kiểm tra khách hàng đăng nhập
     if (!khachHangId) {
       return res.status(401).json({
         success: false,
@@ -532,6 +332,7 @@ const khachHangHuyDatBan = async (req, res) => {
       });
     }
 
+    // Thực hiện hủy đặt bàn theo quyền sở hữu của khách hàng
     const data =
       await datBanModel.khachHangHuyDatBan(
         id,
@@ -557,14 +358,165 @@ const khachHangHuyDatBan = async (req, res) => {
   }
 };
 
-// =============================================
-// 10. ADMIN/NHÂN VIÊN CẬP NHẬT TRẠNG THÁI
-// =============================================
+// ------------------------------------------------------
+// 3.4. Tra cứu đặt bàn bằng số điện thoại
+// ------------------------------------------------------
 
-const capNhatTrangThai = async (req, res) => {
+const traCuuDatBan = async (req, res) => {
+  try {
+    // Chuẩn hóa số điện thoại, loại bỏ ký tự không phải số
+    const soDienThoai = String(
+      req.body?.so_dien_thoai || ""
+    ).replace(/\D/g, "");
+
+    // Kiểm tra số điện thoại
+    if (!/^\d{9,11}$/.test(soDienThoai)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Vui lòng nhập số điện thoại hợp lệ.",
+      });
+    }
+
+    // Tìm đặt bàn theo số điện thoại
+    const data =
+      await datBanModel.traCuuDatBanTheoSoDienThoai(
+        soDienThoai
+      );
+
+    return res.status(200).json({
+      success: true,
+      message: data.length
+        ? "Tìm thấy đơn đặt bàn."
+        : "Không tìm thấy đơn đặt bàn.",
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Lỗi tra cứu đặt bàn:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tra cứu đặt bàn.",
+    });
+  }
+};
+
+// ======================================================
+// 4. DỮ LIỆU VÀ QUY ĐỊNH ĐẶT BÀN
+// ======================================================
+
+// ------------------------------------------------------
+// 4.1. Lấy dữ liệu khu vực, món ăn và combo
+// ------------------------------------------------------
+
+const layDuLieu = async (req, res) => {
+  try {
+    const data = await datBanModel.layDuLieu();
+
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Lỗi lấy dữ liệu đặt bàn:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message:
+        "Không thể tải khu vực, món ăn và combo.",
+    });
+  }
+};
+
+// ------------------------------------------------------
+// 4.2. Lấy quy định đặt bàn
+// ------------------------------------------------------
+
+const layQuyDinhDatBan = async (req, res) => {
+  try {
+    const data =
+      await datBanModel.layQuyDinhDatBan();
+
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Lỗi lấy quy định đặt bàn:",
+      error
+    );
+
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message:
+        error.message || "Không thể lấy quy định đặt bàn.",
+    });
+  }
+};
+
+// ======================================================
+// 5. TRA CỨU BÀN VÀ THÔNG TIN ĐẶT BÀN
+// ======================================================
+
+// ------------------------------------------------------
+// 5.1. Lấy danh sách bàn theo ngày và giờ
+// ------------------------------------------------------
+
+const layBanTrong = async (req, res) => {
+  try {
+    const {
+      khu_vuc_id,
+      so_khach,
+      ngay,
+      gio,
+    } = req.query;
+
+    // Tìm bàn theo khu vực, số khách và thời gian
+    const data =
+      await datBanModel.layBanTheoThoiGian({
+        khuVucId: khu_vuc_id || null,
+        soKhach: so_khach,
+        ngay,
+        gio,
+      });
+
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    if (!error.statusCode) {
+      console.error(
+        "Lỗi lấy danh sách bàn:",
+        error
+      );
+    }
+
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.statusCode
+        ? error.message
+        : "Không thể tải danh sách bàn.",
+    });
+  }
+};
+
+// ------------------------------------------------------
+// 5.2. Lấy chi tiết đặt bàn theo ID
+// ------------------------------------------------------
+
+const layChiTietDatBan = async (req, res) => {
   try {
     const id = Number(req.params.id);
 
+    // Kiểm tra ID đặt bàn
     if (
       !Number.isInteger(id) ||
       id < 1
@@ -575,10 +527,98 @@ const capNhatTrangThai = async (req, res) => {
       });
     }
 
+    // Lấy thông tin chi tiết đặt bàn
+    const data =
+      await datBanModel.layChiTietDatBan(id);
+
+    if (!data) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy đặt bàn.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Lỗi lấy chi tiết đặt bàn:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Không thể lấy chi tiết đặt bàn.",
+    });
+  }
+};
+
+// ------------------------------------------------------
+// 5.3. Lấy tất cả đặt bàn cho Admin và nhân viên
+// ------------------------------------------------------
+
+const layTatCaDatBan = async (req, res) => {
+  try {
+    const {
+      trang_thai,
+      ngay,
+    } = req.query;
+
+    // Lọc danh sách đặt bàn theo trạng thái và ngày
+    const data =
+      await datBanModel.layTatCaDatBan({
+        trangThai: trang_thai || undefined,
+        ngay: ngay || undefined,
+      });
+
+    return res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Lỗi lấy danh sách đặt bàn:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tải danh sách đặt bàn.",
+    });
+  }
+};
+
+// ======================================================
+// 6. QUẢN LÝ TRẠNG THÁI ĐẶT BÀN VÀ TIỀN CỌC
+// ======================================================
+
+// ------------------------------------------------------
+// 6.1. Admin/Nhân viên cập nhật trạng thái đặt bàn
+// ------------------------------------------------------
+
+const capNhatTrangThai = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    // Kiểm tra ID đặt bàn
+    if (
+      !Number.isInteger(id) ||
+      id < 1
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "ID đặt bàn không hợp lệ.",
+      });
+    }
+
+    // Lấy trạng thái mới từ request
     const trangThai =
       req.body?.trang_thai ??
       req.body?.trangThai;
 
+    // Chuẩn hóa lý do hủy
     const lyDoHuy = String(
       req.body?.ly_do_huy ??
       req.body?.lyDoHuy ??
@@ -587,6 +627,7 @@ const capNhatTrangThai = async (req, res) => {
       .trim()
       .slice(0, 255) || null;
 
+    // Cập nhật trạng thái đặt bàn
     const data =
       await datBanModel.capNhatTrangThai(
         id,
@@ -619,14 +660,15 @@ const capNhatTrangThai = async (req, res) => {
   }
 };
 
-// =============================================
-// 11. ADMIN/NHÂN VIÊN XÁC NHẬN ĐÃ NHẬN CỌC
-// =============================================
+// ------------------------------------------------------
+// 6.2. Admin/Nhân viên xác nhận đã nhận tiền cọc
+// ------------------------------------------------------
 
 const xacNhanDaCoc = async (req, res) => {
   try {
     const id = Number(req.params.id);
 
+    // Kiểm tra ID đặt bàn
     if (
       !Number.isInteger(id) ||
       id < 1
@@ -637,6 +679,7 @@ const xacNhanDaCoc = async (req, res) => {
       });
     }
 
+    // Xác nhận đã nhận tiền cọc
     const data = await datBanModel.xacNhanDaCoc(
       id,
       req.user?.id ?? null
@@ -664,15 +707,18 @@ const xacNhanDaCoc = async (req, res) => {
   }
 };
 
-// =============================================
-// 12. KHÁCH HỎI TRẠNG THÁI CỌC THEO MÃ ĐẶT BÀN
-// =============================================
+// ------------------------------------------------------
+// 6.3. Khách hàng kiểm tra trạng thái cọc bằng mã đặt bàn
+// ------------------------------------------------------
+
 const layTrangThaiCoc = async (req, res) => {
   try {
+    // Chuẩn hóa mã đặt bàn
     const ma = String(
       req.params.ma_dat_ban || ""
     ).trim().toUpperCase();
 
+    // Kiểm tra định dạng mã đặt bàn
     if (!/^DB\d{13}$/.test(ma)) {
       return res.status(400).json({
         success: false,
@@ -680,6 +726,7 @@ const layTrangThaiCoc = async (req, res) => {
       });
     }
 
+    // Lấy trạng thái đặt cọc
     const data = await datBanModel.layTrangThaiCoc(ma);
 
     if (!data) {
@@ -709,15 +756,20 @@ const layTrangThaiCoc = async (req, res) => {
     });
   }
 };
-// =============================================
-// 13. ADMIN XÓA NHIỀU ĐẶT BÀN
-// =============================================
+
+// ======================================================
+// 7. XÓA ĐẶT BÀN
+// ======================================================
+
+// ------------------------------------------------------
+// 7.1. Admin xóa nhiều đặt bàn
+// ------------------------------------------------------
 
 const xoaNhieuDatBan = async (req, res) => {
   try {
     const { ids } = req.body || {};
 
-    // Kiểm tra danh sách ID
+    // Kiểm tra danh sách ID được gửi lên
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({
         success: false,
@@ -725,6 +777,7 @@ const xoaNhieuDatBan = async (req, res) => {
       });
     }
 
+    // Giới hạn số lượng đặt bàn được xóa mỗi lần
     if (ids.length > 100) {
       return res.status(400).json({
         success: false,
@@ -732,9 +785,10 @@ const xoaNhieuDatBan = async (req, res) => {
       });
     }
 
-    // Kiểm tra ID
+    // Chuyển các ID về kiểu số
     const danhSachId = ids.map(Number);
 
+    // Kiểm tra tính hợp lệ của từng ID
     if (
       danhSachId.some(
         (id) => !Number.isSafeInteger(id) || id <= 0
@@ -746,7 +800,7 @@ const xoaNhieuDatBan = async (req, res) => {
       });
     }
 
-    // Gọi Model xử lý xóa
+    // Gọi Model thực hiện xóa nhiều đặt bàn
     const data = await datBanModel.xoaNhieuDatBan(
       danhSachId
     );
@@ -766,10 +820,10 @@ const xoaNhieuDatBan = async (req, res) => {
     });
   }
 };
-// =============================================
-// EXPORT
-// =============================================
 
+// ======================================================
+// 8. EXPORT CÁC HÀM CONTROLLER
+// ======================================================
 
 module.exports = {
   taoDatBan,

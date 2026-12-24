@@ -1,8 +1,20 @@
+// ======================================================
+// 1. IMPORT CÁC MODULE
+// ======================================================
 
 const ComboModel = require("../models/comboModel");
 const ghiNhatKy = require("../utils/ghiNhatKy");
 
+// ======================================================
+// 2. CẤU HÌNH VÀ KIỂM TRA DỮ LIỆU COMBO
+// ======================================================
+
+// Các trạng thái hợp lệ của combo
 const VALID_STATUSES = ["dang_ban", "ngung_kinh_doanh"];
+
+// ------------------------------------------------------
+// 2.1. Kiểm tra dữ liệu combo
+// ------------------------------------------------------
 
 function validateCombo(body) {
   const {
@@ -13,14 +25,17 @@ function validateCombo(body) {
     mon_an,
   } = body;
 
+  // Kiểm tra mã combo
   if (!String(ma_combo || "").trim()) {
     return "Vui lòng nhập mã combo.";
   }
 
+  // Kiểm tra tên combo
   if (!String(ten || "").trim()) {
     return "Vui lòng nhập tên combo.";
   }
 
+  // Kiểm tra giá combo
   if (
     gia === "" ||
     gia === null ||
@@ -31,16 +46,19 @@ function validateCombo(body) {
     return "Giá combo không hợp lệ.";
   }
 
+  // Kiểm tra trạng thái combo
   if (!VALID_STATUSES.includes(trang_thai)) {
     return "Trạng thái combo không hợp lệ.";
   }
 
+  // Kiểm tra danh sách món ăn trong combo
   if (!Array.isArray(mon_an) || mon_an.length === 0) {
     return "Combo phải có ít nhất một món ăn.";
   }
 
   const seen = new Set();
 
+  // Kiểm tra ID, số lượng và món ăn bị trùng
   for (const item of mon_an) {
     const id = Number(item.mon_an_id);
     const quantity = Number(item.so_luong);
@@ -67,7 +85,12 @@ function validateCombo(body) {
   return null;
 }
 
+// ------------------------------------------------------
+// 2.2. Xử lý lỗi trả về cho client
+// ------------------------------------------------------
+
 function handleError(res, error) {
+  // Mã combo đã tồn tại
   if (error.code === "ER_DUP_ENTRY") {
     return res.status(409).json({
       success: false,
@@ -75,6 +98,7 @@ function handleError(res, error) {
     });
   }
 
+  // Món ăn được chọn không tồn tại
   if (error.code === "ER_NO_REFERENCED_ROW_2") {
     return res.status(400).json({
       success: false,
@@ -82,14 +106,22 @@ function handleError(res, error) {
     });
   }
 
+  // Các lỗi khác
   return res.status(error.status || 500).json({
     success: false,
     message: error.status ? error.message : "Lỗi máy chủ.",
   });
 }
 
+// ======================================================
+// 3. KHAI BÁO COMBO CONTROLLER
+// ======================================================
+
 const ComboController = {
-  // Lấy danh sách combo
+  // ----------------------------------------------------
+  // 3.1. Lấy danh sách combo
+  // ----------------------------------------------------
+
   async getAll(req, res) {
     try {
       const data = await ComboModel.getAll({
@@ -106,7 +138,10 @@ const ComboController = {
     }
   },
 
-  // Lấy danh sách món ăn có thể thêm vào combo
+  // ----------------------------------------------------
+  // 3.2. Lấy danh sách món ăn có thể thêm vào combo
+  // ----------------------------------------------------
+
   async getAvailableDishes(req, res) {
     try {
       const data = await ComboModel.getAvailableDishes();
@@ -120,11 +155,15 @@ const ComboController = {
     }
   },
 
-  // Lấy combo theo ID
+  // ----------------------------------------------------
+  // 3.3. Lấy thông tin combo theo ID
+  // ----------------------------------------------------
+
   async getById(req, res) {
     try {
       const id = Number(req.params.id);
 
+      // Kiểm tra ID combo
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
           success: false,
@@ -134,6 +173,7 @@ const ComboController = {
 
       const data = await ComboModel.getById(id);
 
+      // Kiểm tra combo có tồn tại hay không
       if (!data) {
         return res.status(404).json({
           success: false,
@@ -150,9 +190,13 @@ const ComboController = {
     }
   },
 
-  // Thêm combo
+  // ----------------------------------------------------
+  // 3.4. Thêm combo mới
+  // ----------------------------------------------------
+
   async create(req, res) {
     try {
+      // Kiểm tra dữ liệu trước khi thêm
       const message = validateCombo(req.body);
 
       if (message) {
@@ -162,15 +206,17 @@ const ComboController = {
         });
       }
 
+      // Thêm combo vào cơ sở dữ liệu
       const data = await ComboModel.create(req.body);
 
-      // Ghi nhật ký sau khi thêm thành công
+      // Xác định ID combo vừa thêm
       const comboId =
         data?.id ??
         data?.combo_id ??
         data?.insertId ??
         null;
 
+      // Ghi nhật ký sau khi thêm thành công
       await ghiNhatKy(
         req,
         "THEM_MOI",
@@ -191,11 +237,15 @@ const ComboController = {
     }
   },
 
-  // Cập nhật combo
+  // ----------------------------------------------------
+  // 3.5. Cập nhật thông tin combo
+  // ----------------------------------------------------
+
   async update(req, res) {
     try {
       const id = Number(req.params.id);
 
+      // Kiểm tra ID combo
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
           success: false,
@@ -203,6 +253,7 @@ const ComboController = {
         });
       }
 
+      // Kiểm tra dữ liệu cập nhật
       const message = validateCombo(req.body);
 
       if (message) {
@@ -212,6 +263,7 @@ const ComboController = {
         });
       }
 
+      // Kiểm tra combo có tồn tại hay không
       const existing = await ComboModel.getById(id);
 
       if (!existing) {
@@ -221,6 +273,7 @@ const ComboController = {
         });
       }
 
+      // Cập nhật combo trong cơ sở dữ liệu
       const data = await ComboModel.update(id, req.body);
 
       // Ghi nhật ký sau khi cập nhật thành công
@@ -244,11 +297,15 @@ const ComboController = {
     }
   },
 
-  // Xóa combo
+  // ----------------------------------------------------
+  // 3.6. Xóa combo
+  // ----------------------------------------------------
+
   async delete(req, res) {
     try {
       const id = Number(req.params.id);
 
+      // Kiểm tra ID combo
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
           success: false,
@@ -256,7 +313,7 @@ const ComboController = {
         });
       }
 
-      // Lấy thông tin trước khi xóa để ghi nhật ký
+      // Lấy thông tin combo trước khi xóa để ghi nhật ký
       const existing = await ComboModel.getById(id);
 
       if (!existing) {
@@ -266,6 +323,7 @@ const ComboController = {
         });
       }
 
+      // Thực hiện xóa combo
       const deleted = await ComboModel.delete(id);
 
       if (!deleted) {
@@ -295,5 +353,9 @@ const ComboController = {
     }
   },
 };
+
+// ======================================================
+// 4. EXPORT CONTROLLER
+// ======================================================
 
 module.exports = ComboController;

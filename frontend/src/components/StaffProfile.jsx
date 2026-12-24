@@ -1,5 +1,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
 import {
   FiUser,
   FiX,
@@ -40,6 +42,10 @@ const initialForm = {
   ngay_sinh: "",
 };
 
+// =====================================================
+// LẤY THÔNG TIN NHÂN VIÊN TỪ SESSION STORAGE
+// =====================================================
+
 const getStoredEmployee = () => {
   try {
     return JSON.parse(sessionStorage.getItem("nhan_vien") || "{}");
@@ -47,6 +53,10 @@ const getStoredEmployee = () => {
     return {};
   }
 };
+
+// =====================================================
+// LƯU THÔNG TIN NHÂN VIÊN VÀO SESSION STORAGE
+// =====================================================
 
 const saveStoredEmployee = (data) => {
   try {
@@ -77,6 +87,10 @@ const saveStoredEmployee = (data) => {
   }
 };
 
+// =====================================================
+// ĐỊNH DẠNG NGÀY
+// =====================================================
+
 const formatDate = (value) => {
   if (!value) return "Chưa cập nhật";
 
@@ -106,6 +120,10 @@ const dateInputValue = (value) => {
   ].join("-");
 };
 
+// =====================================================
+// XỬ LÝ ĐƯỜNG DẪN ẢNH ĐẠI DIỆN
+// =====================================================
+
 const getAvatarUrl = (path) => {
   if (!path || typeof path !== "string") return "";
 
@@ -117,32 +135,42 @@ const getAvatarUrl = (path) => {
   return `${serverBase}/${path.replace(/^\/+/, "")}`;
 };
 
+// =====================================================
+// COMPONENT HỒ SƠ NHÂN VIÊN
+// =====================================================
+
 export default function StaffProfile() {
   const fileInputRef = useRef(null);
   const previewUrlRef = useRef("");
 
+  // Trạng thái modal và tab
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("profile");
 
-  // Trạng thái mở chat nội bộ
+  // Trạng thái chat nội bộ
   const [chatOpen, setChatOpen] = useState(false);
 
+  // Dữ liệu hồ sơ
   const [profile, setProfile] = useState(null);
 
   const [storedAvatar, setStoredAvatar] = useState(
     () => getStoredEmployee().anh_dai_dien || ""
   );
 
+  // Dữ liệu form
   const [form, setForm] = useState(initialForm);
   const [password, setPassword] = useState(emptyPassword);
 
+  // Trạng thái xử lý
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
+  // Trạng thái ảnh đại diện
   const [previewUrl, setPreviewUrl] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
 
+  // Thông báo
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -481,6 +509,7 @@ export default function StaffProfile() {
   return (
     <>
       {/* NÚT HỒ SƠ NHÂN VIÊN */}
+
       <button
         type="button"
         onClick={showModal}
@@ -506,32 +535,11 @@ export default function StaffProfile() {
         />
       </button>
 
-      {/* =================================================
-          NÚT CHAT CỐ ĐỊNH BÊN PHẢI MÀN HÌNH
-      ================================================= */}
+      {/* NÚT CHAT CỐ ĐỊNH BÊN PHẢI MÀN HÌNH */}
 
-      {!chatOpen && (
-        <button
-          type="button"
-          onClick={() => setChatOpen(true)}
-          className="fixed bottom-6 right-6 z-[90] flex items-center gap-3 rounded-full bg-[#805b3d] px-5 py-3.5 text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-[#674a32] hover:shadow-2xl"
-          title="Mở chat nội bộ"
-        >
-          <span className="relative">
-            <FiMessageCircle size={22} />
+     
 
-            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-[#805b3d] bg-green-400" />
-          </span>
-
-          <span className="text-sm font-semibold">
-            Chat nội bộ
-          </span>
-        </button>
-      )}
-
-      {/* =================================================
-          CỬA SỔ CHAT NỘI BỘ
-      ================================================= */}
+      {/* CỬA SỔ CHAT NỘI BỘ */}
 
       {chatOpen && (
         <div className="fixed inset-0 z-[120] bg-[#261b14]/60 p-2 backdrop-blur-sm sm:p-4">
@@ -556,453 +564,469 @@ export default function StaffProfile() {
 
       {/* =================================================
           MODAL HỒ SƠ NHÂN VIÊN
+          SỬ DỤNG CREATEPORTAL ĐỂ HIỂN THỊ TRÊN SIDEBAR
       ================================================= */}
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#261b14]/55 p-3 backdrop-blur-[3px] sm:p-6"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeModal();
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="staff-profile-title"
-            className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-[#fffaf3] shadow-2xl"
+      {open &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#261b14]/55 p-3 backdrop-blur-[3px] sm:p-6"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                closeModal();
+              }
+            }}
           >
-            {/* HEADER */}
-            <header className="flex items-center justify-between border-b border-[#e9dfd2] bg-white px-5 py-4 sm:px-7">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f1e4d2] text-[#805b3d]">
-                  <FiUser size={22} />
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="staff-profile-title"
+              className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-[#fffaf3] shadow-2xl"
+            >
+              {/* HEADER */}
+
+              <header className="flex items-center justify-between border-b border-[#e9dfd2] bg-white px-5 py-4 sm:px-7">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f1e4d2] text-[#805b3d]">
+                    <FiUser size={22} />
+                  </div>
+
+                  <div>
+                    <h2
+                      id="staff-profile-title"
+                      className="text-lg font-bold text-[#49372c]"
+                    >
+                      Tài khoản nhân viên
+                    </h2>
+
+                    <p className="text-xs text-[#948579]">
+                      Quản lý hồ sơ cá nhân của bạn
+                    </p>
+                  </div>
                 </div>
 
-                <div>
-                  <h2
-                    id="staff-profile-title"
-                    className="text-lg font-bold text-[#49372c]"
-                  >
-                    Tài khoản nhân viên
-                  </h2>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  aria-label="Đóng"
+                  className="rounded-lg p-2 text-[#8b7b6e] transition hover:bg-[#f5eee4] hover:text-[#49372c]"
+                >
+                  <FiX size={21} />
+                </button>
+              </header>
 
-                  <p className="text-xs text-[#948579]">
-                    Quản lý hồ sơ cá nhân của bạn
-                  </p>
-                </div>
+              {/* TABS */}
+
+              <div className="flex gap-2 border-b border-[#e9dfd2] bg-white px-5 sm:px-7">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("profile");
+                    setError("");
+                    setMessage("");
+                  }}
+                  className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${
+                    tab === "profile"
+                      ? "border-[#a67c52] text-[#805b3d]"
+                      : "border-transparent text-[#948579] hover:text-[#49372c]"
+                  }`}
+                >
+                  <FiUser size={16} />
+                  Thông tin cá nhân
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("password");
+                    setError("");
+                    setMessage("");
+                  }}
+                  className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${
+                    tab === "password"
+                      ? "border-[#a67c52] text-[#805b3d]"
+                      : "border-transparent text-[#948579] hover:text-[#49372c]"
+                  }`}
+                >
+                  <FiLock size={16} />
+                  Đổi mật khẩu
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="Đóng"
-                className="rounded-lg p-2 text-[#8b7b6e] transition hover:bg-[#f5eee4] hover:text-[#49372c]"
-              >
-                <FiX size={21} />
-              </button>
-            </header>
+              {/* NỘI DUNG */}
 
-            {/* TABS */}
-            <div className="flex gap-2 border-b border-[#e9dfd2] bg-white px-5 sm:px-7">
-              <button
-                type="button"
-                onClick={() => {
-                  setTab("profile");
-                  setError("");
-                  setMessage("");
-                }}
-                className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${
-                  tab === "profile"
-                    ? "border-[#a67c52] text-[#805b3d]"
-                    : "border-transparent text-[#948579] hover:text-[#49372c]"
-                }`}
-              >
-                <FiUser size={16} />
-                Thông tin cá nhân
-              </button>
+              <div className="flex-1 overflow-y-auto p-5 sm:p-7">
+                {error && (
+                  <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {error}
+                  </div>
+                )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setTab("password");
-                  setError("");
-                  setMessage("");
-                }}
-                className={`flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold transition ${
-                  tab === "password"
-                    ? "border-[#a67c52] text-[#805b3d]"
-                    : "border-transparent text-[#948579] hover:text-[#49372c]"
-                }`}
-              >
-                <FiLock size={16} />
-                Đổi mật khẩu
-              </button>
-            </div>
+                {message && (
+                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                    <FiCheckCircle className="mt-0.5 shrink-0" />
+                    {message}
+                  </div>
+                )}
 
-            {/* NỘI DUNG */}
-            <div className="flex-1 overflow-y-auto p-5 sm:p-7">
-              {error && (
-                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {error}
-                </div>
-              )}
+                {loading && !profile ? (
+                  <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-[#8d6848]">
+                    <FiLoader className="animate-spin" size={20} />
+                    Đang tải hồ sơ...
+                  </div>
+                ) : !profile ? (
+                  <div className="py-10 text-center text-sm text-[#8b7b6e]">
+                    Chưa tải được dữ liệu hồ sơ.
 
-              {message && (
-                <div className="mb-4 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                  <FiCheckCircle className="mt-0.5 shrink-0" />
-                  {message}
-                </div>
-              )}
+                    <button
+                      type="button"
+                      onClick={loadProfile}
+                      className="ml-2 font-semibold text-[#8d6848] underline"
+                    >
+                      Thử lại
+                    </button>
+                  </div>
+                ) : tab === "profile" ? (
+                  <>
+                    {/* THÔNG TIN NHÂN VIÊN */}
 
-              {loading && !profile ? (
-                <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-[#8d6848]">
-                  <FiLoader className="animate-spin" size={20} />
-                  Đang tải hồ sơ...
-                </div>
-              ) : !profile ? (
-                <div className="py-10 text-center text-sm text-[#8b7b6e]">
-                  Chưa tải được dữ liệu hồ sơ.
+                    <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#e8d8c3] bg-gradient-to-r from-[#f7eee1] to-[#fffaf3] p-4 sm:flex-row sm:items-center">
+                      <div className="relative shrink-0 self-start">
+                        <Avatar />
 
-                  <button
-                    type="button"
-                    onClick={loadProfile}
-                    className="ml-2 font-semibold text-[#8d6848] underline"
-                  >
-                    Thử lại
-                  </button>
-                </div>
-              ) : tab === "profile" ? (
-                <>
-                  {/* THÔNG TIN NHÂN VIÊN */}
-                  <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-[#e8d8c3] bg-gradient-to-r from-[#f7eee1] to-[#fffaf3] p-4 sm:flex-row sm:items-center">
-                    <div className="relative shrink-0 self-start">
-                      <Avatar />
+                        <button
+                          type="button"
+                          disabled={uploadingAvatar}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#805b3d] text-white shadow-md transition hover:bg-[#674a32] disabled:opacity-60"
+                          title="Thêm hoặc đổi ảnh đại diện"
+                          aria-label="Thêm hoặc đổi ảnh đại diện"
+                        >
+                          {uploadingAvatar ? (
+                            <FiLoader className="animate-spin" size={16} />
+                          ) : (
+                            <FiCamera size={17} />
+                          )}
+                        </button>
 
-                      <button
-                        type="button"
-                        disabled={uploadingAvatar}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#805b3d] text-white shadow-md transition hover:bg-[#674a32] disabled:opacity-60"
-                        title="Thêm hoặc đổi ảnh đại diện"
-                        aria-label="Thêm hoặc đổi ảnh đại diện"
-                      >
-                        {uploadingAvatar ? (
-                          <FiLoader className="animate-spin" size={16} />
-                        ) : (
-                          <FiCamera size={17} />
-                        )}
-                      </button>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={handleAvatarSelect}
+                        />
+                      </div>
 
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={handleAvatarSelect}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-xl font-bold text-[#49372c]">
+                          {profile.ho_ten}
+                        </h3>
+
+                        <p className="mt-1 text-sm text-[#8d6848]">
+                          {profile.ten_vai_tro ||
+                            profile.vai_tro ||
+                            "Nhân viên"}
+                        </p>
+
+                        <p className="mt-1 text-xs text-[#948579]">
+                          Mã nhân viên: NV
+                          {String(profile.id).padStart(3, "0")}
+                        </p>
+
+                        <button
+                          type="button"
+                          disabled={uploadingAvatar}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#dfc8a9] bg-white px-3 py-2 text-xs font-semibold text-[#805b3d] transition hover:bg-[#f7eee1] disabled:opacity-60"
+                        >
+                          {uploadingAvatar ? (
+                            <FiLoader className="animate-spin" size={14} />
+                          ) : avatarUrl ? (
+                            <FiImage size={14} />
+                          ) : (
+                            <FiUpload size={14} />
+                          )}
+
+                          {uploadingAvatar
+                            ? "Đang tải ảnh..."
+                            : avatarUrl
+                              ? "Đổi ảnh đại diện"
+                              : "Thêm ảnh đại diện"}
+                        </button>
+
+                        <p className="mt-2 text-[11px] text-[#948579]">
+                          JPG, PNG hoặc WEBP · Tối đa 3 MB
+                        </p>
+                      </div>
+
+                      <span className="w-fit rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700">
+                        {profile.trang_thai === "hoat_dong"
+                          ? "Đang hoạt động"
+                          : profile.trang_thai || "Chưa cập nhật"}
+                      </span>
+                    </div>
+
+                    <h3 className="mb-3 text-sm font-bold text-[#49372c]">
+                      Thông tin tài khoản
+                    </h3>
+
+                    <div className="mb-6 grid gap-3 sm:grid-cols-2">
+                      <InfoItem
+                        icon={FiUser}
+                        label="Tên đăng nhập"
+                        value={profile.ten_dang_nhap}
+                      />
+
+                      <InfoItem
+                        icon={FiShield}
+                        label="Vai trò"
+                        value={profile.ten_vai_tro || profile.vai_tro}
+                      />
+
+                      <InfoItem
+                        icon={FiBriefcase}
+                        label="Ngày vào làm"
+                        value={formatDate(profile.ngay_vao_lam)}
+                      />
+
+                      <InfoItem
+                        icon={FiCalendar}
+                        label="Ngày sinh"
+                        value={formatDate(profile.ngay_sinh)}
                       />
                     </div>
 
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-xl font-bold text-[#49372c]">
-                        {profile.ho_ten}
+                    {/* FORM CẬP NHẬT */}
+
+                    <form onSubmit={handleProfileSave}>
+                      <h3 className="mb-3 text-sm font-bold text-[#49372c]">
+                        Chỉnh sửa thông tin cá nhân
                       </h3>
 
-                      <p className="mt-1 text-sm text-[#8d6848]">
-                        {profile.ten_vai_tro ||
-                          profile.vai_tro ||
-                          "Nhân viên"}
-                      </p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <label className={labelClass}>
+                          Họ và tên *
+                          <input
+                            required
+                            maxLength={100}
+                            className={fieldClass}
+                            value={form.ho_ten}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                ho_ten: e.target.value,
+                              })
+                            }
+                            placeholder="Nhập họ và tên"
+                          />
+                        </label>
 
-                      <p className="mt-1 text-xs text-[#948579]">
-                        Mã nhân viên: NV
-                        {String(profile.id).padStart(3, "0")}
-                      </p>
+                        <label className={labelClass}>
+                          Số điện thoại
+                          <span className="relative block">
+                            <FiPhone className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
 
-                      <button
-                        type="button"
-                        disabled={uploadingAvatar}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#dfc8a9] bg-white px-3 py-2 text-xs font-semibold text-[#805b3d] transition hover:bg-[#f7eee1] disabled:opacity-60"
-                      >
-                        {uploadingAvatar ? (
-                          <FiLoader className="animate-spin" size={14} />
-                        ) : avatarUrl ? (
-                          <FiImage size={14} />
-                        ) : (
-                          <FiUpload size={14} />
-                        )}
+                            <input
+                              className={`${fieldClass} pl-9`}
+                              maxLength={20}
+                              value={form.so_dien_thoai}
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  so_dien_thoai: e.target.value,
+                                })
+                              }
+                              placeholder="Nhập số điện thoại"
+                            />
+                          </span>
+                        </label>
 
-                        {uploadingAvatar
-                          ? "Đang tải ảnh..."
-                          : avatarUrl
-                            ? "Đổi ảnh đại diện"
-                            : "Thêm ảnh đại diện"}
-                      </button>
+                        <label className={labelClass}>
+                          Email
+                          <span className="relative block">
+                            <FiMail className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
 
-                      <p className="mt-2 text-[11px] text-[#948579]">
-                        JPG, PNG hoặc WEBP · Tối đa 3 MB
-                      </p>
+                            <input
+                              type="email"
+                              maxLength={150}
+                              className={`${fieldClass} pl-9`}
+                              value={form.email}
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  email: e.target.value,
+                                })
+                              }
+                              placeholder="email@example.com"
+                            />
+                          </span>
+                        </label>
+
+                        <label className={labelClass}>
+                          Giới tính
+                          <select
+                            className={fieldClass}
+                            value={form.gioi_tinh}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                gioi_tinh: e.target.value,
+                              })
+                            }
+                          >
+                            <option value="nam">Nam</option>
+                            <option value="nu">Nữ</option>
+                            <option value="khac">Khác</option>
+                          </select>
+                        </label>
+
+                        <label className={labelClass}>
+                          Ngày sinh
+                          <input
+                            type="date"
+                            className={fieldClass}
+                            max={dateInputValue(new Date())}
+                            value={form.ngay_sinh}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                ngay_sinh: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+
+                        <label className={labelClass}>
+                          Địa chỉ
+                          <span className="relative block">
+                            <FiMapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
+
+                            <input
+                              maxLength={255}
+                              className={`${fieldClass} pl-9`}
+                              value={form.dia_chi}
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  dia_chi: e.target.value,
+                                })
+                              }
+                              placeholder="Nhập địa chỉ"
+                            />
+                          </span>
+                        </label>
+                      </div>
+
+                      <div className="mt-6 flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={saving || uploadingAvatar}
+                          className="flex items-center gap-2 rounded-xl bg-[#805b3d] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#674a32] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {saving && (
+                            <FiLoader
+                              className="animate-spin"
+                              size={16}
+                            />
+                          )}
+                          Lưu thay đổi
+                        </button>
+                      </div>
+                    </form>
+                  </>
+                ) : (
+                  /* FORM ĐỔI MẬT KHẨU */
+
+                  <form
+                    onSubmit={handlePasswordChange}
+                    className="mx-auto max-w-lg"
+                  >
+                    <div className="mb-6 rounded-2xl border border-[#e8d8c3] bg-[#f7eee1] p-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#805b3d]">
+                          <FiLock size={21} />
+                        </div>
+
+                        <div>
+                          <h3 className="font-bold text-[#49372c]">
+                            Bảo mật tài khoản
+                          </h3>
+
+                          <p className="mt-1 text-xs leading-5 text-[#8b7b6e]">
+                            Sử dụng mật khẩu mới có ít nhất 8 ký tự.
+                          </p>
+                        </div>
+                      </div>
                     </div>
 
-                    <span className="w-fit rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700">
-                      {profile.trang_thai === "hoat_dong"
-                        ? "Đang hoạt động"
-                        : profile.trang_thai || "Chưa cập nhật"}
-                    </span>
-                  </div>
+                    {[
+                      ["mat_khau_hien_tai", "Mật khẩu hiện tại"],
+                      ["mat_khau_moi", "Mật khẩu mới"],
+                      ["xac_nhan_mat_khau", "Xác nhận mật khẩu mới"],
+                    ].map(([key, label]) => (
+                      <label
+                        key={key}
+                        className={`${labelClass} mb-4 block`}
+                      >
+                        {label}
 
-                  <h3 className="mb-3 text-sm font-bold text-[#49372c]">
-                    Thông tin tài khoản
-                  </h3>
-
-                  <div className="mb-6 grid gap-3 sm:grid-cols-2">
-                    <InfoItem
-                      icon={FiUser}
-                      label="Tên đăng nhập"
-                      value={profile.ten_dang_nhap}
-                    />
-
-                    <InfoItem
-                      icon={FiShield}
-                      label="Vai trò"
-                      value={profile.ten_vai_tro || profile.vai_tro}
-                    />
-
-                    <InfoItem
-                      icon={FiBriefcase}
-                      label="Ngày vào làm"
-                      value={formatDate(profile.ngay_vao_lam)}
-                    />
-
-                    <InfoItem
-                      icon={FiCalendar}
-                      label="Ngày sinh"
-                      value={formatDate(profile.ngay_sinh)}
-                    />
-                  </div>
-
-                  {/* FORM CẬP NHẬT */}
-                  <form onSubmit={handleProfileSave}>
-                    <h3 className="mb-3 text-sm font-bold text-[#49372c]">
-                      Chỉnh sửa thông tin cá nhân
-                    </h3>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className={labelClass}>
-                        Họ và tên *
                         <input
                           required
-                          maxLength={100}
+                          type="password"
+                          autoComplete="current-password"
+                          minLength={
+                            key === "mat_khau_hien_tai"
+                              ? undefined
+                              : 8
+                          }
                           className={fieldClass}
-                          value={form.ho_ten}
+                          value={password[key]}
                           onChange={(e) =>
-                            setForm({
-                              ...form,
-                              ho_ten: e.target.value,
+                            setPassword({
+                              ...password,
+                              [key]: e.target.value,
                             })
                           }
-                          placeholder="Nhập họ và tên"
+                          placeholder={`Nhập ${label.toLowerCase()}`}
                         />
                       </label>
-
-                      <label className={labelClass}>
-                        Số điện thoại
-                        <span className="relative block">
-                          <FiPhone className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
-
-                          <input
-                            className={`${fieldClass} pl-9`}
-                            maxLength={20}
-                            value={form.so_dien_thoai}
-                            onChange={(e) =>
-                              setForm({
-                                ...form,
-                                so_dien_thoai: e.target.value,
-                              })
-                            }
-                            placeholder="Nhập số điện thoại"
-                          />
-                        </span>
-                      </label>
-
-                      <label className={labelClass}>
-                        Email
-                        <span className="relative block">
-                          <FiMail className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
-
-                          <input
-                            type="email"
-                            maxLength={150}
-                            className={`${fieldClass} pl-9`}
-                            value={form.email}
-                            onChange={(e) =>
-                              setForm({
-                                ...form,
-                                email: e.target.value,
-                              })
-                            }
-                            placeholder="email@example.com"
-                          />
-                        </span>
-                      </label>
-
-                      <label className={labelClass}>
-                        Giới tính
-                        <select
-                          className={fieldClass}
-                          value={form.gioi_tinh}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              gioi_tinh: e.target.value,
-                            })
-                          }
-                        >
-                          <option value="nam">Nam</option>
-                          <option value="nu">Nữ</option>
-                          <option value="khac">Khác</option>
-                        </select>
-                      </label>
-
-                      <label className={labelClass}>
-                        Ngày sinh
-                        <input
-                          type="date"
-                          className={fieldClass}
-                          max={dateInputValue(new Date())}
-                          value={form.ngay_sinh}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              ngay_sinh: e.target.value,
-                            })
-                          }
-                        />
-                      </label>
-
-                      <label className={labelClass}>
-                        Địa chỉ
-                        <span className="relative block">
-                          <FiMapPin className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a99887]" />
-
-                          <input
-                            maxLength={255}
-                            className={`${fieldClass} pl-9`}
-                            value={form.dia_chi}
-                            onChange={(e) =>
-                              setForm({
-                                ...form,
-                                dia_chi: e.target.value,
-                              })
-                            }
-                            placeholder="Nhập địa chỉ"
-                          />
-                        </span>
-                      </label>
-                    </div>
+                    ))}
 
                     <div className="mt-6 flex justify-end">
                       <button
                         type="submit"
-                        disabled={saving || uploadingAvatar}
+                        disabled={saving}
                         className="flex items-center gap-2 rounded-xl bg-[#805b3d] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#674a32] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {saving && (
-                          <FiLoader className="animate-spin" size={16} />
+                          <FiLoader
+                            className="animate-spin"
+                            size={16}
+                          />
                         )}
-                        Lưu thay đổi
+                        Đổi mật khẩu
                       </button>
                     </div>
                   </form>
-                </>
-              ) : (
-                /* FORM ĐỔI MẬT KHẨU */
-                <form
-                  onSubmit={handlePasswordChange}
-                  className="mx-auto max-w-lg"
+                )}
+              </div>
+
+              {/* FOOTER */}
+
+              <footer className="flex justify-end border-t border-[#e9dfd2] bg-white px-5 py-3 sm:px-7">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="rounded-xl border border-[#e7ded1] px-4 py-2.5 text-sm font-semibold text-[#665449] transition hover:bg-[#f8f2e9]"
                 >
-                  <div className="mb-6 rounded-2xl border border-[#e8d8c3] bg-[#f7eee1] p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#805b3d]">
-                        <FiLock size={21} />
-                      </div>
-
-                      <div>
-                        <h3 className="font-bold text-[#49372c]">
-                          Bảo mật tài khoản
-                        </h3>
-
-                        <p className="mt-1 text-xs leading-5 text-[#8b7b6e]">
-                          Sử dụng mật khẩu mới có ít nhất 8 ký tự.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {[
-                    ["mat_khau_hien_tai", "Mật khẩu hiện tại"],
-                    ["mat_khau_moi", "Mật khẩu mới"],
-                    ["xac_nhan_mat_khau", "Xác nhận mật khẩu mới"],
-                  ].map(([key, label]) => (
-                    <label
-                      key={key}
-                      className={`${labelClass} mb-4 block`}
-                    >
-                      {label}
-
-                      <input
-                        required
-                        type="password"
-                        autoComplete="current-password"
-                        minLength={
-                          key === "mat_khau_hien_tai"
-                            ? undefined
-                            : 8
-                        }
-                        className={fieldClass}
-                        value={password[key]}
-                        onChange={(e) =>
-                          setPassword({
-                            ...password,
-                            [key]: e.target.value,
-                          })
-                        }
-                        placeholder={`Nhập ${label.toLowerCase()}`}
-                      />
-                    </label>
-                  ))}
-
-                  <div className="mt-6 flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="flex items-center gap-2 rounded-xl bg-[#805b3d] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#674a32] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {saving && (
-                        <FiLoader className="animate-spin" size={16} />
-                      )}
-                      Đổi mật khẩu
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-
-            {/* FOOTER */}
-            <footer className="flex justify-end border-t border-[#e9dfd2] bg-white px-5 py-3 sm:px-7">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-xl border border-[#e7ded1] px-4 py-2.5 text-sm font-semibold text-[#665449] transition hover:bg-[#f8f2e9]"
-              >
-                Đóng
-              </button>
-            </footer>
-          </section>
-        </div>
-      )}
+                  Đóng
+                </button>
+              </footer>
+            </section>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

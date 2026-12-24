@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FiPlus,
@@ -19,12 +18,14 @@ import {
   FiTrendingUp,
   FiShoppingBag,
 } from "react-icons/fi";
+
 import khuyenMaiApi from "../../../services/khuyenMaiApi";
 
 // ======================================================
-// CẤU HÌNH
+// 1. CẤU HÌNH VÀ DỮ LIỆU MẶC ĐỊNH
 // ======================================================
 
+// Dữ liệu mặc định của form thêm / sửa khuyến mãi
 const EMPTY_FORM = {
   ma: "",
   ten: "",
@@ -47,14 +48,21 @@ const EMPTY_FORM = {
   trang_thai: "dang_ap_dung",
 };
 
+// ======================================================
+// 2. HÀM TIỆN ÍCH
+// ======================================================
+
+// Định dạng số tiền theo đơn vị Việt Nam đồng
 const money = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + " ₫";
 
+// Chuyển giá trị về số hợp lệ
 const numberValue = (value) => {
   const result = Number(value);
   return Number.isFinite(result) ? result : 0;
 };
 
+// Định dạng ngày giờ để hiển thị
 const dateTime = (value) => {
   if (!value) return "—";
 
@@ -71,6 +79,7 @@ const dateTime = (value) => {
   });
 };
 
+// Chuyển ngày giờ sang định dạng datetime-local
 const toInputDate = (value) => {
   if (!value) return "";
 
@@ -86,9 +95,10 @@ const toInputDate = (value) => {
 };
 
 // ======================================================
-// TRẠNG THÁI
+// 3. XỬ LÝ TRẠNG THÁI KHUYẾN MÃI
 // ======================================================
 
+// Xác định trạng thái thực tế của chương trình
 const getStatus = (item) => {
   if (item.trang_thai === "tam_dung") {
     return {
@@ -136,6 +146,7 @@ const getStatus = (item) => {
     };
   }
 
+  // Kiểm tra chương trình đã sử dụng hết lượt hay chưa
   if (
     item.gioi_han_su_dung != null &&
     Number(item.gioi_han_su_dung) > 0 &&
@@ -153,11 +164,13 @@ const getStatus = (item) => {
   };
 };
 
+// Lấy nội dung mức giảm giá
 const getDiscount = (item) =>
   item.loai_giam === "phan_tram"
     ? `Giảm ${numberValue(item.gia_tri_giam)}%`
     : `Giảm ${money(item.gia_tri_giam)}`;
 
+// Lấy thông tin điều kiện áp dụng
 const getCondition = (item) => {
   if (item.loai_dieu_kien === "chi_tieu_tich_luy") {
     return {
@@ -180,9 +193,10 @@ const getCondition = (item) => {
 };
 
 // ======================================================
-// COMPONENT DÙNG CHUNG
+// 4. COMPONENT DÙNG CHUNG
 // ======================================================
 
+// Thẻ thống kê
 function StatCard({ icon: Icon, label, value, detail }) {
   return (
     <div className="rounded-2xl border border-[#eee4d8] bg-white p-5 shadow-sm">
@@ -205,6 +219,7 @@ function StatCard({ icon: Icon, label, value, detail }) {
   );
 }
 
+// Component nhãn và trường nhập liệu
 function Field({ label, required, children }) {
   return (
     <label className="block">
@@ -220,36 +235,47 @@ function Field({ label, required, children }) {
   );
 }
 
+// Class CSS dùng chung cho input, select và textarea
 const inputClass =
   "w-full rounded-xl border border-[#e6dbce] bg-white px-3.5 py-3 text-sm text-[#4c392e] outline-none transition placeholder:text-[#b1a397] focus:border-[#a67c52] focus:ring-2 focus:ring-[#c8a97e]/20";
 
 // ======================================================
-// TRANG QUẢN LÝ KHUYẾN MÃI
+// 5. TRANG QUẢN LÝ KHUYẾN MÃI
 // ======================================================
 
 export default function KhuyenMai() {
+  // ----------------------------------------------------
+  // 5.1. Khai báo state
+  // ----------------------------------------------------
+
+  // Danh sách khuyến mãi
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Tìm kiếm và lọc
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("tat_ca");
 
+  // Phân trang
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
 
+  // Modal thêm / sửa và chi tiết
   const [modal, setModal] = useState(false);
   const [detail, setDetail] = useState(null);
 
+  // Dữ liệu form
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
+  // Trạng thái lưu và thông báo
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  // ======================================================
-  // TẢI DANH SÁCH
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.2. Tải danh sách khuyến mãi
+  // ----------------------------------------------------
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -269,13 +295,14 @@ export default function KhuyenMai() {
     }
   }, []);
 
+  // Tự động tải dữ liệu khi component được khởi tạo
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  // ======================================================
-  // THỐNG KÊ
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.3. Tính toán thống kê
+  // ----------------------------------------------------
 
   const stats = useMemo(() => {
     const statuses = items.map(getStatus);
@@ -304,14 +331,15 @@ export default function KhuyenMai() {
     };
   }, [items]);
 
-  // ======================================================
-  // TÌM KIẾM VÀ LỌC
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.4. Tìm kiếm và lọc danh sách
+  // ----------------------------------------------------
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
     return items.filter((item) => {
+      // Tìm theo mã hoặc tên chương trình
       const matchSearch =
         !keyword ||
         String(item.ma || "")
@@ -321,6 +349,7 @@ export default function KhuyenMai() {
           .toLowerCase()
           .includes(keyword);
 
+      // Lọc theo trạng thái
       const status = getStatus(item).label;
 
       const matchStatus =
@@ -340,6 +369,10 @@ export default function KhuyenMai() {
     });
   }, [items, search, filter]);
 
+  // ----------------------------------------------------
+  // 5.5. Xử lý phân trang
+  // ----------------------------------------------------
+
   const totalPages = Math.max(
     1,
     Math.ceil(filtered.length / pageSize)
@@ -352,9 +385,9 @@ export default function KhuyenMai() {
     currentPage * pageSize
   );
 
-  // ======================================================
-  // MỞ FORM THÊM
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.6. Mở form thêm khuyến mãi
+  // ----------------------------------------------------
 
   const openCreate = () => {
     setEditingId(null);
@@ -364,9 +397,9 @@ export default function KhuyenMai() {
     setModal(true);
   };
 
-  // ======================================================
-  // MỞ FORM SỬA
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.7. Mở form chỉnh sửa khuyến mãi
+  // ----------------------------------------------------
 
   const openEdit = (item) => {
     setEditingId(item.id);
@@ -403,9 +436,9 @@ export default function KhuyenMai() {
     setModal(true);
   };
 
-  // ======================================================
-  // THAY ĐỔI FORM
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.8. Xử lý thay đổi dữ liệu form
+  // ----------------------------------------------------
 
   const changeField = (event) => {
     const { name, value } = event.target;
@@ -416,10 +449,12 @@ export default function KhuyenMai() {
         [name]: value,
       };
 
+      // Xóa mức giảm tối đa khi chuyển sang giảm cố định
       if (name === "loai_giam" && value === "co_dinh") {
         next.giam_toi_da = "";
       }
 
+      // Xóa điều kiện tích lũy khi chuyển sang điều kiện đơn hàng
       if (
         name === "loai_dieu_kien" &&
         value === "don_hang"
@@ -431,15 +466,17 @@ export default function KhuyenMai() {
     });
   };
 
-  // ======================================================
-  // KIỂM TRA DỮ LIỆU
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.9. Kiểm tra dữ liệu trước khi lưu
+  // ----------------------------------------------------
 
   const validateForm = () => {
+    // Kiểm tra mã và tên chương trình
     if (!form.ma.trim() || !form.ten.trim()) {
       return "Vui lòng nhập mã và tên chương trình.";
     }
 
+    // Kiểm tra thời gian áp dụng
     if (
       !form.bat_dau ||
       !form.ket_thuc ||
@@ -448,12 +485,14 @@ export default function KhuyenMai() {
       return "Ngày kết thúc phải sau ngày bắt đầu.";
     }
 
+    // Kiểm tra giá trị giảm
     const discount = Number(form.gia_tri_giam);
 
     if (!Number.isFinite(discount) || discount <= 0) {
       return "Giá trị giảm phải lớn hơn 0.";
     }
 
+    // Phần trăm giảm không được vượt quá 100%
     if (
       form.loai_giam === "phan_tram" &&
       discount > 100
@@ -461,6 +500,7 @@ export default function KhuyenMai() {
       return "Phần trăm giảm không được vượt quá 100%.";
     }
 
+    // Kiểm tra mức giảm tối đa
     if (
       form.giam_toi_da !== "" &&
       numberValue(form.giam_toi_da) < 0
@@ -468,10 +508,12 @@ export default function KhuyenMai() {
       return "Giảm tối đa không được nhỏ hơn 0.";
     }
 
+    // Kiểm tra đơn hàng tối thiểu
     if (numberValue(form.don_toi_thieu) < 0) {
       return "Đơn hàng tối thiểu không được nhỏ hơn 0.";
     }
 
+    // Kiểm tra giới hạn lượt sử dụng
     if (
       form.gioi_han_su_dung !== "" &&
       (!Number.isInteger(Number(form.gioi_han_su_dung)) ||
@@ -499,9 +541,9 @@ export default function KhuyenMai() {
     return "";
   };
 
-  // ======================================================
-  // LƯU KHUYẾN MÃI
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.10. Thêm mới hoặc cập nhật khuyến mãi
+  // ----------------------------------------------------
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -509,6 +551,7 @@ export default function KhuyenMai() {
     setError("");
     setNotice("");
 
+    // Kiểm tra dữ liệu đầu vào
     const validationError = validateForm();
 
     if (validationError) {
@@ -516,6 +559,7 @@ export default function KhuyenMai() {
       return;
     }
 
+    // Chuẩn hóa dữ liệu trước khi gửi API
     const payload = {
       ...form,
 
@@ -555,6 +599,7 @@ export default function KhuyenMai() {
     setSaving(true);
 
     try {
+      // Phân biệt thao tác thêm mới và cập nhật
       if (editingId) {
         await khuyenMaiApi.update(
           editingId,
@@ -568,6 +613,7 @@ export default function KhuyenMai() {
         setNotice("Thêm khuyến mãi thành công.");
       }
 
+      // Đóng form và tải lại danh sách
       setModal(false);
       await loadData();
     } catch (err) {
@@ -580,9 +626,9 @@ export default function KhuyenMai() {
     }
   };
 
-  // ======================================================
-  // XÓA KHUYẾN MÃI
-  // ======================================================
+  // ----------------------------------------------------
+  // 5.11. Xóa khuyến mãi
+  // ----------------------------------------------------
 
   const handleDelete = async (item) => {
     const confirmed = window.confirm(
@@ -599,6 +645,7 @@ export default function KhuyenMai() {
 
       setNotice("Xóa khuyến mãi thành công.");
 
+      // Tải lại danh sách sau khi xóa
       await loadData();
     } catch (err) {
       setError(
@@ -609,14 +656,17 @@ export default function KhuyenMai() {
   };
 
   // ======================================================
-  // GIAO DIỆN
+  // 6. GIAO DIỆN CHÍNH
   // ======================================================
 
   return (
     <div className="min-h-screen bg-[#f8f5f0] p-4 md:p-7 lg:p-8">
       <div className="mx-auto max-w-[1500px] space-y-6">
 
-        {/* HEADER */}
+        {/* ------------------------------------------------
+            6.1. HEADER TRANG
+        ------------------------------------------------ */}
+
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm text-[#9a806a]">
@@ -636,6 +686,7 @@ export default function KhuyenMai() {
             </p>
           </div>
 
+          {/* Nút làm mới và thêm khuyến mãi */}
           <div className="flex gap-3">
             <button
               onClick={loadData}
@@ -658,7 +709,10 @@ export default function KhuyenMai() {
           </div>
         </div>
 
-        {/* THÔNG BÁO */}
+        {/* ------------------------------------------------
+            6.2. THÔNG BÁO THÀNH CÔNG VÀ LỖI
+        ------------------------------------------------ */}
+
         {notice && (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
             <FiCheckCircle />
@@ -688,7 +742,10 @@ export default function KhuyenMai() {
           </div>
         )}
 
-        {/* THỐNG KÊ */}
+        {/* ------------------------------------------------
+            6.3. CÁC THẺ THỐNG KÊ
+        ------------------------------------------------ */}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             icon={FiTag}
@@ -719,8 +776,12 @@ export default function KhuyenMai() {
           />
         </div>
 
-        {/* DANH SÁCH */}
+        {/* ------------------------------------------------
+            6.4. DANH SÁCH VÀ BỘ LỌC KHUYẾN MÃI
+        ------------------------------------------------ */}
+
         <div className="overflow-hidden rounded-2xl border border-[#eae0d5] bg-white shadow-sm">
+          {/* Thanh tìm kiếm và lọc */}
           <div className="flex flex-col gap-4 border-b border-[#f0e7de] p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-bold text-[#5c4033]">
@@ -733,6 +794,7 @@ export default function KhuyenMai() {
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row">
+              {/* Ô tìm kiếm */}
               <div className="relative min-w-0 sm:w-72">
                 <FiSearch
                   className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#a28e7c]"
@@ -750,6 +812,7 @@ export default function KhuyenMai() {
                 />
               </div>
 
+              {/* Bộ lọc trạng thái */}
               <select
                 value={filter}
                 onChange={(e) => {
@@ -767,6 +830,10 @@ export default function KhuyenMai() {
               </select>
             </div>
           </div>
+
+          {/* ------------------------------------------------
+              6.5. TRẠNG THÁI TẢI VÀ DANH SÁCH RỖNG
+          ------------------------------------------------ */}
 
           {loading ? (
             <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-[#8c7969]">
@@ -797,6 +864,10 @@ export default function KhuyenMai() {
             </div>
           ) : (
             <>
+              {/* ------------------------------------------------
+                  6.6. BẢNG DANH SÁCH KHUYẾN MÃI
+              ------------------------------------------------ */}
+
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1250px] text-left text-sm">
                   <thead className="bg-[#faf7f2] text-xs uppercase tracking-wide text-[#927d6b]">
@@ -846,6 +917,7 @@ export default function KhuyenMai() {
                           key={item.id}
                           className="transition hover:bg-[#fdfbf8]"
                         >
+                          {/* Thông tin chương trình */}
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f4e9d8] text-[#8a6344]">
@@ -877,6 +949,7 @@ export default function KhuyenMai() {
                             </div>
                           </td>
 
+                          {/* Mức giảm giá */}
                           <td className="px-4 py-4">
                             <span className="font-bold text-[#9a6b3f]">
                               {getDiscount(item)}
@@ -890,6 +963,7 @@ export default function KhuyenMai() {
                               )}
                           </td>
 
+                          {/* Điều kiện áp dụng */}
                           <td className="px-4 py-4">
                             <div className="flex items-start gap-2">
                               <div className="mt-0.5 text-[#a67c52]">
@@ -908,6 +982,7 @@ export default function KhuyenMai() {
                             </div>
                           </td>
 
+                          {/* Thời gian áp dụng */}
                           <td className="px-4 py-4">
                             <p className="text-xs text-[#8d7967]">
                               Từ
@@ -926,6 +1001,7 @@ export default function KhuyenMai() {
                             </p>
                           </td>
 
+                          {/* Số lượt sử dụng */}
                           <td className="px-4 py-4">
                             <p className="font-semibold text-[#5c4033]">
                               {used.toLocaleString("vi-VN")}
@@ -938,6 +1014,7 @@ export default function KhuyenMai() {
                               </span>
                             </p>
 
+                            {/* Thanh tiến trình sử dụng */}
                             {Number(limit) > 0 && (
                               <div className="mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-[#eee6dc]">
                                 <div
@@ -953,6 +1030,7 @@ export default function KhuyenMai() {
                             )}
                           </td>
 
+                          {/* Trạng thái chương trình */}
                           <td className="px-4 py-4">
                             <span
                               className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${status.className}`}
@@ -961,6 +1039,7 @@ export default function KhuyenMai() {
                             </span>
                           </td>
 
+                          {/* Các thao tác quản lý */}
                           <td className="px-5 py-4">
                             <div className="flex justify-end gap-1">
                               <button
@@ -995,7 +1074,10 @@ export default function KhuyenMai() {
                 </table>
               </div>
 
-              {/* PHÂN TRANG */}
+              {/* ------------------------------------------------
+                  6.7. PHÂN TRANG
+              ------------------------------------------------ */}
+
               <div className="flex flex-col gap-4 border-t border-[#f0e7de] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-[#928170]">
                   Hiển thị{" "}
@@ -1013,6 +1095,7 @@ export default function KhuyenMai() {
                 </p>
 
                 <div className="flex items-center gap-2">
+                  {/* Chọn số dòng mỗi trang */}
                   <select
                     value={pageSize}
                     onChange={(e) => {
@@ -1026,6 +1109,7 @@ export default function KhuyenMai() {
                     <option value={30}>30 dòng</option>
                   </select>
 
+                  {/* Trang trước */}
                   <button
                     disabled={currentPage <= 1}
                     onClick={() => setPage((p) => p - 1)}
@@ -1039,6 +1123,7 @@ export default function KhuyenMai() {
                     {currentPage} / {totalPages}
                   </span>
 
+                  {/* Trang sau */}
                   <button
                     disabled={currentPage >= totalPages}
                     onClick={() => setPage((p) => p + 1)}
@@ -1054,9 +1139,9 @@ export default function KhuyenMai() {
         </div>
       </div>
 
-      {/* ================================================== */}
-      {/* MODAL THÊM / SỬA */}
-      {/* ================================================== */}
+      {/* ==================================================
+          7. MODAL THÊM / CHỈNH SỬA KHUYẾN MÃI
+      ================================================== */}
 
       {modal && (
         <div
@@ -1071,7 +1156,8 @@ export default function KhuyenMai() {
           }}
         >
           <div className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl bg-[#fffdf9] shadow-2xl">
-            {/* HEADER MODAL */}
+
+            {/* 7.1. Tiêu đề modal */}
             <div className="flex items-center justify-between bg-[#5c4033] px-5 py-5 text-white sm:px-7">
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-white/10 p-3">
@@ -1101,8 +1187,11 @@ export default function KhuyenMai() {
               </button>
             </div>
 
+            {/* 7.2. Form nhập thông tin */}
             <form onSubmit={handleSubmit}>
               <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5 sm:p-7">
+
+                {/* Thông báo lỗi trong form */}
                 {error && (
                   <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     <FiAlertCircle className="mt-0.5 shrink-0" />
@@ -1110,7 +1199,10 @@ export default function KhuyenMai() {
                   </div>
                 )}
 
-                {/* THÔNG TIN CƠ BẢN */}
+                {/* ------------------------------------------------
+                    7.3. THÔNG TIN CƠ BẢN
+                ------------------------------------------------ */}
+
                 <div>
                   <h3 className="mb-4 text-sm font-bold text-[#5c4033]">
                     Thông tin chương trình
@@ -1163,7 +1255,10 @@ export default function KhuyenMai() {
 
                 <div className="border-t border-[#eee4d8]" />
 
-                {/* MỨC GIẢM */}
+                {/* ------------------------------------------------
+                    7.4. THIẾT LẬP MỨC GIẢM GIÁ
+                ------------------------------------------------ */}
+
                 <div>
                   <h3 className="mb-4 text-sm font-bold text-[#5c4033]">
                     Thiết lập ưu đãi
@@ -1215,6 +1310,7 @@ export default function KhuyenMai() {
                       />
                     </Field>
 
+                    {/* Chỉ hiển thị khi giảm theo phần trăm */}
                     {form.loai_giam === "phan_tram" && (
                       <Field label="Giảm tối đa (₫)">
                         <input
@@ -1246,7 +1342,10 @@ export default function KhuyenMai() {
 
                 <div className="border-t border-[#eee4d8]" />
 
-                {/* ĐIỀU KIỆN ÁP DỤNG */}
+                {/* ------------------------------------------------
+                    7.5. ĐIỀU KIỆN ÁP DỤNG KHUYẾN MÃI
+                ------------------------------------------------ */}
+
                 <div>
                   <h3 className="mb-2 text-sm font-bold text-[#5c4033]">
                     Điều kiện áp dụng khuyến mãi
@@ -1276,6 +1375,7 @@ export default function KhuyenMai() {
                     </select>
                   </Field>
 
+                  {/* Điều kiện theo đơn hàng */}
                   {form.loai_dieu_kien === "don_hang" ? (
                     <div className="mt-4 flex items-start gap-3 rounded-xl border border-[#eadfce] bg-[#faf6ef] p-4">
                       <FiShoppingBag
@@ -1296,24 +1396,26 @@ export default function KhuyenMai() {
                       </div>
                     </div>
                   ) : (
+                    /* Điều kiện theo chi tiêu tích lũy */
                     <div className="mt-4 space-y-3">
                       <Field
                         label="Tổng chi tiêu tích lũy tối thiểu (₫)"
                         required
                       >
-                      <input
-                        type="number"
-                        name="chi_tieu_tich_luy_toi_thieu"
-                        value={form.chi_tieu_tich_luy_toi_thieu}
-                        onChange={changeField}
-                        min="1"
-                        step="1"
-                        placeholder="VD: 5000000"
-                        className={inputClass}
-                        required
-                      />
+                        <input
+                          type="number"
+                          name="chi_tieu_tich_luy_toi_thieu"
+                          value={form.chi_tieu_tich_luy_toi_thieu}
+                          onChange={changeField}
+                          min="1"
+                          step="1"
+                          placeholder="VD: 5000000"
+                          className={inputClass}
+                          required
+                        />
                       </Field>
 
+                      {/* Giải thích cơ chế tích lũy */}
                       <div className="flex items-start gap-3 rounded-xl border border-[#e8d6bb] bg-[#faf4e9] p-4">
                         <FiTrendingUp
                           className="mt-0.5 shrink-0 text-[#a67c52]"
@@ -1344,7 +1446,10 @@ export default function KhuyenMai() {
 
                 <div className="border-t border-[#eee4d8]" />
 
-                {/* THỜI GIAN VÀ SỐ LƯỢT */}
+                {/* ------------------------------------------------
+                    7.6. THỜI GIAN VÀ GIỚI HẠN SỬ DỤNG
+                ------------------------------------------------ */}
+
                 <div>
                   <h3 className="mb-4 text-sm font-bold text-[#5c4033]">
                     Thời gian và giới hạn
@@ -1419,6 +1524,7 @@ export default function KhuyenMai() {
                   </div>
                 </div>
 
+                {/* Ghi chú về điều kiện áp dụng */}
                 <div className="rounded-xl bg-[#f5f1ea] p-3 text-xs leading-5 text-[#806b5b]">
                   Chương trình chỉ được áp dụng khi trạng thái,
                   thời gian, giới hạn lượt sử dụng và điều kiện
@@ -1427,7 +1533,7 @@ export default function KhuyenMai() {
                 </div>
               </div>
 
-              {/* FOOTER MODAL */}
+              {/* 7.7. Các nút thao tác form */}
               <div className="flex flex-col-reverse gap-3 border-t border-[#eee4d8] bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-7">
                 <button
                   type="button"
@@ -1459,13 +1565,15 @@ export default function KhuyenMai() {
         </div>
       )}
 
-      {/* ================================================== */}
-      {/* MODAL CHI TIẾT */}
-      {/* ================================================== */}
+      {/* ==================================================
+          8. MODAL XEM CHI TIẾT KHUYẾN MÃI
+      ================================================== */}
 
       {detail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#30241e]/50 p-4 backdrop-blur-sm">
           <div className="my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-[#fffdf9] shadow-2xl">
+
+            {/* 8.1. Tiêu đề modal chi tiết */}
             <div className="flex items-start justify-between bg-[#5c4033] p-6 text-white">
               <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-white/10 p-3">
@@ -1492,11 +1600,13 @@ export default function KhuyenMai() {
               </button>
             </div>
 
+            {/* 8.2. Nội dung chi tiết */}
             <div className="space-y-4 p-6">
               <h3 className="text-xl font-bold text-[#5c4033]">
                 {detail.ten}
               </h3>
 
+              {/* Thông tin mức ưu đãi */}
               <div className="rounded-xl bg-[#f5f1ea] p-4">
                 <p className="text-sm text-[#8b7765]">
                   Ưu đãi
@@ -1507,7 +1617,7 @@ export default function KhuyenMai() {
                 </p>
               </div>
 
-              {/* ĐIỀU KIỆN */}
+              {/* Điều kiện áp dụng */}
               <div className="rounded-xl border border-[#eadfce] bg-[#faf6ef] p-4">
                 <p className="text-xs font-medium text-[#927d6b]">
                   ĐIỀU KIỆN ÁP DỤNG
@@ -1529,6 +1639,7 @@ export default function KhuyenMai() {
                 )}
               </div>
 
+              {/* Các thông tin bổ sung */}
               {[
                 ["Mô tả", detail.mo_ta || "Không có mô tả"],
 
@@ -1576,6 +1687,7 @@ export default function KhuyenMai() {
                 </div>
               ))}
 
+              {/* Chuyển sang form chỉnh sửa */}
               <button
                 onClick={() => openEdit(detail)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5c4033] px-4 py-3 text-sm font-semibold text-white hover:bg-[#73513e]"

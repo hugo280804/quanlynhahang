@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FiCalendar,
@@ -30,10 +29,11 @@ import {
   xoaNhieuDatBan,
 } from "../../../services/datBanService";
 
-// ==========================================
-// HÀM HỖ TRỢ
-// ==========================================
+// ======================================================
+// 1. HÀM HỖ TRỢ ĐỊNH DẠNG DỮ LIỆU
+// ======================================================
 
+// Định dạng ngày theo múi giờ Việt Nam
 const formatNgay = (value) => {
   if (!value) return "--/--/----";
 
@@ -48,6 +48,7 @@ const formatNgay = (value) => {
   });
 };
 
+// Định dạng giờ theo múi giờ Việt Nam
 const formatGio = (value) => {
   if (!value) return "--:--";
 
@@ -65,17 +66,22 @@ const formatGio = (value) => {
   });
 };
 
+// Định dạng tiền Việt Nam
 const formatTien = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + "đ";
 
-// Chuẩn hóa ID
+// ======================================================
+// 2. HÀM KIỂM TRA ID VÀ ĐIỀU KIỆN XÓA
+// ======================================================
+
+// Chuẩn hóa và kiểm tra ID đặt bàn
 const layIdDatBan = (item) => {
   const id = Number(item?.id);
 
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
-// Kiểm tra điều kiện xóa
+// Chỉ cho phép xóa đơn đã hủy hoặc hoàn thành
 const duDieuKienXoa = (item) => {
   return (
     ["da_huy", "hoan_thanh"].includes(item?.trang_thai) &&
@@ -83,9 +89,9 @@ const duDieuKienXoa = (item) => {
   );
 };
 
-// ==========================================
-// TRẠNG THÁI ĐẶT BÀN
-// ==========================================
+// ======================================================
+// 3. CẤU HÌNH TRẠNG THÁI ĐẶT BÀN
+// ======================================================
 
 const TRANG_THAI = {
   cho_xac_nhan: {
@@ -106,6 +112,10 @@ const TRANG_THAI = {
   },
 };
 
+// ======================================================
+// 4. COMPONENT HIỂN THỊ TRẠNG THÁI ĐẶT BÀN
+// ======================================================
+
 function TrangThaiBadge({ status }) {
   const item = TRANG_THAI[status] || {
     ten: status || "Không xác định",
@@ -121,11 +131,12 @@ function TrangThaiBadge({ status }) {
   );
 }
 
-// ==========================================
-// TRẠNG THÁI TIỀN CỌC
-// ==========================================
+// ======================================================
+// 5. COMPONENT HIỂN THỊ TRẠNG THÁI TIỀN CỌC
+// ======================================================
 
 function TrangThaiCocBadge({ status, tienCoc }) {
+  // Không yêu cầu đặt cọc
   if (Number(tienCoc || 0) <= 0) {
     return (
       <span className="inline-flex whitespace-nowrap rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs font-semibold text-gray-500">
@@ -134,6 +145,7 @@ function TrangThaiCocBadge({ status, tienCoc }) {
     );
   }
 
+  // Tiền cọc đã được thanh toán
   if (status === "da_thanh_toan") {
     return (
       <span className="inline-flex whitespace-nowrap items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -143,6 +155,7 @@ function TrangThaiCocBadge({ status, tienCoc }) {
     );
   }
 
+  // Tiền cọc đã hết hạn
   if (status === "het_han") {
     return (
       <span className="inline-flex whitespace-nowrap rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
@@ -151,6 +164,7 @@ function TrangThaiCocBadge({ status, tienCoc }) {
     );
   }
 
+  // Các trạng thái còn lại
   return (
     <span className="inline-flex whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
       Chờ thanh toán
@@ -158,9 +172,9 @@ function TrangThaiCocBadge({ status, tienCoc }) {
   );
 }
 
-// ==========================================
-// THÔNG TIN TIỀN CỌC
-// ==========================================
+// ======================================================
+// 6. COMPONENT HIỂN THỊ THÔNG TIN TIỀN CỌC
+// ======================================================
 
 function ThongTinTienCoc({ data }) {
   const tienCoc = Number(data?.tien_coc || 0);
@@ -221,13 +235,14 @@ function ThongTinTienCoc({ data }) {
   );
 }
 
-// ==========================================
-// MODAL CHI TIẾT
-// ==========================================
+// ======================================================
+// 7. COMPONENT MODAL CHI TIẾT ĐẶT BÀN
+// ======================================================
 
 function ModalChiTiet({ data, onClose }) {
   if (!data) return null;
 
+  // Hỗ trợ nhiều tên thuộc tính dữ liệu chi tiết
   const chiTiet =
     data.chi_tiet ||
     data.chiTiet ||
@@ -243,6 +258,7 @@ function ModalChiTiet({ data, onClose }) {
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* 7.1. TIÊU ĐỀ MODAL */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#eee4d8] bg-[#fffaf3] px-6 py-4">
           <div>
             <p className="text-sm text-[#987b60]">
@@ -263,6 +279,7 @@ function ModalChiTiet({ data, onClose }) {
         </div>
 
         <div className="space-y-6 p-6">
+          {/* 7.2. THÔNG TIN KHÁCH HÀNG */}
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-bold text-[#5c4033]">
               Thông tin khách hàng
@@ -358,8 +375,10 @@ function ModalChiTiet({ data, onClose }) {
             </div>
           </div>
 
+          {/* 7.3. THÔNG TIN TIỀN CỌC */}
           <ThongTinTienCoc data={data} />
 
+          {/* 7.4. GHI CHÚ VÀ LÝ DO HỦY */}
           <div className="rounded-xl bg-[#faf6f0] p-4">
             <h3 className="mb-2 text-sm font-bold text-[#5c4033]">
               Ghi chú của khách
@@ -380,6 +399,7 @@ function ModalChiTiet({ data, onClose }) {
             </div>
           )}
 
+          {/* 7.5. DANH SÁCH MÓN ĂN VÀ COMBO ĐẶT TRƯỚC */}
           <div>
             <h3 className="mb-3 flex items-center gap-2 font-bold text-[#5c4033]">
               <FiCoffee />
@@ -422,6 +442,7 @@ function ModalChiTiet({ data, onClose }) {
           </div>
         </div>
 
+        {/* 7.6. NÚT ĐÓNG MODAL */}
         <div className="border-t border-[#eee4d8] p-5 text-right">
           <button
             type="button"
@@ -436,30 +457,37 @@ function ModalChiTiet({ data, onClose }) {
   );
 }
 
-// ==========================================
-// TRANG QUẢN LÝ ĐẶT BÀN
-// ==========================================
+// ======================================================
+// 8. COMPONENT TRANG QUẢN LÝ ĐẶT BÀN
+// ======================================================
 
 export default function QuanLyDatBan() {
+  // ======================================================
+  // 8.1. KHAI BÁO STATE
+  // ======================================================
+
+  // Dữ liệu đặt bàn và trạng thái tải dữ liệu
   const [danhSach, setDanhSach] = useState([]);
   const [dangTai, setDangTai] = useState(true);
   const [loi, setLoi] = useState("");
+
+  // Tìm kiếm, lọc và xem chi tiết
   const [tuKhoa, setTuKhoa] = useState("");
   const [boLoc, setBoLoc] = useState("tat_ca");
   const [chiTiet, setChiTiet] = useState(null);
   const [dangXuLy, setDangXuLy] = useState(null);
 
-  // PHÂN TRANG
+  // Phân trang
   const [trangHienTai, setTrangHienTai] = useState(1);
   const [soLuongMoiTrang, setSoLuongMoiTrang] = useState(10);
 
-  // XÓA NHIỀU
+  // Chọn và xóa nhiều đơn đặt bàn
   const [danhSachDaChon, setDanhSachDaChon] = useState([]);
   const [dangXoaNhieu, setDangXoaNhieu] = useState(false);
 
-  // ==========================================
-  // TẢI DANH SÁCH
-  // ==========================================
+  // ======================================================
+  // 9. TẢI DANH SÁCH ĐẶT BÀN
+  // ======================================================
 
   const taiDanhSach = useCallback(async (hienThiLoading = true) => {
     try {
@@ -475,11 +503,12 @@ export default function QuanLyDatBan() {
     }
   }, []);
 
+  // Tải dữ liệu khi component được khởi tạo
   useEffect(() => {
     taiDanhSach();
   }, [taiDanhSach]);
 
-  // Tự động làm mới 5 giây
+  // Tự động làm mới danh sách mỗi 5 giây
   useEffect(() => {
     const timer = setInterval(() => {
       taiDanhSach(false);
@@ -488,9 +517,9 @@ export default function QuanLyDatBan() {
     return () => clearInterval(timer);
   }, [taiDanhSach]);
 
-  // ==========================================
-  // ĐỒNG BỘ MODAL
-  // ==========================================
+  // ======================================================
+  // 10. ĐỒNG BỘ DỮ LIỆU MODAL CHI TIẾT
+  // ======================================================
 
   useEffect(() => {
     if (!chiTiet?.id) return;
@@ -514,9 +543,9 @@ export default function QuanLyDatBan() {
     }
   }, [danhSach, chiTiet?.id]);
 
-  // ==========================================
-  // THỐNG KÊ
-  // ==========================================
+  // ======================================================
+  // 11. TÍNH TOÁN THỐNG KÊ ĐẶT BÀN
+  // ======================================================
 
   const thongKe = useMemo(
     () => ({
@@ -534,9 +563,9 @@ export default function QuanLyDatBan() {
     [danhSach]
   );
 
-  // ==========================================
-  // TÌM KIẾM VÀ LỌC
-  // ==========================================
+  // ======================================================
+  // 12. TÌM KIẾM VÀ LỌC ĐẶT BÀN
+  // ======================================================
 
   const danhSachLoc = useMemo(() => {
     const keyword = tuKhoa.trim().toLowerCase();
@@ -554,12 +583,14 @@ export default function QuanLyDatBan() {
         item.so_dien_thoai || ""
       );
 
+      // Tìm theo mã đặt bàn, tên khách hoặc số điện thoại
       const khopTuKhoa =
         !keyword ||
         ma.includes(keyword) ||
         ten.includes(keyword) ||
         sdt.includes(keyword);
 
+      // Lọc theo trạng thái
       const khopTrangThai =
         boLoc === "tat_ca" ||
         item.trang_thai === boLoc;
@@ -568,14 +599,16 @@ export default function QuanLyDatBan() {
     });
   }, [danhSach, tuKhoa, boLoc]);
 
-  // ==========================================
-  // PHÂN TRANG
-  // ==========================================
+  // ======================================================
+  // 13. PHÂN TRANG DANH SÁCH
+  // ======================================================
 
+  // Tổng số trang
   const tongSoTrang = Math.ceil(
     danhSachLoc.length / soLuongMoiTrang
   );
 
+  // Lấy dữ liệu theo trang hiện tại
   const danhSachPhanTrang = useMemo(() => {
     const batDau =
       (trangHienTai - 1) * soLuongMoiTrang;
@@ -586,6 +619,7 @@ export default function QuanLyDatBan() {
     );
   }, [danhSachLoc, trangHienTai, soLuongMoiTrang]);
 
+  // Xác định vị trí bản ghi đầu tiên và cuối cùng
   const viTriBatDau =
     danhSachLoc.length === 0
       ? 0
@@ -596,21 +630,23 @@ export default function QuanLyDatBan() {
     danhSachLoc.length
   );
 
+  // Đưa về trang đầu khi thay đổi điều kiện lọc
   useEffect(() => {
     setTrangHienTai(1);
   }, [tuKhoa, boLoc, soLuongMoiTrang]);
 
+  // Đảm bảo trang hiện tại không vượt quá tổng số trang
   useEffect(() => {
     if (trangHienTai > Math.max(1, tongSoTrang)) {
       setTrangHienTai(Math.max(1, tongSoTrang));
     }
   }, [trangHienTai, tongSoTrang]);
 
-  // ==========================================
-  // CHỌN NHIỀU ĐẶT BÀN
-  // ==========================================
+  // ======================================================
+  // 14. CHỌN NHIỀU ĐƠN ĐẶT BÀN
+  // ======================================================
 
-  // Chỉ lấy ID hợp lệ của đơn đủ điều kiện trên trang hiện tại
+  // Lấy ID hợp lệ của các đơn đủ điều kiện xóa trên trang hiện tại
   const idsTrangHienTai = useMemo(
     () =>
       danhSachPhanTrang
@@ -621,20 +657,20 @@ export default function QuanLyDatBan() {
     [danhSachPhanTrang]
   );
 
-  // Kiểm tra tất cả đã được chọn
+  // Kiểm tra tất cả đơn đủ điều kiện trên trang đã được chọn
   const tatCaTrangDuocChon =
     idsTrangHienTai.length > 0 &&
     idsTrangHienTai.every((id) =>
       danhSachDaChon.includes(id)
     );
 
-  // Kiểm tra chọn một phần để hiển thị indeterminate
+  // Kiểm tra trạng thái chọn một phần
   const motPhanTrangDuocChon =
     idsTrangHienTai.some((id) =>
       danhSachDaChon.includes(id)
     );
 
-  // Chọn hoặc bỏ chọn một đơn
+  // Chọn hoặc bỏ chọn một đơn đặt bàn
   const chonMotDatBan = (id, checked) => {
     const idNumber = Number(id);
 
@@ -655,7 +691,7 @@ export default function QuanLyDatBan() {
     );
   };
 
-  // Chọn hoặc bỏ chọn tất cả trên trang hiện tại
+  // Chọn hoặc bỏ chọn tất cả đơn trên trang hiện tại
   const chonTatCaTrang = () => {
     if (dangXoaNhieu || idsTrangHienTai.length === 0) {
       return;
@@ -672,7 +708,7 @@ export default function QuanLyDatBan() {
     }
   };
 
-  // Loại bỏ ID không còn tồn tại hoặc không còn đủ điều kiện
+  // Đồng bộ danh sách được chọn khi dữ liệu thay đổi
   useEffect(() => {
     const idsHopLe = new Set(
       danhSach
@@ -687,15 +723,16 @@ export default function QuanLyDatBan() {
     );
   }, [danhSach]);
 
-  // ==========================================
-  // XÓA NHIỀU ĐẶT BÀN
-  // ==========================================
+  // ======================================================
+  // 15. XỬ LÝ XÓA NHIỀU ĐƠN ĐẶT BÀN
+  // ======================================================
 
   const xuLyXoaNhieu = async () => {
     if (!danhSachDaChon.length || dangXoaNhieu) return;
 
     const soLuong = danhSachDaChon.length;
 
+    // Xác nhận trước khi xóa
     const dongY = window.confirm(
       `Bạn có chắc chắn muốn xóa ${soLuong} đơn đặt bàn đã chọn?\n\nChỉ những đơn đã hủy hoặc hoàn thành mới đủ điều kiện xóa. Dữ liệu có giao dịch liên quan sẽ được giữ lại.`
     );
@@ -706,6 +743,7 @@ export default function QuanLyDatBan() {
       setDangXoaNhieu(true);
       setLoi("");
 
+      // Chuẩn hóa danh sách ID trước khi gửi API
       const ids = danhSachDaChon
         .map(Number)
         .filter(
@@ -716,20 +754,24 @@ export default function QuanLyDatBan() {
         throw new Error("Không có ID đặt bàn hợp lệ để xóa.");
       }
 
+      // Gọi API xóa nhiều đơn đặt bàn
       const result = await xoaNhieuDatBan(ids);
 
       const ketQua = result?.data?.ketQua || [];
 
+      // Lấy danh sách ID xóa thành công
       const idsDaXoa = ketQua
         .filter((item) => item.success)
         .map((item) => String(item.id));
 
+      // Cập nhật danh sách sau khi xóa
       setDanhSach((prev) =>
         prev.filter(
           (item) => !idsDaXoa.includes(String(layIdDatBan(item)))
         )
       );
 
+      // Bỏ chọn các đơn đã xử lý thành công
       setDanhSachDaChon((prev) =>
         prev.filter((id) => !idsDaXoa.includes(id))
       );
@@ -737,6 +779,7 @@ export default function QuanLyDatBan() {
       const daXoa = Number(result?.data?.daXoa || 0);
       const thatBai = Number(result?.data?.thatBai || 0);
 
+      // Thông báo kết quả xóa
       if (thatBai > 0) {
         const lyDo = ketQua
           .filter((item) => !item.success)
@@ -750,6 +793,7 @@ export default function QuanLyDatBan() {
         window.alert(`Đã xóa thành công ${daXoa} đơn đặt bàn.`);
       }
 
+      // Tải lại danh sách sau khi xóa
       await taiDanhSach(false);
     } catch (error) {
       setLoi(error.message || "Không thể xóa đặt bàn đã chọn.");
@@ -758,15 +802,16 @@ export default function QuanLyDatBan() {
     }
   };
 
-  // ==========================================
-  // XEM CHI TIẾT
-  // ==========================================
+  // ======================================================
+  // 16. XEM CHI TIẾT ĐƠN ĐẶT BÀN
+  // ======================================================
 
   const xemChiTiet = async (item) => {
     try {
       const data = await layChiTietDatBan(item.id);
       const ketQua = data?.data || data;
 
+      // Kết hợp dữ liệu danh sách và dữ liệu chi tiết
       setChiTiet({
         ...item,
         ...ketQua,
@@ -776,13 +821,14 @@ export default function QuanLyDatBan() {
     }
   };
 
-  // ==========================================
-  // XÁC NHẬN HOẶC HỦY
-  // ==========================================
+  // ======================================================
+  // 17. CẬP NHẬT TRẠNG THÁI ĐẶT BÀN
+  // ======================================================
 
   const xuLyTrangThai = async (item, trangThaiMoi) => {
     const ma = item.ma_dat_ban || `DB${item.id}`;
 
+    // Xác nhận thao tác với người dùng
     const noiDung =
       trangThaiMoi === "da_xac_nhan"
         ? `Bạn có chắc muốn xác nhận đơn ${ma}?`
@@ -793,13 +839,16 @@ export default function QuanLyDatBan() {
     try {
       setDangXuLy(item.id);
 
+      // Gọi API cập nhật trạng thái
       await capNhatTrangThaiDatBan(
         item.id,
         trangThaiMoi
       );
 
+      // Tải lại danh sách sau khi cập nhật
       await taiDanhSach();
 
+      // Đồng bộ trạng thái trong modal nếu đang mở
       if (chiTiet?.id === item.id) {
         setChiTiet((prev) =>
           prev
@@ -818,16 +867,15 @@ export default function QuanLyDatBan() {
     }
   };
 
-  // ==========================================
-  // GIAO DIỆN
-  // ==========================================
+  // ======================================================
+  // 18. GIAO DIỆN TRANG QUẢN LÝ ĐẶT BÀN
+  // ======================================================
 
   return (
     <div className="min-h-screen bg-[#f7f4ef] p-4 md:p-6 lg:p-8">
       <div className="mx-auto max-w-[1500px] space-y-6">
 
-        {/* TIÊU ĐỀ */}
-
+        {/* 18.1. TIÊU ĐỀ VÀ NÚT LÀM MỚI */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="mb-2 flex items-center gap-2 text-sm text-[#a67c52]">
@@ -857,8 +905,7 @@ export default function QuanLyDatBan() {
           </button>
         </div>
 
-        {/* THỐNG KÊ */}
-
+        {/* 18.2. CÁC THẺ THỐNG KÊ */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
             {
@@ -909,12 +956,10 @@ export default function QuanLyDatBan() {
           ))}
         </div>
 
-        {/* DANH SÁCH */}
-
+        {/* 18.3. KHU VỰC DANH SÁCH ĐẶT BÀN */}
         <div className="overflow-hidden rounded-2xl border border-[#eee4d8] bg-white shadow-sm">
 
-          {/* TÌM KIẾM VÀ LỌC */}
-
+          {/* 18.3.1. TÌM KIẾM VÀ LỌC */}
           <div className="border-b border-[#eee4d8] p-5">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
               <div>
@@ -928,6 +973,7 @@ export default function QuanLyDatBan() {
               </div>
 
               <div className="flex flex-col gap-3 sm:flex-row">
+                {/* Tìm theo mã, tên khách hoặc số điện thoại */}
                 <div className="relative">
                   <FiSearch
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -943,6 +989,7 @@ export default function QuanLyDatBan() {
                   />
                 </div>
 
+                {/* Lọc theo trạng thái */}
                 <div className="relative">
                   <select
                     value={boLoc}
@@ -961,8 +1008,7 @@ export default function QuanLyDatBan() {
               </div>
             </div>
 
-            {/* THANH XÓA NHIỀU */}
-
+            {/* 18.3.2. THANH CÔNG CỤ XÓA NHIỀU */}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#eee4d8] bg-[#fffaf3] p-3">
               <div className="flex items-center gap-2 text-sm text-[#76563b]">
                 <span>
@@ -1014,8 +1060,7 @@ export default function QuanLyDatBan() {
             </div>
           </div>
 
-          {/* THÔNG BÁO LỖI */}
-
+          {/* 18.3.3. THÔNG BÁO LỖI */}
           {loi && (
             <div className="m-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <FiAlertCircle size={20} />
@@ -1031,12 +1076,12 @@ export default function QuanLyDatBan() {
             </div>
           )}
 
-          {/* BẢNG */}
-
+          {/* 18.3.4. BẢNG DANH SÁCH ĐẶT BÀN */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1350px] text-left">
               <thead>
                 <tr className="bg-[#faf6f0] text-xs uppercase tracking-wide text-[#8b7158]">
+                  {/* Checkbox chọn tất cả */}
                   <th className="w-14 px-5 py-4 text-center">
                     <input
                       type="checkbox"
@@ -1072,6 +1117,7 @@ export default function QuanLyDatBan() {
               </thead>
 
               <tbody className="divide-y divide-[#f0e9e0]">
+                {/* Trạng thái đang tải */}
                 {dangTai ? (
                   <tr>
                     <td
@@ -1086,6 +1132,7 @@ export default function QuanLyDatBan() {
                     </td>
                   </tr>
                 ) : danhSachLoc.length === 0 ? (
+                  /* Không có dữ liệu phù hợp */
                   <tr>
                     <td colSpan="10" className="py-16 text-center">
                       <FiClipboard
@@ -1103,6 +1150,7 @@ export default function QuanLyDatBan() {
                     </td>
                   </tr>
                 ) : (
+                  /* Hiển thị danh sách đơn đặt bàn */
                   danhSachPhanTrang.map((item) => {
                     const id = layIdDatBan(item);
                     const duocChon = duDieuKienXoa(item);
@@ -1120,8 +1168,7 @@ export default function QuanLyDatBan() {
                             : "hover:bg-[#fffdf9]"
                         }`}
                       >
-                        {/* CHECKBOX GIỐNG DONHANG.JSX */}
-
+                        {/* CHECKBOX CHỌN ĐƠN ĐẶT BÀN */}
                         <td className="px-5 py-4 text-center">
                           <input
                             type="checkbox"
@@ -1145,12 +1192,14 @@ export default function QuanLyDatBan() {
                           />
                         </td>
 
+                        {/* MÃ ĐẶT BÀN */}
                         <td className="px-5 py-4">
                           <p className="font-bold text-[#8b6848]">
                             {item.ma_dat_ban || `DB${item.id}`}
                           </p>
                         </td>
 
+                        {/* THÔNG TIN KHÁCH HÀNG */}
                         <td className="px-5 py-4">
                           <p className="font-semibold text-gray-800">
                             {item.ten_khach || "Khách hàng"}
@@ -1162,6 +1211,7 @@ export default function QuanLyDatBan() {
                           </p>
                         </td>
 
+                        {/* THỜI GIAN ĐẶT */}
                         <td className="px-5 py-4">
                           <p className="flex items-center gap-2 text-sm font-medium text-gray-700">
                             <FiCalendar className="text-[#a67c52]" />
@@ -1174,6 +1224,7 @@ export default function QuanLyDatBan() {
                           </p>
                         </td>
 
+                        {/* SỐ LƯỢNG KHÁCH */}
                         <td className="px-5 py-4">
                           <span className="flex items-center gap-2 text-sm text-gray-700">
                             <FiUsers className="text-[#a67c52]" />
@@ -1181,6 +1232,7 @@ export default function QuanLyDatBan() {
                           </span>
                         </td>
 
+                        {/* KHU VỰC VÀ BÀN */}
                         <td className="px-5 py-4">
                           <p className="text-sm font-medium text-gray-700">
                             {item.ten_khu_vuc || "Chưa chọn"}
@@ -1191,12 +1243,14 @@ export default function QuanLyDatBan() {
                           </p>
                         </td>
 
+                        {/* TRẠNG THÁI ĐẶT BÀN */}
                         <td className="px-5 py-4">
                           <TrangThaiBadge
                             status={item.trang_thai}
                           />
                         </td>
 
+                        {/* SỐ TIỀN CỌC */}
                         <td className="px-5 py-4">
                           <p className="font-bold text-[#8b6848]">
                             {formatTien(item.tien_coc)}
@@ -1209,6 +1263,7 @@ export default function QuanLyDatBan() {
                           )}
                         </td>
 
+                        {/* TRẠNG THÁI THANH TOÁN CỌC */}
                         <td className="px-5 py-4">
                           <TrangThaiCocBadge
                             status={item.trang_thai_coc}
@@ -1228,8 +1283,10 @@ export default function QuanLyDatBan() {
                             )}
                         </td>
 
+                        {/* CÁC THAO TÁC VỚI ĐƠN ĐẶT BÀN */}
                         <td className="px-5 py-4">
                           <div className="flex items-center justify-center gap-2">
+                            {/* Xem chi tiết */}
                             <button
                               type="button"
                               title="Xem chi tiết"
@@ -1239,6 +1296,7 @@ export default function QuanLyDatBan() {
                               <FiEye size={17} />
                             </button>
 
+                            {/* Chỉ hiển thị xác nhận và hủy khi đang chờ xác nhận */}
                             {item.trang_thai === "cho_xac_nhan" && (
                               <>
                                 <button
@@ -1282,8 +1340,7 @@ export default function QuanLyDatBan() {
             </table>
           </div>
 
-          {/* GHI CHÚ CHECKBOX */}
-
+          {/* 18.3.5. GHI CHÚ ĐIỀU KIỆN CHỌN VÀ XÓA */}
           <div className="border-t border-[#eee4d8] bg-[#fffdfa] px-5 py-3">
             <p className="text-xs text-gray-500">
               <span className="font-semibold text-[#8b654b]">
@@ -1301,10 +1358,10 @@ export default function QuanLyDatBan() {
             </p>
           </div>
 
-          {/* PHÂN TRANG */}
-
+          {/* 18.3.6. ĐIỀU KHIỂN PHÂN TRANG */}
           {!dangTai && danhSachLoc.length > 0 && (
             <div className="flex flex-col gap-4 border-t border-[#eee4d8] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+              {/* Thông tin số lượng bản ghi */}
               <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
                 <span>
                   Hiển thị{" "}
@@ -1318,6 +1375,7 @@ export default function QuanLyDatBan() {
                   đơn
                 </span>
 
+                {/* Chọn số lượng bản ghi mỗi trang */}
                 <div className="flex items-center gap-2">
                   <span>Hiển thị:</span>
 
@@ -1338,8 +1396,10 @@ export default function QuanLyDatBan() {
                 </div>
               </div>
 
+              {/* Các nút chuyển trang */}
               {tongSoTrang > 1 && (
                 <div className="flex flex-wrap items-center justify-center gap-2">
+                  {/* Trang đầu */}
                   <button
                     type="button"
                     onClick={() => setTrangHienTai(1)}
@@ -1350,6 +1410,7 @@ export default function QuanLyDatBan() {
                     «
                   </button>
 
+                  {/* Trang trước */}
                   <button
                     type="button"
                     onClick={() =>
@@ -1363,6 +1424,7 @@ export default function QuanLyDatBan() {
                     Trước
                   </button>
 
+                  {/* Danh sách số trang */}
                   {Array.from(
                     { length: tongSoTrang },
                     (_, index) => index + 1
@@ -1408,6 +1470,7 @@ export default function QuanLyDatBan() {
                       )
                     )}
 
+                  {/* Trang sau */}
                   <button
                     type="button"
                     onClick={() =>
@@ -1421,6 +1484,7 @@ export default function QuanLyDatBan() {
                     Sau
                   </button>
 
+                  {/* Trang cuối */}
                   <button
                     type="button"
                     onClick={() => setTrangHienTai(tongSoTrang)}
@@ -1433,6 +1497,7 @@ export default function QuanLyDatBan() {
                 </div>
               )}
 
+              {/* Thông tin hệ thống */}
               <span className="text-center text-xs text-gray-400">
                 Cơm Việt · Hệ thống quản lý nhà hàng
               </span>
@@ -1441,8 +1506,7 @@ export default function QuanLyDatBan() {
         </div>
       </div>
 
-      {/* MODAL CHI TIẾT */}
-
+      {/* 18.4. MODAL HIỂN THỊ CHI TIẾT ĐẶT BÀN */}
       {chiTiet && (
         <ModalChiTiet
           data={chiTiet}

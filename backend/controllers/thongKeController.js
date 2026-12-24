@@ -1,9 +1,14 @@
+// ======================================================
+// 1. IMPORT MODEL
+// ======================================================
 
 const thongKeModel = require("../models/thongKeModel");
 
-// ==============================
-// KIỂM TRA NGÀY HỢP LỆ
-// ==============================
+// ======================================================
+// 2. CÁC HÀM HỖ TRỢ XỬ LÝ NGÀY VÀ DỮ LIỆU
+// ======================================================
+
+// 2.1. Kiểm tra ngày có đúng định dạng YYYY-MM-DD và hợp lệ.
 function isValidDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) {
     return false;
@@ -19,9 +24,7 @@ function isValidDate(value) {
   );
 }
 
-// ==============================
-// LẤY NGÀY HIỆN TẠI VIỆT NAM
-// ==============================
+// 2.2. Lấy ngày hiện tại theo múi giờ Việt Nam.
 function getTodayVietnam() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -31,16 +34,12 @@ function getTodayVietnam() {
   }).format(new Date());
 }
 
-// ==============================
-// LẤY NGÀY ĐẦU THÁNG
-// ==============================
+// 2.3. Lấy ngày đầu tiên của tháng từ ngày được truyền vào.
 function getFirstDayOfMonth(dateString) {
   return `${dateString.slice(0, 7)}-01`;
 }
 
-// ==============================
-// LẤY THÁNG KẾ TIẾP
-// ==============================
+// 2.4. Lấy tháng kế tiếp theo định dạng YYYY-MM.
 function getNextMonth(dateString) {
   const [year, month] = dateString
     .slice(0, 7)
@@ -53,17 +52,12 @@ function getNextMonth(dateString) {
   return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
 }
 
-// ==============================
-// CHUYỂN SANG NUMBER
-// ==============================
+// 2.5. Chuyển giá trị sang kiểu Number, mặc định bằng 0.
 function toNumber(value) {
   return Number(value) || 0;
 }
 
-// ==============================
-// CHUẨN HÓA NGÀY
-// Đảm bảo ngày luôn có dạng YYYY-MM-DD
-// ==============================
+// 2.6. Chuẩn hóa ngày về định dạng YYYY-MM-DD.
 function chuanHoaNgay(value) {
   if (value instanceof Date) {
     const year = value.getFullYear();
@@ -76,13 +70,13 @@ function chuanHoaNgay(value) {
   return String(value ?? "").slice(0, 10);
 }
 
-// ==============================
-// API: LẤY THỐNG KÊ
-// GET /api/thong-ke
-// ==============================
+// ======================================================
+// 3. LẤY DỮ LIỆU THỐNG KÊ
+// ======================================================
 
 exports.getThongKe = async (req, res) => {
   try {
+    // 3.1. Xác định khoảng thời gian thống kê.
     const today = getTodayVietnam();
 
     const tu_ngay =
@@ -91,7 +85,7 @@ exports.getThongKe = async (req, res) => {
     const den_ngay =
       req.query.den_ngay || today;
 
-    // 1. Kiểm tra ngày
+    // 3.2. Kiểm tra định dạng và tính hợp lệ của ngày.
     if (!isValidDate(tu_ngay) || !isValidDate(den_ngay)) {
       return res.status(400).json({
         success: false,
@@ -99,7 +93,7 @@ exports.getThongKe = async (req, res) => {
       });
     }
 
-    // 2. Kiểm tra khoảng ngày
+    // 3.3. Kiểm tra ngày bắt đầu không được lớn hơn ngày kết thúc.
     if (tu_ngay > den_ngay) {
       return res.status(400).json({
         success: false,
@@ -107,10 +101,11 @@ exports.getThongKe = async (req, res) => {
       });
     }
 
+    // 3.4. Xác định khoảng tháng phục vụ thống kê doanh thu.
     const tu_thang = tu_ngay.slice(0, 7);
     const den_thang = getNextMonth(den_ngay);
 
-    // 3. Lấy dữ liệu
+    // 3.5. Lấy đồng thời các dữ liệu thống kê từ Model.
     const [
       doanhThuNgay,
       doanhThuThang,
@@ -125,7 +120,12 @@ exports.getThongKe = async (req, res) => {
       thongKeModel.getLoiNhuanTheoNgay(tu_ngay, den_ngay),
     ]);
 
-    // 4. Tổng quan doanh thu
+    // ==================================================
+    // 4. TỔNG HỢP DOANH THU
+    // ==================================================
+
+    // 4.1. Tính tổng số hóa đơn, tiền hàng, giảm giá, thuế,
+    // phụ thu và doanh thu trong khoảng thời gian đã chọn.
     const tongQuan = doanhThuNgay.reduce(
       (result, row) => {
         result.so_hoa_don += toNumber(row.so_hoa_don);
@@ -134,7 +134,7 @@ exports.getThongKe = async (req, res) => {
         result.tong_thue += toNumber(row.tong_thue);
         result.doanh_thu += toNumber(row.doanh_thu);
 
-        // Phụ thu được bổ sung từ model riêng
+        // Phụ thu được lấy từ dữ liệu do Model cung cấp.
         result.tong_phu_thu += toNumber(row.tong_phu_thu);
 
         return result;
@@ -149,7 +149,11 @@ exports.getThongKe = async (req, res) => {
       }
     );
 
-    // 5. Map giá vốn theo ngày
+    // ==================================================
+    // 5. XỬ LÝ GIÁ VỐN THEO NGÀY
+    // ==================================================
+
+    // 5.1. Tạo Map để tra cứu giá vốn theo từng ngày.
     const mapGiaVon = new Map();
 
     giaVonTheoNgay.forEach((row) => {
@@ -157,14 +161,20 @@ exports.getThongKe = async (req, res) => {
       mapGiaVon.set(ngay, toNumber(row.gia_von));
     });
 
-    // 6. Doanh thu thuần và lợi nhuận
+    // ==================================================
+    // 6. TÍNH DOANH THU THUẦN VÀ LỢI NHUẬN THEO NGÀY
+    // ==================================================
+
+    // 6.1. Kết hợp doanh thu và giá vốn của từng ngày.
     const loiNhuanNgay = doanhThuNgay.map((row) => {
       const ngay = chuanHoaNgay(row.ngay);
 
+      // Doanh thu thuần = Tiền hàng - Giảm giá.
       const doanhThuThuan =
         toNumber(row.tong_tien_hang) -
         toNumber(row.tong_giam_gia);
 
+      // Lấy giá vốn tương ứng với ngày thống kê.
       const giaVon = mapGiaVon.get(ngay) ?? 0;
 
       return {
@@ -176,7 +186,12 @@ exports.getThongKe = async (req, res) => {
       };
     });
 
-    // 7. Tổng quan lợi nhuận
+    // ==================================================
+    // 7. TỔNG HỢP LỢI NHUẬN
+    // ==================================================
+
+    // 7.1. Tính tổng hóa đơn, doanh thu thuần, giá vốn
+    // và lợi nhuận trong toàn bộ khoảng thời gian.
     const tongQuanLoiNhuan = loiNhuanNgay.reduce(
       (result, row) => {
         result.so_hoa_don += row.so_hoa_don;
@@ -194,7 +209,11 @@ exports.getThongKe = async (req, res) => {
       }
     );
 
-    // 8. Tỷ lệ lợi nhuận
+    // ==================================================
+    // 8. TÍNH TỶ LỆ LỢI NHUẬN
+    // ==================================================
+
+    // 8.1. Tính tỷ lệ lợi nhuận trên doanh thu thuần (%).
     tongQuanLoiNhuan.ty_le_loi_nhuan =
       tongQuanLoiNhuan.doanh_thu_thuan > 0
         ? Number(
@@ -206,17 +225,25 @@ exports.getThongKe = async (req, res) => {
           )
         : 0;
 
-    // 9. Trả kết quả
+    // ==================================================
+    // 9. TRẢ KẾT QUẢ THỐNG KÊ
+    // ==================================================
+
     return res.status(200).json({
       success: true,
       message: "Lấy dữ liệu thống kê thành công.",
       data: {
+        // 9.1. Khoảng thời gian được chọn.
         bo_loc: {
           tu_ngay,
           den_ngay,
         },
+
+        // 9.2. Dữ liệu tổng quan doanh thu và lợi nhuận.
         tong_quan: tongQuan,
         tong_quan_loi_nhuan: tongQuanLoiNhuan,
+
+        // 9.3. Dữ liệu thống kê chi tiết.
         doanh_thu_ngay: doanhThuNgay,
         doanh_thu_thang: doanhThuThang,
         loi_nhuan_theo_ngay: loiNhuanNgay,
@@ -225,6 +252,7 @@ exports.getThongKe = async (req, res) => {
       },
     });
   } catch (error) {
+    // 9.4. Xử lý lỗi trong quá trình thống kê.
     console.error("Lỗi thống kê:", error);
 
     return res.status(500).json({

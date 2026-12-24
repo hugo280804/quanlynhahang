@@ -1,11 +1,20 @@
+// ======================================================
+// 1. IMPORT CÁC MODEL VÀ TIỆN ÍCH
+// ======================================================
 
 const KhuVuc = require("../models/khuVucModel");
 const ghiNhatKy = require("../utils/ghiNhatKy");
 
+// ======================================================
+// 2. KHU VỰC CONTROLLER
+// ======================================================
+
 const KhuVucController = {
-  // ==========================================
-  // LẤY DANH SÁCH KHU VỰC
-  // ==========================================
+  // --------------------------------------------------
+  // 2.1. LẤY DANH SÁCH KHU VỰC
+  // GET /api/khu-vuc
+  // --------------------------------------------------
+
   async getAll(req, res) {
     try {
       const data = await KhuVuc.getAll();
@@ -24,9 +33,11 @@ const KhuVucController = {
     }
   },
 
-  // ==========================================
-  // LẤY KHU VỰC THEO ID
-  // ==========================================
+  // --------------------------------------------------
+  // 2.2. LẤY KHU VỰC THEO ID
+  // GET /api/khu-vuc/:id
+  // --------------------------------------------------
+
   async getById(req, res) {
     try {
       const data = await KhuVuc.getById(req.params.id);
@@ -52,13 +63,16 @@ const KhuVucController = {
     }
   },
 
-  // ==========================================
-  // THÊM KHU VỰC
-  // ==========================================
+  // --------------------------------------------------
+  // 2.3. THÊM KHU VỰC
+  // POST /api/khu-vuc
+  // --------------------------------------------------
+
   async create(req, res) {
     try {
       const { ten, mo_ta } = req.body;
 
+      // Kiểm tra tên khu vực.
       if (!ten || !ten.trim()) {
         return res.status(400).json({
           success: false,
@@ -66,15 +80,17 @@ const KhuVucController = {
         });
       }
 
+      // Chuẩn hóa dữ liệu trước khi lưu.
       const tenKhuVuc = ten.trim();
       const moTa = mo_ta?.trim() || "";
 
+      // Thêm khu vực vào database.
       const id = await KhuVuc.create({
         ten: tenKhuVuc,
         mo_ta: moTa,
       });
 
-      // Ghi nhật ký sau khi thêm thành công
+      // Ghi nhật ký sau khi thêm thành công.
       await ghiNhatKy(
         req,
         "THEM_MOI",
@@ -102,14 +118,17 @@ const KhuVucController = {
     }
   },
 
-  // ==========================================
-  // CẬP NHẬT KHU VỰC
-  // ==========================================
+  // --------------------------------------------------
+  // 2.4. CẬP NHẬT KHU VỰC
+  // PUT /api/khu-vuc/:id
+  // --------------------------------------------------
+
   async update(req, res) {
     try {
       const { ten, mo_ta } = req.body;
       const { id } = req.params;
 
+      // Kiểm tra tên khu vực.
       if (!ten || !ten.trim()) {
         return res.status(400).json({
           success: false,
@@ -117,6 +136,7 @@ const KhuVucController = {
         });
       }
 
+      // Kiểm tra khu vực có tồn tại không.
       const existing = await KhuVuc.getById(id);
 
       if (!existing) {
@@ -126,15 +146,17 @@ const KhuVucController = {
         });
       }
 
+      // Chuẩn hóa dữ liệu cập nhật.
       const tenMoi = ten.trim();
       const moTaMoi = mo_ta?.trim() || "";
 
+      // Cập nhật thông tin khu vực.
       await KhuVuc.update(id, {
         ten: tenMoi,
         mo_ta: moTaMoi,
       });
 
-      // Ghi nhật ký sau khi cập nhật thành công
+      // Ghi nhật ký sau khi cập nhật thành công.
       await ghiNhatKy(
         req,
         "CAP_NHAT",
@@ -157,14 +179,16 @@ const KhuVucController = {
     }
   },
 
-  // ==========================================
-  // XÓA KHU VỰC
-  // ==========================================
+  // --------------------------------------------------
+  // 2.5. XÓA KHU VỰC
+  // DELETE /api/khu-vuc/:id
+  // --------------------------------------------------
+
   async delete(req, res) {
     try {
       const { id } = req.params;
 
-      // Kiểm tra khu vực có tồn tại không
+      // Kiểm tra khu vực có tồn tại không.
       const khuVuc = await KhuVuc.getById(id);
 
       if (!khuVuc) {
@@ -174,10 +198,10 @@ const KhuVucController = {
         });
       }
 
-      // Thực hiện xóa
+      // Thực hiện xóa khu vực.
       await KhuVuc.delete(id);
 
-      // Ghi nhật ký sau khi xóa thành công
+      // Ghi nhật ký sau khi xóa thành công.
       await ghiNhatKy(
         req,
         "XOA",
@@ -193,7 +217,7 @@ const KhuVucController = {
     } catch (error) {
       console.error("Lỗi xóa khu vực:", error);
 
-      // Lỗi do dữ liệu đang được bảng khác tham chiếu
+      // Xử lý trường hợp khu vực đang được dữ liệu khác tham chiếu.
       if (
         error.code === "ER_ROW_IS_REFERENCED_2" ||
         error.code === "ER_ROW_IS_REFERENCED"
@@ -212,5 +236,9 @@ const KhuVucController = {
     }
   },
 };
+
+// ======================================================
+// 3. EXPORT CONTROLLER
+// ======================================================
 
 module.exports = KhuVucController;

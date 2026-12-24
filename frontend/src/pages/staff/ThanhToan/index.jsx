@@ -1,3 +1,6 @@
+// ======================================================
+// THƯ VIỆN ICON
+// ======================================================
 
 import {
   FiRefreshCw,
@@ -12,17 +15,36 @@ import {
   FiCreditCard,
 } from "react-icons/fi";
 
+// ======================================================
+// HOOK XỬ LÝ THANH TOÁN
+// Quản lý dữ liệu hóa đơn, đơn gọi món, trạng thái và
+// các hàm xử lý nghiệp vụ thanh toán.
+// ======================================================
+
 import { useThanhToan } from "./hooks/useThanhToan";
+
+// ======================================================
+// CÁC COMPONENT CON
+// ======================================================
 
 import DanhSachThanhToan from "./DanhSachThanhToan";
 import ChiTietThanhToan from "./ChiTietThanhToan";
+
+// ======================================================
+// CÁC HÀM TIỆN ÍCH
+// ======================================================
 
 import {
   formatMoney,
   printInvoice,
 } from "./utils/thanhToanUtils";
 
+// ======================================================
+// COMPONENT THANH TOÁN HÓA ĐƠN
+// ======================================================
+
 export default function ThanhToan() {
+  // Khởi tạo hook và lấy dữ liệu, hàm xử lý thanh toán.
   const thanhToan = useThanhToan();
 
   const {
@@ -39,12 +61,17 @@ export default function ThanhToan() {
     chiTietProps,
   } = thanhToan;
 
+  // Lấy thông tin giao dịch thanh toán và hóa đơn vừa xử lý.
   const payment = lastReceipt?.payment;
   const invoice = lastReceipt?.invoice;
 
+  // ======================================================
+  // ĐÓNG THÔNG BÁO THANH TOÁN THÀNH CÔNG
+  // Chỉ đóng giao diện thông báo, không thay đổi dữ liệu
+  // thanh toán đã được lưu.
+  // ======================================================
+
   const closeSuccess = () => {
-    // Chỉ đóng giao diện thông báo.
-    // Không thay đổi dữ liệu thanh toán đã lưu.
     thanhToan.setLastReceipt?.(null);
   };
 
@@ -52,7 +79,11 @@ export default function ThanhToan() {
     <div className="min-h-screen bg-[#f7f4ef] p-4 text-[#49382d] md:p-7">
       <div className="mx-auto max-w-7xl space-y-6">
 
-        {/* HEADER */}
+        {/* ==================================================
+            HEADER
+            Tiêu đề trang và nút tải lại dữ liệu.
+            ================================================== */}
+
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium tracking-wider text-[#9b8069]">
@@ -68,6 +99,7 @@ export default function ThanhToan() {
             </p>
           </div>
 
+          {/* Làm mới danh sách đơn hàng và hóa đơn */}
           <button
             type="button"
             onClick={reloadAll}
@@ -79,7 +111,11 @@ export default function ThanhToan() {
           </button>
         </header>
 
-        {/* THÔNG BÁO LỖI */}
+        {/* ==================================================
+            THÔNG BÁO LỖI
+            Hiển thị lỗi phát sinh trong quá trình xử lý.
+            ================================================== */}
+
         {error && (
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <FiAlertCircle className="mt-0.5 shrink-0" />
@@ -87,9 +123,17 @@ export default function ThanhToan() {
           </div>
         )}
 
-        {/* THÔNG BÁO THANH TOÁN THÀNH CÔNG */}
+        {/* ==================================================
+            THÔNG BÁO THANH TOÁN THÀNH CÔNG
+            Hiển thị khi giao dịch thanh toán hoàn tất.
+            Bao gồm thông tin hóa đơn, thời gian, phương thức
+            thanh toán và số tiền đã thu.
+            ================================================== */}
+
         {lastReceipt && (
           <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm">
+
+            {/* Tiêu đề thông báo thanh toán thành công */}
             <div className="border-b border-emerald-100 bg-emerald-50 px-5 py-5 md:px-7">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-center gap-4">
@@ -108,6 +152,7 @@ export default function ThanhToan() {
                   </div>
                 </div>
 
+                {/* Đóng thông báo kết quả thanh toán */}
                 <button
                   type="button"
                   onClick={closeSuccess}
@@ -119,8 +164,13 @@ export default function ThanhToan() {
               </div>
             </div>
 
+            {/* Thông tin hóa đơn và số tiền thanh toán */}
             <div className="grid grid-cols-1 gap-5 p-5 md:grid-cols-2 md:p-7">
+
+              {/* Thông tin cơ bản của giao dịch */}
               <div className="space-y-4">
+
+                {/* Mã hóa đơn */}
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#9b8069]">
                     Mã hóa đơn
@@ -131,6 +181,7 @@ export default function ThanhToan() {
                   </p>
                 </div>
 
+                {/* Thời gian hoàn tất thanh toán */}
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#9b8069]">
                     Thời gian thanh toán
@@ -144,6 +195,7 @@ export default function ThanhToan() {
                   </p>
                 </div>
 
+                {/* Phương thức thanh toán đã sử dụng */}
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#9b8069]">
                     Phương thức thanh toán
@@ -160,7 +212,10 @@ export default function ThanhToan() {
                 </div>
               </div>
 
+              {/* Chi tiết số tiền của giao dịch */}
               <div className="rounded-xl bg-[#fcfaf7] p-4">
+
+                {/* Tổng giá trị hóa đơn */}
                 <div className="flex justify-between gap-3 text-sm">
                   <span className="text-[#8a7767]">
                     Tổng hóa đơn
@@ -169,6 +224,7 @@ export default function ThanhToan() {
                   <b>{formatMoney(invoice?.tong_tien || 0)}</b>
                 </div>
 
+                {/* Tiền đặt cọc được trừ vào hóa đơn, nếu có */}
                 {payment?.deposit?.amount > 0 && (
                   <div className="mt-3 flex justify-between gap-3 text-sm">
                     <span className="text-[#8a7767]">
@@ -181,6 +237,7 @@ export default function ThanhToan() {
                   </div>
                 )}
 
+                {/* Số tiền thực tế đã thu từ khách hàng */}
                 <div className="mt-3 flex justify-between gap-3 border-t border-dashed border-[#e2d5c7] pt-3 text-sm">
                   <span className="font-semibold">
                     Số tiền đã thu
@@ -191,6 +248,7 @@ export default function ThanhToan() {
                   </b>
                 </div>
 
+                {/* Tiền thừa trả lại khách khi thanh toán tiền mặt */}
                 {payment?.change > 0 && (
                   <div className="mt-3 flex justify-between gap-3 text-sm">
                     <span className="text-[#8a7767]">
@@ -203,13 +261,17 @@ export default function ThanhToan() {
               </div>
             </div>
 
+            {/* Thông báo kết quả bổ sung */}
             {success && (
               <div className="px-5 pb-4 text-sm text-[#806b58] md:px-7">
                 {success}
               </div>
             )}
 
+            {/* Các thao tác sau khi thanh toán */}
             <div className="flex flex-wrap gap-3 border-t border-[#eee5db] bg-[#fcfaf7] px-5 py-4 md:px-7">
+
+              {/* In hóa đơn thanh toán */}
               <button
                 type="button"
                 onClick={() =>
@@ -225,6 +287,7 @@ export default function ThanhToan() {
                 In hóa đơn
               </button>
 
+              {/* Đóng thông báo kết quả */}
               <button
                 type="button"
                 onClick={closeSuccess}
@@ -236,7 +299,12 @@ export default function ThanhToan() {
           </div>
         )}
 
-        {/* THÔNG BÁO THÀNH CÔNG KHI LẬP HÓA ĐƠN */}
+        {/* ==================================================
+            THÔNG BÁO LẬP HÓA ĐƠN THÀNH CÔNG
+            Chỉ hiển thị khi có thông báo thành công nhưng
+            không có thông tin giao dịch thanh toán.
+            ================================================== */}
+
         {success && !lastReceipt && (
           <div className="flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
             <FiCheckCircle className="mt-0.5 shrink-0" />
@@ -244,8 +312,15 @@ export default function ThanhToan() {
           </div>
         )}
 
-        {/* THỐNG KÊ */}
+        {/* ==================================================
+            THỐNG KÊ THANH TOÁN
+            Hiển thị số đơn chưa lập hóa đơn, số hóa đơn
+            đang chờ thanh toán và tổng tiền cần thu.
+            ================================================== */}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+
+          {/* Số đơn gọi món chưa lập hóa đơn */}
           <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#8a7767]">
@@ -264,6 +339,7 @@ export default function ThanhToan() {
             </p>
           </div>
 
+          {/* Số hóa đơn đang chờ thanh toán */}
           <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#8a7767]">
@@ -282,6 +358,7 @@ export default function ThanhToan() {
             </p>
           </div>
 
+          {/* Tổng số tiền còn phải thu từ các hóa đơn */}
           <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#8a7767]">
@@ -301,10 +378,20 @@ export default function ThanhToan() {
           </div>
         </div>
 
-        {/* DANH SÁCH VÀ CHI TIẾT */}
+        {/* ==================================================
+            DANH SÁCH VÀ CHI TIẾT THANH TOÁN
+            - DanhSachThanhToan: hiển thị danh sách đơn hàng
+              và hóa đơn cần xử lý.
+            - ChiTietThanhToan: hiển thị thông tin chi tiết
+              và các thao tác lập hóa đơn, thanh toán.
+            ================================================== */}
+
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+
+          {/* Danh sách đơn gọi món và hóa đơn */}
           <DanhSachThanhToan {...danhSachProps} />
 
+          {/* Khu vực thông tin và xử lý chi tiết thanh toán */}
           <section className="min-w-0 space-y-5">
             <ChiTietThanhToan
               {...chiTietProps}

@@ -1,14 +1,14 @@
-
 const db = require("../config/database");
 
-// ==============================
-// 1. DOANH THU THEO NGÀY
+// =====================================================
+// 1. THỐNG KÊ DOANH THU THEO NGÀY
 // VIEW: v_doanh_thu_ngay
-// ==============================
+// =====================================================
+
 exports.getDoanhThuNgay = async (tuNgay, denNgay) => {
   const [rows] = await db.query(
     `
-        SELECT
+      SELECT
         ngay,
         so_hoa_don,
         tong_tien_hang,
@@ -16,9 +16,9 @@ exports.getDoanhThuNgay = async (tuNgay, denNgay) => {
         tong_thue,
         tong_phu_thu,
         doanh_thu
-       FROM v_doanh_thu_ngay
-       WHERE ngay BETWEEN ? AND ?
-       ORDER BY ngay ASC
+      FROM v_doanh_thu_ngay
+      WHERE ngay BETWEEN ? AND ?
+      ORDER BY ngay ASC
     `,
     [tuNgay, denNgay]
   );
@@ -26,10 +26,11 @@ exports.getDoanhThuNgay = async (tuNgay, denNgay) => {
   return rows;
 };
 
-// ==============================
-// 2. DOANH THU THEO THÁNG
+// =====================================================
+// 2. THỐNG KÊ DOANH THU THEO THÁNG
 // VIEW: v_doanh_thu_thang
-// ==============================
+// =====================================================
+
 exports.getDoanhThuThang = async (tuThang, denThang) => {
   const [rows] = await db.query(
     `
@@ -48,10 +49,11 @@ exports.getDoanhThuThang = async (tuThang, denThang) => {
   return rows;
 };
 
-// ==============================
-// 3. TOP 10 MÓN BÁN CHẠY
+// =====================================================
+// 3. THỐNG KÊ TOP 10 MÓN ĂN BÁN CHẠY
 // VIEW: v_mon_ban_chay
-// ==============================
+// =====================================================
+
 exports.getMonBanChay = async () => {
   const [rows] = await db.query(
     `
@@ -70,10 +72,11 @@ exports.getMonBanChay = async () => {
   return rows;
 };
 
-// ==============================
-// 4. DANH SÁCH ĐƠN HÀNG
-// LỌC THEO KHOẢNG NGÀY MỞ ĐƠN
-// ==============================
+// =====================================================
+// 4. THỐNG KÊ DANH SÁCH ĐƠN HÀNG
+// Lọc theo khoảng ngày mở đơn
+// =====================================================
+
 exports.getDanhSachDonHang = async (tuNgay, denNgay = tuNgay) => {
   if (!tuNgay || !denNgay) {
     throw new Error("Thiếu khoảng ngày thống kê đơn hàng.");
@@ -100,10 +103,12 @@ exports.getDanhSachDonHang = async (tuNgay, denNgay = tuNgay) => {
 
   return rows;
 };
-// ==============================
-// 5. GIÁ VỐN THEO MÓN ĂN
+
+// =====================================================
+// 5. TRUY VẤN GIÁ VỐN MÓN ĂN
 // Tính từ định mức nguyên liệu
-// ==============================
+// =====================================================
+
 const SQL_GIA_VON_MON = `
   SELECT
     dm.mon_an_id,
@@ -114,10 +119,11 @@ const SQL_GIA_VON_MON = `
   GROUP BY dm.mon_an_id
 `;
 
-// ==============================
-// 6. GIÁ VỐN THEO COMBO
-// Tổng giá vốn các món thành phần
-// ==============================
+// =====================================================
+// 6. TRUY VẤN GIÁ VỐN COMBO
+// Tổng giá vốn các món ăn thành phần
+// =====================================================
+
 const SQL_GIA_VON_COMBO = `
   SELECT
     ct.combo_id,
@@ -130,20 +136,17 @@ const SQL_GIA_VON_COMBO = `
   GROUP BY ct.combo_id
 `;
 
-// ==============================
-
-// ==============================
-// ==============================
-// 7. GIÁ VỐN THEO NGÀY THANH TOÁN
+// =====================================================
+// 7. THỐNG KÊ GIÁ VỐN THEO NGÀY THANH TOÁN
 // Không tính doanh thu tại đây.
-// Doanh thu sẽ lấy thống nhất từ VIEW.
-// ==============================
-
+// Doanh thu được lấy thống nhất từ VIEW.
+// =====================================================
 
 exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
   const [rows] = await db.query(
     `
       WITH
+      -- 7.1. Tính giá vốn từng món ăn từ định mức nguyên liệu
       gia_von_mon AS (
         SELECT
           dm.mon_an_id,
@@ -154,6 +157,7 @@ exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
         GROUP BY dm.mon_an_id
       ),
 
+      -- 7.2. Tính giá vốn combo từ các món thành phần
       gia_von_combo AS (
         SELECT
           ct.combo_id,
@@ -166,6 +170,7 @@ exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
         GROUP BY ct.combo_id
       ),
 
+      -- 7.3. Xác định thứ tự chi tiết món ăn thuộc combo
       chi_tiet_co_thu_tu AS (
         SELECT
           hdct.id AS chi_tiet_id,
@@ -198,6 +203,7 @@ exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
           ON ctgm.id = hdct.chi_tiet_goi_mon_id
       ),
 
+      -- 7.4. Tổng hợp giá vốn và chi tiết chưa có giá vốn theo hóa đơn
       gia_von_hoa_don AS (
         SELECT
           ct.hoa_don_id,
@@ -246,6 +252,7 @@ exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
         GROUP BY ct.hoa_don_id
       ),
 
+      -- 7.5. Xác định lần thanh toán cuối cùng của mỗi hóa đơn
       thanh_toan_cuoi AS (
         SELECT
           hoa_don_id,
@@ -254,6 +261,7 @@ exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
         GROUP BY hoa_don_id
       )
 
+      -- 7.6. Tổng hợp giá vốn theo ngày thanh toán
       SELECT
         DATE_FORMAT(
           tt.ngay_thanh_toan,
@@ -291,12 +299,15 @@ exports.getLoiNhuanTheoNgay = async (tuNgay, denNgay) => {
   return rows;
 };
 
-// ==============================
+// =====================================================
 // 8. THỐNG KÊ ĐẶT BÀN
 // Phân biệt ngày tạo yêu cầu và ngày khách đến
-// ==============================
+// =====================================================
 
-// Đặt bàn được tạo trong khoảng ngày
+// -----------------------------------------------------
+// 8.1. Lấy danh sách đặt bàn theo ngày tạo
+// -----------------------------------------------------
+
 exports.getDanhSachDatBanTheoNgayTao = async (
   tuNgay,
   denNgay = tuNgay
@@ -338,7 +349,10 @@ exports.getDanhSachDatBanTheoNgayTao = async (
   return rows;
 };
 
-// Đặt bàn có lịch khách đến trong khoảng ngày
+// -----------------------------------------------------
+// 8.2. Lấy danh sách đặt bàn theo ngày khách đến
+// -----------------------------------------------------
+
 exports.getDanhSachDatBanTheoNgayDen = async (
   tuNgay,
   denNgay = tuNgay

@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
+
 import {
   FiUsers,
   FiPlus,
@@ -16,20 +17,33 @@ import {
   FiRefreshCw,
 } from "react-icons/fi";
 
+
+// ======================================================
+// 2. CẤU HÌNH API
+// ======================================================
+
 // API_URL trong .env nên có dạng:
 // VITE_API_URL=http://localhost:5000/api
+
 const API_URL = `${
   String(
     import.meta.env.VITE_API_URL || "http://localhost:5000/api"
   ).replace(/\/$/, "")
 }/nhanvien`;
 
+// Cấu hình xác thực cho các request API
 const getConfig = () => ({
   headers: {
     Authorization: `Bearer ${sessionStorage.getItem("token")}`,
   },
 });
 
+
+// ======================================================
+// 3. DỮ LIỆU MẶC ĐỊNH VÀ CẤU HÌNH
+// ======================================================
+
+// Dữ liệu mặc định của form nhân viên
 const EMPTY_FORM = {
   ho_ten: "",
   ten_dang_nhap: "",
@@ -44,17 +58,26 @@ const EMPTY_FORM = {
   trang_thai: "hoat_dong",
 };
 
+// Nhãn hiển thị trạng thái nhân viên
 const STATUS_LABEL = {
   hoat_dong: "Đang hoạt động",
   ngung_hoat_dong: "Ngừng hoạt động",
   bi_khoa: "Bị khóa",
 };
 
+
+// ======================================================
+// 4. HÀM TIỆN ÍCH
+// ======================================================
+
+// Chuẩn hóa ngày về định dạng YYYY-MM-DD
 const formatDate = (value) => {
   if (!value) return "—";
+
   return String(value).slice(0, 10);
 };
 
+// Chuyển ngày sang định dạng hiển thị tiếng Việt
 const formatDateDisplay = (value) => {
   if (!value) return "—";
 
@@ -67,20 +90,42 @@ const formatDateDisplay = (value) => {
   return date.toLocaleDateString("vi-VN");
 };
 
+// Hiển thị số điện thoại
 const formatPhone = (value) => value || "—";
 
+
+// ======================================================
+// 5. COMPONENT QUẢN LÝ NHÂN VIÊN
+// ======================================================
+
 export default function EmployeeManagement() {
+
+  // ----------------------------------------------------
+  // 5.1. STATE DỮ LIỆU
+  // ----------------------------------------------------
+
   const [employees, setEmployees] = useState([]);
   const [roles, setRoles] = useState([]);
 
+  // Trạng thái tải và lưu dữ liệu
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // ----------------------------------------------------
+  // 5.2. STATE TÌM KIẾM VÀ BỘ LỌC
+  // ----------------------------------------------------
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [sortOrder, setSortOrder]= useState("asc");
+
+  // ----------------------------------------------------
+  // 5.3. STATE PHÂN TRANG
+  // ----------------------------------------------------
 
   const [page, setPage] = useState(1);
+
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -88,25 +133,37 @@ export default function EmployeeManagement() {
     totalPages: 0,
   });
 
+  // ----------------------------------------------------
+  // 5.4. STATE MODAL VÀ NHÂN VIÊN ĐƯỢC CHỌN
+  // ----------------------------------------------------
+
   // create | edit | password | null
   const [modal, setModal] = useState(null);
   const [selected, setSelected] = useState(null);
 
+  // Form thêm / sửa nhân viên
   const [form, setForm] = useState(EMPTY_FORM);
 
+  // Form đổi mật khẩu
   const [passwordForm, setPasswordForm] = useState({
     mat_khau_moi: "",
     xac_nhan_mat_khau: "",
   });
+
+  // ----------------------------------------------------
+  // 5.5. STATE THÔNG BÁO
+  // ----------------------------------------------------
 
   const [toast, setToast] = useState({
     message: "",
     type: "success",
   });
 
-  // ==============================
-  // THÔNG BÁO
-  // ==============================
+
+  // ====================================================
+  // 6. QUẢN LÝ THÔNG BÁO
+  // ====================================================
+
   const notify = (message, type = "success") => {
     setToast({ message, type });
 
@@ -117,9 +174,11 @@ export default function EmployeeManagement() {
     }, 3000);
   };
 
-  // ==============================
-  // LẤY DANH SÁCH NHÂN VIÊN
-  // ==============================
+
+  // ====================================================
+  // 7. LẤY DANH SÁCH NHÂN VIÊN
+  // ====================================================
+
   const fetchEmployees = useCallback(async () => {
     try {
       setLoading(true);
@@ -136,6 +195,7 @@ export default function EmployeeManagement() {
       });
 
       setEmployees(response.data?.data || []);
+
       setPagination(
         response.data?.pagination || {
           page: 1,
@@ -157,9 +217,11 @@ export default function EmployeeManagement() {
     }
   }, [search, roleFilter, statusFilter, page]);
 
-  // ==============================
-  // LẤY VAI TRÒ
-  // ==============================
+
+  // ====================================================
+  // 8. LẤY DANH SÁCH VAI TRÒ
+  // ====================================================
+
   const fetchRoles = async () => {
     try {
       const response = await axios.get(
@@ -170,21 +232,36 @@ export default function EmployeeManagement() {
       setRoles(response.data?.data || []);
     } catch (error) {
       console.error("Lỗi tải vai trò:", error);
+
       notify("Không thể tải danh sách vai trò.", "error");
     }
   };
 
+
+  // ====================================================
+  // 9. KHỞI TẠO DỮ LIỆU
+  // ====================================================
+
+  // Lấy danh sách vai trò khi component được khởi tạo
   useEffect(() => {
     fetchRoles();
   }, []);
 
+  // Tự động tải lại nhân viên khi thay đổi tìm kiếm,
+  // bộ lọc hoặc trang hiện tại
   useEffect(() => {
     fetchEmployees();
   }, [fetchEmployees]);
 
-  // ==============================
-  // MỞ FORM THÊM
-  // ==============================
+
+  // ====================================================
+  // 10. MỞ VÀ ĐÓNG CÁC MODAL
+  // ====================================================
+
+  // ----------------------------------------------------
+  // 10.1. Mở form thêm nhân viên
+  // ----------------------------------------------------
+
   const openCreate = () => {
     setSelected(null);
 
@@ -196,9 +273,10 @@ export default function EmployeeManagement() {
     setModal("create");
   };
 
-  // ==============================
-  // MỞ FORM SỬA
-  // ==============================
+  // ----------------------------------------------------
+  // 10.2. Mở form chỉnh sửa nhân viên
+  // ----------------------------------------------------
+
   const openEdit = (employee) => {
     setSelected(employee);
 
@@ -222,9 +300,10 @@ export default function EmployeeManagement() {
     setModal("edit");
   };
 
-  // ==============================
-  // MỞ FORM ĐỔI MẬT KHẨU
-  // ==============================
+  // ----------------------------------------------------
+  // 10.3. Mở form đổi mật khẩu
+  // ----------------------------------------------------
+
   const openPassword = (employee) => {
     setSelected(employee);
 
@@ -236,24 +315,32 @@ export default function EmployeeManagement() {
     setModal("password");
   };
 
-  // ==============================
-  // ĐÓNG MODAL
-  // ==============================
+  // ----------------------------------------------------
+  // 10.4. Đóng modal và đặt lại dữ liệu form
+  // ----------------------------------------------------
+
   const closeModal = () => {
     if (saving) return;
 
     setModal(null);
     setSelected(null);
     setForm(EMPTY_FORM);
+
     setPasswordForm({
       mat_khau_moi: "",
       xac_nhan_mat_khau: "",
     });
   };
 
-  // ==============================
-  // CẬP NHẬT FORM
-  // ==============================
+
+  // ====================================================
+  // 11. XỬ LÝ FORM NHÂN VIÊN
+  // ====================================================
+
+  // ----------------------------------------------------
+  // 11.1. Cập nhật dữ liệu khi nhập form
+  // ----------------------------------------------------
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -263,12 +350,14 @@ export default function EmployeeManagement() {
     }));
   };
 
-  // ==============================
-  // THÊM / SỬA NHÂN VIÊN
-  // ==============================
+  // ----------------------------------------------------
+  // 11.2. Thêm mới hoặc cập nhật nhân viên
+  // ----------------------------------------------------
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    // Kiểm tra thông tin bắt buộc
     if (!form.ho_ten.trim() || !form.ten_dang_nhap.trim()) {
       notify("Vui lòng nhập họ tên và tên đăng nhập.", "error");
       return;
@@ -279,6 +368,7 @@ export default function EmployeeManagement() {
       return;
     }
 
+    // Kiểm tra mật khẩu khi tạo tài khoản mới
     if (modal === "create" && form.mat_khau.length < 8) {
       notify("Mật khẩu phải có ít nhất 8 ký tự.", "error");
       return;
@@ -287,6 +377,7 @@ export default function EmployeeManagement() {
     try {
       setSaving(true);
 
+      // Chuẩn hóa dữ liệu trước khi gửi API
       const payload = {
         ...form,
         ho_ten: form.ho_ten.trim(),
@@ -299,10 +390,13 @@ export default function EmployeeManagement() {
         ngay_vao_lam: form.ngay_vao_lam || null,
       };
 
+      // Thêm nhân viên mới
       if (modal === "create") {
         await axios.post(API_URL, payload, getConfig());
+
         notify("Thêm nhân viên thành công.");
       } else {
+        // Không gửi mật khẩu khi cập nhật thông tin
         delete payload.mat_khau;
 
         await axios.put(
@@ -327,19 +421,23 @@ export default function EmployeeManagement() {
     }
   };
 
-  // ==============================
-  // ĐỔI MẬT KHẨU
-  // ==============================
+
+  // ====================================================
+  // 12. ĐỔI MẬT KHẨU NHÂN VIÊN
+  // ====================================================
+
   const handleChangePassword = async (e) => {
     e.preventDefault();
 
     const { mat_khau_moi, xac_nhan_mat_khau } = passwordForm;
 
+    // Kiểm tra độ dài mật khẩu
     if (mat_khau_moi.length < 8) {
       notify("Mật khẩu mới phải có ít nhất 8 ký tự.", "error");
       return;
     }
 
+    // Kiểm tra mật khẩu xác nhận
     if (mat_khau_moi !== xac_nhan_mat_khau) {
       notify("Mật khẩu xác nhận không khớp.", "error");
       return;
@@ -371,9 +469,11 @@ export default function EmployeeManagement() {
     }
   };
 
-  // ==============================
-  // KHÓA / MỞ KHÓA
-  // ==============================
+
+  // ====================================================
+  // 13. KHÓA / MỞ KHÓA TÀI KHOẢN
+  // ====================================================
+
   const handleToggleStatus = async (employee) => {
     const isActive = employee.trang_thai === "hoat_dong";
 
@@ -383,6 +483,7 @@ export default function EmployeeManagement() {
 
     const action = isActive ? "ngừng hoạt động" : "mở khóa";
 
+    // Xác nhận trước khi thay đổi trạng thái
     if (
       !window.confirm(
         `Bạn có chắc muốn ${action} nhân viên ${employee.ho_ten}?`
@@ -414,10 +515,13 @@ export default function EmployeeManagement() {
     }
   };
 
-  // ==============================
-  // XÓA NHÂN VIÊN
-  // ==============================
+
+  // ====================================================
+  // 14. XÓA NHÂN VIÊN
+  // ====================================================
+
   const handleDelete = async (employee) => {
+    // Xác nhận thao tác xóa
     const confirmed = window.confirm(
       `Bạn có chắc muốn xóa nhân viên "${employee.ho_ten}"?\nThao tác này không thể hoàn tác.`
     );
@@ -432,6 +536,8 @@ export default function EmployeeManagement() {
 
       notify("Xóa nhân viên thành công.");
 
+      // Nếu xóa nhân viên cuối cùng của trang,
+      // chuyển về trang trước đó
       if (employees.length === 1 && page > 1) {
         setPage((prev) => prev - 1);
       } else {
@@ -446,9 +552,11 @@ export default function EmployeeManagement() {
     }
   };
 
-  // ==============================
-  // THỐNG KÊ TRÊN TRANG HIỆN TẠI
-  // ==============================
+
+  // ====================================================
+  // 15. THỐNG KÊ NHÂN VIÊN TRÊN TRANG HIỆN TẠI
+  // ====================================================
+
   const activeCount = employees.filter(
     (item) => item.trang_thai === "hoat_dong"
   ).length;
@@ -457,12 +565,26 @@ export default function EmployeeManagement() {
     (item) => item.trang_thai !== "hoat_dong"
   ).length;
 
-  // ==============================
-  // GIAO DIỆN
-  // ==============================
+  const sortdEmployees = [...employees].sort((a,b) => {
+    const roleA =a.ten_vai_tro || "";
+    const roleB =b.ten_vai_tro || "";
+
+    return sortOrder == "asc"
+    ? roleA.localeCompare(roleB, "vi")
+    : roleB.localeCompare(roleB, "vi");
+
+  });
+  // ====================================================
+  // 16. GIAO DIỆN CHÍNH
+  // ====================================================
+
   return (
     <div className="min-h-screen space-y-6 bg-[#f8f5ef] p-4 md:p-6">
-      {/* THÔNG BÁO */}
+
+      {/* ------------------------------------------------
+          16.1. THÔNG BÁO
+      ------------------------------------------------ */}
+
       {toast.message && (
         <div
           className={`fixed right-5 top-5 z-[100] flex max-w-sm items-center gap-3 rounded-xl px-5 py-3 text-sm font-medium text-white shadow-xl ${
@@ -479,7 +601,11 @@ export default function EmployeeManagement() {
         </div>
       )}
 
-      {/* TIÊU ĐỀ */}
+
+      {/* ------------------------------------------------
+          16.2. TIÊU ĐỀ VÀ NÚT THÊM NHÂN VIÊN
+      ------------------------------------------------ */}
+
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
           <div className="flex items-center gap-3">
@@ -509,39 +635,62 @@ export default function EmployeeManagement() {
         </button>
       </div>
 
-      {/* THỐNG KÊ */}
+
+      {/* ------------------------------------------------
+          16.3. THỐNG KÊ NHÂN VIÊN
+      ------------------------------------------------ */}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+
+        {/* Tổng số nhân viên */}
+
         <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
           <p className="text-sm text-[#9b806b]">Tổng nhân viên</p>
+
           <p className="mt-2 text-3xl font-bold text-[#5c4033]">
             {pagination.total}
           </p>
         </div>
 
+        {/* Số nhân viên đang hoạt động */}
+
         <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
           <p className="text-sm text-[#9b806b]">Đang hoạt động</p>
+
           <p className="mt-2 text-3xl font-bold text-emerald-600">
             {activeCount}
           </p>
+
           <p className="mt-1 text-xs text-[#a67c52]">
             Trong trang hiện tại
           </p>
         </div>
 
+        {/* Số nhân viên ngừng hoạt động hoặc bị khóa */}
+
         <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
           <p className="text-sm text-[#9b806b]">Ngừng hoạt động / Bị khóa</p>
+
           <p className="mt-2 text-3xl font-bold text-red-500">
             {inactiveCount}
           </p>
+
           <p className="mt-1 text-xs text-[#a67c52]">
             Trong trang hiện tại
           </p>
         </div>
       </div>
 
-      {/* BỘ LỌC */}
+
+      {/* ------------------------------------------------
+          16.4. TÌM KIẾM VÀ BỘ LỌC
+      ------------------------------------------------ */}
+
       <div className="rounded-2xl border border-[#eadfce] bg-white p-4 shadow-sm">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+
+          {/* Tìm kiếm nhân viên */}
+
           <div className="relative md:col-span-2">
             <FiSearch
               className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a67c52]"
@@ -560,6 +709,8 @@ export default function EmployeeManagement() {
             />
           </div>
 
+          {/* Lọc theo vai trò */}
+
           <select
             value={roleFilter}
             onChange={(e) => {
@@ -576,6 +727,12 @@ export default function EmployeeManagement() {
               </option>
             ))}
           </select>
+          <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}>
+            <option value={"asc"}>Vai trò A-Z</option>
+            <option value={"desc"}>Vai trò Z-A</option>
+
+          </select>
+          {/* Lọc theo trạng thái */}
 
           <select
             value={statusFilter}
@@ -591,6 +748,8 @@ export default function EmployeeManagement() {
             <option value="bi_khoa">Bị khóa</option>
           </select>
         </div>
+
+        {/* Xóa toàn bộ bộ lọc */}
 
         <div className="mt-3 flex justify-end">
           <button
@@ -609,13 +768,21 @@ export default function EmployeeManagement() {
         </div>
       </div>
 
-      {/* BẢNG NHÂN VIÊN */}
+
+      {/* ------------------------------------------------
+          16.5. BẢNG DANH SÁCH NHÂN VIÊN
+      ------------------------------------------------ */}
+
       <div className="overflow-hidden rounded-2xl border border-[#eadfce] bg-white shadow-sm">
+
+        {/* Tiêu đề bảng và nút tải lại */}
+
         <div className="flex items-center justify-between border-b border-[#eadfce] px-5 py-4">
           <div>
             <h2 className="font-bold text-[#5c4033]">
               Danh sách nhân viên
             </h2>
+
             <p className="mt-1 text-xs text-[#a67c52]">
               Tìm thấy {pagination.total} nhân viên
             </p>
@@ -631,8 +798,13 @@ export default function EmployeeManagement() {
           </button>
         </div>
 
+        {/* Nội dung bảng */}
+
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1050px] text-left text-sm">
+
+            {/* Tiêu đề cột */}
+
             <thead className="bg-[#f8f1e7] text-xs uppercase text-[#806b5a]">
               <tr>
                 <th className="px-5 py-4">Nhân viên</th>
@@ -645,7 +817,12 @@ export default function EmployeeManagement() {
               </tr>
             </thead>
 
+            {/* Dữ liệu nhân viên */}
+
             <tbody className="divide-y divide-[#f0e8dd]">
+
+              {/* Trạng thái đang tải */}
+
               {loading ? (
                 <tr>
                   <td
@@ -655,6 +832,8 @@ export default function EmployeeManagement() {
                     Đang tải danh sách nhân viên...
                   </td>
                 </tr>
+
+              // Không có nhân viên phù hợp
               ) : employees.length === 0 ? (
                 <tr>
                   <td
@@ -665,13 +844,17 @@ export default function EmployeeManagement() {
                     Không tìm thấy nhân viên.
                   </td>
                 </tr>
+
+              // Hiển thị danh sách nhân viên
               ) : (
-                employees.map((employee) => (
+                sortdEmployees.map((employee) => (
                   <tr
                     key={employee.id}
                     className="transition hover:bg-[#fffdf9]"
                   >
-                    {/* NHÂN VIÊN */}
+
+                    {/* Thông tin nhân viên và ảnh đại diện */}
+
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         {employee.anh_dai_dien ? (
@@ -698,6 +881,7 @@ export default function EmployeeManagement() {
                           <p className="font-semibold text-[#5c4033]">
                             {employee.ho_ten}
                           </p>
+
                           <p className="mt-1 text-xs text-[#a67c52]">
                             NV{String(employee.id).padStart(3, "0")}
                           </p>
@@ -705,36 +889,42 @@ export default function EmployeeManagement() {
                       </div>
                     </td>
 
-                    {/* TÀI KHOẢN */}
+                    {/* Tên tài khoản */}
+
                     <td className="px-4 py-4">
                       <span className="font-medium text-[#5c4033]">
                         {employee.ten_dang_nhap}
                       </span>
                     </td>
 
-                    {/* LIÊN HỆ */}
+                    {/* Thông tin liên hệ */}
+
                     <td className="px-4 py-4">
                       <p className="text-[#5c4033]">
                         {formatPhone(employee.so_dien_thoai)}
                       </p>
+
                       <p className="mt-1 text-xs text-[#a67c52]">
                         {employee.email || "Chưa có email"}
                       </p>
                     </td>
 
-                    {/* VAI TRÒ */}
+                    {/* Vai trò nhân viên */}
+
                     <td className="px-4 py-4">
                       <span className="inline-flex rounded-lg bg-[#f8f1e7] px-3 py-1.5 text-xs font-semibold text-[#76513f]">
                         {employee.ten_vai_tro || employee.vai_tro}
                       </span>
                     </td>
 
-                    {/* NGÀY VÀO LÀM */}
+                    {/* Ngày vào làm */}
+
                     <td className="px-4 py-4 text-[#806b5a]">
                       {formatDateDisplay(employee.ngay_vao_lam)}
                     </td>
 
-                    {/* TRẠNG THÁI */}
+                    {/* Trạng thái tài khoản */}
+
                     <td className="px-4 py-4">
                       <span
                         className={`inline-flex rounded-full px-3 py-1.5 text-xs font-semibold ${
@@ -750,9 +940,13 @@ export default function EmployeeManagement() {
                       </span>
                     </td>
 
-                    {/* THAO TÁC */}
+                    {/* Các thao tác quản lý nhân viên */}
+
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-center gap-1">
+
+                        {/* Chỉnh sửa thông tin */}
+
                         <button
                           type="button"
                           onClick={() => openEdit(employee)}
@@ -762,6 +956,8 @@ export default function EmployeeManagement() {
                           <FiEdit2 size={17} />
                         </button>
 
+                        {/* Đổi mật khẩu */}
+
                         <button
                           type="button"
                           onClick={() => openPassword(employee)}
@@ -770,6 +966,8 @@ export default function EmployeeManagement() {
                         >
                           <FiKey size={17} />
                         </button>
+
+                        {/* Khóa hoặc mở khóa tài khoản */}
 
                         <button
                           type="button"
@@ -792,6 +990,8 @@ export default function EmployeeManagement() {
                           )}
                         </button>
 
+                        {/* Xóa nhân viên */}
+
                         <button
                           type="button"
                           onClick={() => handleDelete(employee)}
@@ -809,7 +1009,11 @@ export default function EmployeeManagement() {
           </table>
         </div>
 
-        {/* PHÂN TRANG */}
+
+        {/* ------------------------------------------------
+            16.6. PHÂN TRANG
+        ------------------------------------------------ */}
+
         <div className="flex flex-col items-center justify-between gap-3 border-t border-[#eadfce] px-5 py-4 sm:flex-row">
           <p className="text-xs text-[#9b806b]">
             Trang {pagination.page || 1} / {pagination.totalPages || 1}
@@ -818,6 +1022,9 @@ export default function EmployeeManagement() {
           </p>
 
           <div className="flex items-center gap-2">
+
+            {/* Trang trước */}
+
             <button
               type="button"
               disabled={page <= 1 || loading}
@@ -827,9 +1034,13 @@ export default function EmployeeManagement() {
               <FiChevronLeft size={18} />
             </button>
 
+            {/* Trang hiện tại */}
+
             <span className="min-w-8 text-center text-sm font-semibold text-[#5c4033]">
               {page}
             </span>
+
+            {/* Trang tiếp theo */}
 
             <button
               type="button"
@@ -849,10 +1060,17 @@ export default function EmployeeManagement() {
         </div>
       </div>
 
-      {/* MODAL THÊM / SỬA */}
+
+      {/* ==================================================
+          17. MODAL THÊM / CẬP NHẬT NHÂN VIÊN
+      ================================================== */}
+
       {(modal === "create" || modal === "edit") && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-5">
           <div className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+            {/* Tiêu đề modal */}
+
             <div className="flex items-center justify-between border-b border-[#eadfce] bg-[#fffaf3] px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-[#5c4033]">
@@ -875,9 +1093,13 @@ export default function EmployeeManagement() {
               </button>
             </div>
 
+            {/* Form thông tin nhân viên */}
+
             <form onSubmit={handleSubmit} className="space-y-5 p-5">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {/* HỌ TÊN */}
+
+                {/* Họ tên */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Họ và tên <span className="text-red-500">*</span>
@@ -894,7 +1116,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* TÊN ĐĂNG NHẬP */}
+                {/* Tên đăng nhập */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Tên đăng nhập <span className="text-red-500">*</span>
@@ -911,7 +1134,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* MẬT KHẨU */}
+                {/* Mật khẩu - chỉ hiển thị khi thêm mới */}
+
                 {modal === "create" && (
                   <div>
                     <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
@@ -931,7 +1155,8 @@ export default function EmployeeManagement() {
                   </div>
                 )}
 
-                {/* VAI TRÒ */}
+                {/* Vai trò */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Vai trò <span className="text-red-500">*</span>
@@ -954,7 +1179,8 @@ export default function EmployeeManagement() {
                   </select>
                 </div>
 
-                {/* ĐIỆN THOẠI */}
+                {/* Số điện thoại */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Số điện thoại
@@ -970,7 +1196,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* EMAIL */}
+                {/* Email */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Email
@@ -987,7 +1214,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* GIỚI TÍNH */}
+                {/* Giới tính */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Giới tính
@@ -1005,7 +1233,8 @@ export default function EmployeeManagement() {
                   </select>
                 </div>
 
-                {/* NGÀY SINH */}
+                {/* Ngày sinh */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Ngày sinh
@@ -1020,7 +1249,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* NGÀY VÀO LÀM */}
+                {/* Ngày vào làm */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Ngày vào làm
@@ -1035,7 +1265,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* ĐỊA CHỈ */}
+                {/* Địa chỉ */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Địa chỉ
@@ -1051,7 +1282,8 @@ export default function EmployeeManagement() {
                   />
                 </div>
 
-                {/* TRẠNG THÁI */}
+                {/* Trạng thái */}
+
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                     Trạng thái
@@ -1069,6 +1301,8 @@ export default function EmployeeManagement() {
                   </select>
                 </div>
               </div>
+
+              {/* Nút thao tác form */}
 
               <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#eadfce] pt-4 sm:flex-row">
                 <button
@@ -1097,10 +1331,17 @@ export default function EmployeeManagement() {
         </div>
       )}
 
-      {/* MODAL ĐỔI MẬT KHẨU */}
+
+      {/* ==================================================
+          18. MODAL ĐỔI MẬT KHẨU
+      ================================================== */}
+
       {modal === "password" && selected && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+
+            {/* Tiêu đề modal */}
+
             <div className="flex items-center justify-between border-b border-[#eadfce] bg-[#fffaf3] px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-[#5c4033]">
@@ -1121,10 +1362,15 @@ export default function EmployeeManagement() {
               </button>
             </div>
 
+            {/* Form đổi mật khẩu */}
+
             <form
               onSubmit={handleChangePassword}
               className="space-y-4 p-5"
             >
+
+              {/* Mật khẩu mới */}
+
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
                   Mật khẩu mới
@@ -1146,6 +1392,8 @@ export default function EmployeeManagement() {
                   className="w-full rounded-xl border border-[#e8dccb] px-4 py-3 text-sm outline-none focus:border-[#a67c52]"
                 />
               </div>
+
+              {/* Xác nhận mật khẩu */}
 
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-[#5c4033]">
@@ -1169,10 +1417,14 @@ export default function EmployeeManagement() {
                 />
               </div>
 
+              {/* Lưu ý về mật khẩu */}
+
               <p className="rounded-xl bg-[#f8f1e7] p-3 text-xs leading-5 text-[#806b5a]">
                 Mật khẩu mới phải có ít nhất 8 ký tự. Hệ thống sẽ mã hóa
                 mật khẩu trước khi lưu vào cơ sở dữ liệu.
               </p>
+
+              {/* Nút thao tác */}
 
               <div className="flex justify-end gap-3 border-t border-[#eadfce] pt-4">
                 <button
@@ -1190,6 +1442,7 @@ export default function EmployeeManagement() {
                   className="flex items-center gap-2 rounded-xl bg-[#5c4033] px-5 py-3 text-sm font-semibold text-white hover:bg-[#76513f] disabled:opacity-60"
                 >
                   <FiKey size={16} />
+
                   {saving ? "Đang cập nhật..." : "Đổi mật khẩu"}
                 </button>
               </div>

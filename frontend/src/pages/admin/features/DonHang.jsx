@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import {
@@ -25,7 +24,7 @@ import {
 } from "react-icons/fi";
 
 // =====================================================
-// CẤU HÌNH API
+// 1. CẤU HÌNH API VÀ PHÂN TRANG
 // =====================================================
 
 const API_BASE = (
@@ -36,9 +35,10 @@ const ORDER_API = `${API_BASE}/staff/don-hang`;
 const PAGE_SIZE = 8;
 
 // =====================================================
-// TRẠNG THÁI
+// 2. CẤU HÌNH TRẠNG THÁI ĐƠN HÀNG
 // =====================================================
 
+// Danh sách trạng thái dùng trong bộ lọc
 const STATUS_OPTIONS = [
   { value: "", label: "Tất cả trạng thái" },
   { value: "chua_gui", label: "Chưa gửi bếp" },
@@ -50,6 +50,7 @@ const STATUS_OPTIONS = [
   { value: "da_thanh_toan", label: "Đã thanh toán" },
 ];
 
+// Cấu hình nhãn, màu sắc và biểu tượng của từng trạng thái
 const STATUS_CONFIG = {
   chua_gui: {
     label: "Chưa gửi bếp",
@@ -104,9 +105,10 @@ const STATUS_CONFIG = {
 };
 
 // =====================================================
-// HÀM HỖ TRỢ
+// 3. HÀM TIỆN ÍCH ĐỊNH DẠNG
 // =====================================================
 
+// Định dạng số tiền theo đơn vị VND
 const formatCurrency = (value) => {
   return Number(value || 0).toLocaleString("vi-VN", {
     style: "currency",
@@ -114,6 +116,7 @@ const formatCurrency = (value) => {
   });
 };
 
+// Chuyển dữ liệu ngày giờ thành đối tượng Date hợp lệ
 const parseDateTime = (value) => {
   if (!value) return null;
 
@@ -131,6 +134,7 @@ const parseDateTime = (value) => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
+// Định dạng ngày giờ hiển thị trên giao diện
 const formatDate = (value) => {
   if (!value) return "Chưa có thời gian";
 
@@ -147,7 +151,11 @@ const formatDate = (value) => {
   });
 };
 
-// Lấy ID đơn hàng
+// =====================================================
+// 4. HÀM LẤY VÀ CHUẨN HÓA THÔNG TIN ĐƠN HÀNG
+// =====================================================
+
+// Lấy ID đơn hàng từ các trường dữ liệu có thể có
 const getOrderId = (order) =>
   order?.id ??
   order?.don_hang_id ??
@@ -155,7 +163,7 @@ const getOrderId = (order) =>
   order?.ma_don_hang ??
   null;
 
-// Kiểm tra ID có hợp lệ hay không
+// Kiểm tra ID đơn hàng có hợp lệ hay không
 const isValidOrderId = (id) => {
   if (id === null || id === undefined || id === "") {
     return false;
@@ -169,21 +177,11 @@ const isValidOrderId = (id) => {
   );
 };
 
-// Chuẩn hóa trạng thái
+// Chuẩn hóa trạng thái về chữ thường
 const normalizeStatus = (status) =>
   String(status || "").trim().toLowerCase();
 
-// Kiểm tra đơn có được phép chọn để xóa hay không
-const isDeletableOrder = (order) => {
-  const status = normalizeStatus(getOrderStatus(order));
-  const id = getOrderId(order);
-
-  return (
-    ["da_huy", "da_thanh_toan"].includes(status) &&
-    isValidOrderId(id)
-  );
-};
-
+// Lấy mã đơn hàng để hiển thị
 const getOrderCode = (order) =>
   order?.ma_don_hang ??
   order?.ma_don ??
@@ -192,6 +190,7 @@ const getOrderCode = (order) =>
     ? `DH${String(getOrderId(order)).padStart(3, "0")}`
     : "—");
 
+// Lấy tên khách hàng
 const getCustomerName = (order) =>
   order?.ten_khach ??
   order?.ho_ten ??
@@ -199,16 +198,19 @@ const getCustomerName = (order) =>
   order?.khach_hang?.ho_ten ??
   "Khách tại bàn";
 
+// Lấy số điện thoại khách hàng
 const getCustomerPhone = (order) =>
   order?.so_dien_thoai ??
   order?.khach_hang?.so_dien_thoai ??
   "";
 
+// Lấy tên nhân viên phục vụ
 const getEmployeeName = (order) =>
   order?.ten_nhan_vien ??
   order?.nhan_vien?.ho_ten ??
   "Chưa xác định";
 
+// Lấy tên hoặc mã bàn
 const getTableName = (order) =>
   order?.ma_ban ??
   order?.ten_ban ??
@@ -216,12 +218,14 @@ const getTableName = (order) =>
   order?.ban?.ma_ban ??
   "Chưa xác định";
 
+// Lấy trạng thái đơn hàng
 const getOrderStatus = (order) =>
   order?.trang_thai ??
   order?.trang_thai_don ??
   order?.trang_thai_don_hang ??
   "";
 
+// Lấy tổng tiền đơn hàng
 const getOrderTotal = (order) =>
   Number(
     order?.tong_tien ??
@@ -231,6 +235,7 @@ const getOrderTotal = (order) =>
       0
   );
 
+// Lấy thời gian tạo đơn hàng
 const getOrderDate = (order) =>
   order?.gio_mo ??
   order?.ngay_tao ??
@@ -244,6 +249,7 @@ const getOrderDate = (order) =>
   order?.ngay_gio_tao ??
   null;
 
+// Lấy danh sách món ăn trong đơn hàng
 const getOrderItems = (order) => {
   const items =
     order?.chi_tiet_don_hang ??
@@ -256,6 +262,7 @@ const getOrderItems = (order) => {
   return Array.isArray(items) ? items : [];
 };
 
+// Lấy tên món ăn hoặc combo
 const getItemName = (item) =>
   item?.ten_mon ??
   item?.ten_mon_an ??
@@ -265,9 +272,11 @@ const getItemName = (item) =>
   item?.ten ??
   "Món ăn";
 
+// Lấy số lượng món
 const getItemQuantity = (item) =>
   Number(item?.so_luong ?? item?.quantity ?? 1);
 
+// Lấy đơn giá món
 const getItemPrice = (item) =>
   Number(
     item?.don_gia ??
@@ -278,7 +287,23 @@ const getItemPrice = (item) =>
   );
 
 // =====================================================
-// COMPONENT TRẠNG THÁI
+// 5. KIỂM TRA ĐIỀU KIỆN XÓA ĐƠN HÀNG
+// =====================================================
+
+// Chỉ cho phép chọn đơn đã hủy hoặc đã thanh toán
+// Đồng thời đơn hàng phải có ID hợp lệ
+const isDeletableOrder = (order) => {
+  const status = normalizeStatus(getOrderStatus(order));
+  const id = getOrderId(order);
+
+  return (
+    ["da_huy", "da_thanh_toan"].includes(status) &&
+    isValidOrderId(id)
+  );
+};
+
+// =====================================================
+// 6. COMPONENT HIỂN THỊ TRẠNG THÁI
 // =====================================================
 
 function StatusBadge({ status }) {
@@ -301,7 +326,7 @@ function StatusBadge({ status }) {
 }
 
 // =====================================================
-// COMPONENT THỐNG KÊ
+// 7. COMPONENT THẺ THỐNG KÊ
 // =====================================================
 
 function StatCard({ title, value, icon: Icon, description }) {
@@ -309,11 +334,17 @@ function StatCard({ title, value, icon: Icon, description }) {
     <div className="rounded-2xl border border-[#eee5d9] bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-gray-500">{title}</p>
+          <p className="text-sm font-medium text-gray-500">
+            {title}
+          </p>
+
           <p className="mt-2 text-2xl font-bold text-[#5c4033]">
             {value}
           </p>
-          <p className="mt-1 text-xs text-gray-400">{description}</p>
+
+          <p className="mt-1 text-xs text-gray-400">
+            {description}
+          </p>
         </div>
 
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#f5f1ea] text-[#8b654b]">
@@ -325,12 +356,13 @@ function StatCard({ title, value, icon: Icon, description }) {
 }
 
 // =====================================================
-// COMPONENT CHI TIẾT THANH TOÁN
+// 8. COMPONENT CHI TIẾT THANH TOÁN
 // =====================================================
 
 function PaymentDetails({ order }) {
   const invoice = order?.hoa_don;
 
+  // Trường hợp đơn hàng chưa có hóa đơn
   if (!invoice) {
     return (
       <div className="rounded-xl border border-[#e8ded2] bg-[#fffaf3] p-4">
@@ -357,6 +389,7 @@ function PaymentDetails({ order }) {
     );
   }
 
+  // Lấy các khoản tiền từ hóa đơn
   const tamTinh = Number(invoice.tam_tinh || 0);
   const tienGiam = Number(invoice.tien_giam || 0);
   const tienPhuThu = Number(invoice.tien_phu_thu || 0);
@@ -364,6 +397,7 @@ function PaymentDetails({ order }) {
   const tienCoc = Number(invoice.tien_coc_da_tru || 0);
   const tongTien = Number(invoice.tong_tien || 0);
   const daThanhToan = Number(invoice.da_thanh_toan || 0);
+
   const conPhaiTra = Math.max(0, tongTien - daThanhToan);
 
   return (
@@ -373,6 +407,7 @@ function PaymentDetails({ order }) {
         Chi tiết thanh toán
       </h3>
 
+      {/* Mã hóa đơn */}
       {invoice.ma_hoa_don && (
         <p className="mb-3 text-xs text-gray-500">
           Mã hóa đơn:{" "}
@@ -382,10 +417,13 @@ function PaymentDetails({ order }) {
         </p>
       )}
 
+      {/* Các khoản cấu thành hóa đơn */}
       <div className="space-y-3 text-sm">
         <div className="flex justify-between gap-3">
           <span className="text-gray-600">Tổng tiền món</span>
-          <span className="font-medium">{formatCurrency(tamTinh)}</span>
+          <span className="font-medium">
+            {formatCurrency(tamTinh)}
+          </span>
         </div>
 
         <div className="flex justify-between gap-3">
@@ -402,6 +440,7 @@ function PaymentDetails({ order }) {
               ? ` (${Number(invoice.ty_le_phu_thu)}%)`
               : ""}
           </span>
+
           <span className="font-medium">
             {formatCurrency(tienPhuThu)}
           </span>
@@ -414,7 +453,10 @@ function PaymentDetails({ order }) {
               ? ` (${Number(invoice.ty_le_thue)}%)`
               : ""}
           </span>
-          <span className="font-medium">{formatCurrency(tienThue)}</span>
+
+          <span className="font-medium">
+            {formatCurrency(tienThue)}
+          </span>
         </div>
 
         <div className="flex justify-between gap-3">
@@ -425,6 +467,7 @@ function PaymentDetails({ order }) {
         </div>
       </div>
 
+      {/* Tổng kết thanh toán */}
       <div className="mt-4 border-t border-[#e8ded2] pt-4">
         <div className="flex justify-between gap-3">
           <span className="font-bold text-[#5c4033]">
@@ -438,6 +481,7 @@ function PaymentDetails({ order }) {
 
         <div className="mt-3 flex justify-between gap-3 text-sm">
           <span className="text-gray-600">Đã thanh toán</span>
+
           <span className="font-semibold text-green-700">
             {formatCurrency(daThanhToan)}
           </span>
@@ -462,28 +506,40 @@ function PaymentDetails({ order }) {
 }
 
 // =====================================================
-// COMPONENT CHÍNH
+// 9. COMPONENT CHÍNH QUẢN LÝ ĐƠN HÀNG
 // =====================================================
 
 export default function DonHang() {
+  // ---------------------------------------------------
+  // 9.1. KHAI BÁO STATE
+  // ---------------------------------------------------
+
+  // Danh sách và trạng thái tải dữ liệu
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Bộ lọc đơn hàng
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
 
+  // Phân trang
   const [currentPage, setCurrentPage] = useState(1);
 
+  // Chi tiết đơn hàng
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
 
-  // Trạng thái chọn và xóa nhiều đơn
+  // Chọn và xóa nhiều đơn hàng
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState(null);
+
+  // ---------------------------------------------------
+  // 9.2. CẤU HÌNH XÁC THỰC API
+  // ---------------------------------------------------
 
   const getAuthConfig = () => {
     const token = sessionStorage.getItem("token");
@@ -497,9 +553,9 @@ export default function DonHang() {
       : {};
   };
 
-  // =====================================================
-  // LẤY DANH SÁCH ĐƠN HÀNG
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.3. LẤY DANH SÁCH ĐƠN HÀNG
+  // ---------------------------------------------------
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -544,13 +600,14 @@ export default function DonHang() {
     }
   }, []);
 
+  // Tự động tải dữ liệu khi component được khởi tạo
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
 
-  // =====================================================
-  // LỌC ĐƠN HÀNG
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.4. LỌC ĐƠN HÀNG
+  // ---------------------------------------------------
 
   const filteredOrders = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -562,6 +619,7 @@ export default function DonHang() {
       const phone = String(getCustomerPhone(order)).toLowerCase();
       const employeeName = String(getEmployeeName(order)).toLowerCase();
 
+      // Kiểm tra từ khóa tìm kiếm
       const matchesSearch =
         !keyword ||
         orderCode.includes(keyword) ||
@@ -570,9 +628,11 @@ export default function DonHang() {
         phone.includes(keyword) ||
         employeeName.includes(keyword);
 
+      // Kiểm tra trạng thái
       const matchesStatus =
         !statusFilter || getOrderStatus(order) === statusFilter;
 
+      // Kiểm tra ngày tạo đơn
       let matchesDate = true;
 
       if (dateFilter) {
@@ -601,9 +661,9 @@ export default function DonHang() {
     });
   }, [orders, search, statusFilter, dateFilter]);
 
-  // =====================================================
-  // THỐNG KÊ
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.5. THỐNG KÊ ĐƠN HÀNG
+  // ---------------------------------------------------
 
   const statistics = useMemo(() => {
     return {
@@ -627,9 +687,9 @@ export default function DonHang() {
     };
   }, [orders]);
 
-  // =====================================================
-  // PHÂN TRANG
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.6. PHÂN TRANG
+  // ---------------------------------------------------
 
   const totalPages = Math.max(
     1,
@@ -643,15 +703,16 @@ export default function DonHang() {
     safePage * PAGE_SIZE
   );
 
+  // Đưa về trang đầu khi thay đổi điều kiện lọc
   useEffect(() => {
     setCurrentPage(1);
   }, [search, statusFilter, dateFilter]);
 
-  // =====================================================
-  // CHỌN NHIỀU ĐƠN GỌI MÓN
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.7. XỬ LÝ CHỌN NHIỀU ĐƠN HÀNG
+  // ---------------------------------------------------
 
-  // Chỉ lấy những đơn đủ điều kiện trên trang hiện tại
+  // Lấy ID các đơn đủ điều kiện xóa trên trang hiện tại
   const selectablePageIds = useMemo(() => {
     return paginatedOrders
       .filter((order) => isDeletableOrder(order))
@@ -671,7 +732,7 @@ export default function DonHang() {
       selectedOrderIds.includes(id)
     );
 
-  // Chọn hoặc bỏ chọn một đơn
+  // Chọn hoặc bỏ chọn một đơn hàng
   const handleSelectOrder = (id) => {
     if (!isValidOrderId(id) || deleteLoading) {
       return;
@@ -686,7 +747,7 @@ export default function DonHang() {
     );
   };
 
-  // Chọn hoặc bỏ chọn tất cả đơn đủ điều kiện trên trang hiện tại
+  // Chọn hoặc bỏ chọn tất cả đơn đủ điều kiện trên trang
   const handleSelectAllOrders = () => {
     if (deleteLoading || selectablePageIds.length === 0) {
       return;
@@ -703,22 +764,23 @@ export default function DonHang() {
     }
   };
 
-  // Bỏ chọn tất cả
+  // Bỏ chọn toàn bộ đơn hàng
   const handleClearSelection = () => {
     if (deleteLoading) return;
 
     setSelectedOrderIds([]);
   };
 
-  // =====================================================
-  // XÓA NHIỀU ĐƠN GỌI MÓN
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.8. XỬ LÝ XÓA NHIỀU ĐƠN HÀNG
+  // ---------------------------------------------------
 
   const handleDeleteMany = async () => {
     if (selectedOrderIds.length === 0 || deleteLoading) {
       return;
     }
 
+    // Xác nhận trước khi thực hiện xóa
     const confirmed = window.confirm(
       `Bạn có chắc chắn muốn xóa ${selectedOrderIds.length} đơn hàng đã chọn không?\n\n` +
         "Chỉ những đơn đủ điều kiện mới được xóa. Các đơn có dữ liệu liên kết hoặc lịch sử sẽ được giữ nguyên."
@@ -730,6 +792,7 @@ export default function DonHang() {
       setDeleteLoading(true);
       setDeleteMessage(null);
 
+      // Chuẩn hóa danh sách ID trước khi gửi API
       const ids = selectedOrderIds
         .map(Number)
         .filter(
@@ -742,6 +805,7 @@ export default function DonHang() {
 
       const authConfig = getAuthConfig();
 
+      // Gửi yêu cầu xóa nhiều đơn hàng
       const response = await axios.delete(
         `${ORDER_API}/xoa-nhieu`,
         {
@@ -763,7 +827,7 @@ export default function DonHang() {
         );
       }
 
-      // Chỉ lấy các đơn thực sự xóa thành công
+      // Lọc các đơn thực sự xóa thành công
       const deletedIds = result.ketQua
         .filter((item) => item.success)
         .map((item) => String(item.id));
@@ -772,7 +836,7 @@ export default function DonHang() {
         (item) => !item.success
       );
 
-      // Cập nhật danh sách, chỉ bỏ các đơn xóa thành công
+      // Cập nhật danh sách, chỉ loại bỏ đơn xóa thành công
       if (deletedIds.length > 0) {
         setOrders((prev) =>
           prev.filter(
@@ -789,7 +853,7 @@ export default function DonHang() {
         prev.filter((id) => !processedIds.includes(id))
       );
 
-      // Nếu đơn đang xem chi tiết đã bị xóa thì đóng modal
+      // Đóng modal nếu đơn đang xem đã bị xóa
       if (
         selectedOrder &&
         deletedIds.includes(String(getOrderId(selectedOrder)))
@@ -798,7 +862,7 @@ export default function DonHang() {
         setDetailError("");
       }
 
-      // Hiển thị kết quả
+      // Xác định loại thông báo theo kết quả xóa
       setDeleteMessage({
         type:
           deletedIds.length === result.ketQua.length
@@ -825,9 +889,9 @@ export default function DonHang() {
     }
   };
 
-  // =====================================================
-  // XEM CHI TIẾT ĐƠN HÀNG
-  // =====================================================
+  // ---------------------------------------------------
+  // 9.9. XEM CHI TIẾT ĐƠN HÀNG
+  // ---------------------------------------------------
 
   const handleViewDetail = async (order) => {
     const id = getOrderId(order);
@@ -835,6 +899,7 @@ export default function DonHang() {
     setSelectedOrder(null);
     setDetailError("");
 
+    // Kiểm tra ID trước khi gọi API
     if (!id) {
       setSelectedOrder(order);
       setDetailError("Đơn hàng không có ID hợp lệ.");
@@ -864,6 +929,7 @@ export default function DonHang() {
     } catch (err) {
       console.error("Lỗi lấy chi tiết đơn hàng:", err);
 
+      // Nếu API lỗi, sử dụng dữ liệu có sẵn trong danh sách
       setSelectedOrder(order);
 
       setDetailError(
@@ -875,10 +941,15 @@ export default function DonHang() {
     }
   };
 
+  // Đóng modal chi tiết đơn hàng
   const closeDetail = () => {
     setSelectedOrder(null);
     setDetailError("");
   };
+
+  // ---------------------------------------------------
+  // 9.10. ĐẶT LẠI BỘ LỌC
+  // ---------------------------------------------------
 
   const resetFilters = () => {
     setSearch("");
@@ -887,19 +958,20 @@ export default function DonHang() {
     setCurrentPage(1);
   };
 
+  // Danh sách món của đơn hàng đang xem
   const detailItems = selectedOrder
     ? getOrderItems(selectedOrder)
     : [];
 
   // =====================================================
-  // GIAO DIỆN
+  // 10. GIAO DIỆN CHÍNH
   // =====================================================
 
   return (
     <div className="min-h-screen bg-[#faf8f4] p-4 md:p-6">
       <div className="mx-auto max-w-[1500px] space-y-6">
 
-        {/* TIÊU ĐỀ */}
+        {/* 10.1. TIÊU ĐỀ VÀ NÚT LÀM MỚI */}
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
             <p className="text-sm font-medium text-[#a67c52]">
@@ -929,7 +1001,7 @@ export default function DonHang() {
           </button>
         </div>
 
-        {/* THÔNG BÁO LỖI TẢI DỮ LIỆU */}
+        {/* 10.2. THÔNG BÁO LỖI TẢI DỮ LIỆU */}
         {error && (
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <FiAlertCircle className="mt-0.5 shrink-0" size={18} />
@@ -938,12 +1010,13 @@ export default function DonHang() {
               <p className="font-semibold">
                 Không thể tải đơn hàng
               </p>
+
               <p className="mt-1">{error}</p>
             </div>
           </div>
         )}
 
-        {/* THỐNG KÊ */}
+        {/* 10.3. CÁC THẺ THỐNG KÊ */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             title="Tổng đơn hàng"
@@ -974,16 +1047,18 @@ export default function DonHang() {
           />
         </div>
 
-        {/* BỘ LỌC */}
+        {/* 10.4. BỘ LỌC VÀ TÌM KIẾM */}
         <div className="rounded-2xl border border-[#eee5d9] bg-white p-4 shadow-sm md:p-5">
           <div className="mb-4 flex items-center gap-2 text-[#5c4033]">
             <FiFilter size={18} />
+
             <h2 className="font-semibold">
               Tìm kiếm và lọc đơn hàng
             </h2>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_auto]">
+            {/* Tìm kiếm theo thông tin đơn hàng */}
             <div className="relative">
               <FiSearch
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -999,6 +1074,7 @@ export default function DonHang() {
               />
             </div>
 
+            {/* Lọc theo trạng thái */}
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -1011,6 +1087,7 @@ export default function DonHang() {
               ))}
             </select>
 
+            {/* Lọc theo ngày */}
             <div className="relative">
               <FiCalendar
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -1025,6 +1102,7 @@ export default function DonHang() {
               />
             </div>
 
+            {/* Xóa điều kiện lọc */}
             <button
               type="button"
               onClick={resetFilters}
@@ -1035,7 +1113,7 @@ export default function DonHang() {
           </div>
         </div>
 
-        {/* KẾT QUẢ XÓA NHIỀU */}
+        {/* 10.5. THÔNG BÁO KẾT QUẢ XÓA NHIỀU */}
         {deleteMessage && (
           <div
             className={`rounded-xl border p-4 ${
@@ -1078,6 +1156,7 @@ export default function DonHang() {
                     `Đã xóa ${deleteMessage.daXoa} đơn hàng; ${deleteMessage.thatBai} đơn không thể xóa.`}
                 </p>
 
+                {/* Hiển thị kết quả chi tiết từng đơn */}
                 {deleteMessage.ketQua?.length > 0 && (
                   <div className="mt-3 space-y-2">
                     {deleteMessage.ketQua.map((item, index) => (
@@ -1106,6 +1185,7 @@ export default function DonHang() {
                 )}
               </div>
 
+              {/* Đóng thông báo */}
               <button
                 type="button"
                 onClick={() => setDeleteMessage(null)}
@@ -1118,8 +1198,10 @@ export default function DonHang() {
           </div>
         )}
 
-        {/* BẢNG ĐƠN HÀNG */}
+        {/* 10.6. DANH SÁCH ĐƠN HÀNG */}
         <div className="overflow-hidden rounded-2xl border border-[#eee5d9] bg-white shadow-sm">
+
+          {/* Tiêu đề danh sách */}
           <div className="flex flex-col justify-between gap-2 border-b border-[#eee5d9] p-5 sm:flex-row sm:items-center">
             <div>
               <h2 className="font-bold text-[#5c4033]">
@@ -1136,13 +1218,14 @@ export default function DonHang() {
             </span>
           </div>
 
-          {/* THANH THAO TÁC CHỌN NHIỀU */}
+          {/* 10.7. THANH THAO TÁC CHỌN NHIỀU */}
           {selectedOrderIds.length > 0 && (
             <div className="flex flex-wrap items-center gap-3 border-b border-[#eadfce] bg-[#fffaf3] p-4">
               <span className="text-sm font-semibold text-[#5c4033]">
                 Đã chọn {selectedOrderIds.length} đơn hàng
               </span>
 
+              {/* Xóa các đơn đã chọn */}
               <button
                 type="button"
                 onClick={handleDeleteMany}
@@ -1150,9 +1233,11 @@ export default function DonHang() {
                 className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FiTrash2 />
+
                 {deleteLoading ? "Đang xóa..." : "Xóa đã chọn"}
               </button>
 
+              {/* Bỏ chọn các đơn */}
               <button
                 type="button"
                 onClick={handleClearSelection}
@@ -1164,14 +1249,18 @@ export default function DonHang() {
             </div>
           )}
 
+          {/* 10.8. TRẠNG THÁI TẢI VÀ DANH SÁCH */}
           {loading ? (
+            // Đang tải dữ liệu
             <div className="flex flex-col items-center justify-center py-20 text-gray-400">
               <FiRefreshCw className="mb-3 animate-spin" size={28} />
+
               <p className="text-sm">
                 Đang tải danh sách đơn hàng...
               </p>
             </div>
           ) : paginatedOrders.length === 0 ? (
+            // Không có đơn hàng phù hợp
             <div className="flex flex-col items-center justify-center px-4 py-20 text-center">
               <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-[#f5f1ea] text-[#a67c52]">
                 <FiShoppingBag size={28} />
@@ -1187,10 +1276,12 @@ export default function DonHang() {
             </div>
           ) : (
             <>
+              {/* 10.9. BẢNG HIỂN THỊ ĐƠN HÀNG */}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1150px] text-left text-sm">
                   <thead className="bg-[#f8f5ef] text-xs uppercase text-[#806b5b]">
                     <tr>
+                      {/* Checkbox chọn tất cả */}
                       <th className="w-12 px-4 py-4 text-center">
                         <input
                           type="checkbox"
@@ -1215,24 +1306,31 @@ export default function DonHang() {
                       <th className="px-5 py-4 font-semibold">
                         Mã đơn
                       </th>
+
                       <th className="px-5 py-4 font-semibold">
                         Khách hàng
                       </th>
+
                       <th className="px-5 py-4 font-semibold">
                         Nhân viên phục vụ
                       </th>
+
                       <th className="px-5 py-4 font-semibold">
                         Bàn
                       </th>
+
                       <th className="px-5 py-4 font-semibold">
                         Thời gian
                       </th>
+
                       <th className="px-5 py-4 text-right font-semibold">
                         Tổng hóa đơn
                       </th>
+
                       <th className="px-5 py-4 font-semibold">
                         Trạng thái
                       </th>
+
                       <th className="px-5 py-4 text-center font-semibold">
                         Thao tác
                       </th>
@@ -1242,6 +1340,7 @@ export default function DonHang() {
                   <tbody className="divide-y divide-[#f0ebe4]">
                     {paginatedOrders.map((order, index) => {
                       const id = getOrderId(order);
+
                       const status = normalizeStatus(
                         getOrderStatus(order)
                       );
@@ -1265,7 +1364,7 @@ export default function DonHang() {
                               : "hover:bg-[#fffdfa]"
                           }`}
                         >
-                          {/* CHECKBOX */}
+                          {/* Checkbox chọn từng đơn */}
                           <td className="px-4 py-4 text-center">
                             <input
                               type="checkbox"
@@ -1282,14 +1381,14 @@ export default function DonHang() {
                             />
                           </td>
 
-                          {/* MÃ ĐƠN */}
+                          {/* Mã đơn hàng */}
                           <td className="px-5 py-4">
                             <span className="font-bold text-[#8b654b]">
                               {getOrderCode(order)}
                             </span>
                           </td>
 
-                          {/* KHÁCH HÀNG */}
+                          {/* Thông tin khách hàng */}
                           <td className="px-5 py-4">
                             <p className="font-semibold text-gray-700">
                               {getCustomerName(order)}
@@ -1301,50 +1400,53 @@ export default function DonHang() {
                             </p>
                           </td>
 
-                          {/* NHÂN VIÊN */}
+                          {/* Nhân viên phục vụ */}
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center gap-2 text-gray-600">
                               <FiUser
                                 size={14}
                                 className="shrink-0 text-[#a67c52]"
                               />
+
                               {getEmployeeName(order)}
                             </span>
                           </td>
 
-                          {/* BÀN */}
+                          {/* Bàn ăn */}
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center gap-1.5 text-gray-600">
                               <FiMapPin
                                 size={14}
                                 className="text-[#a67c52]"
                               />
+
                               {getTableName(order)}
                             </span>
                           </td>
 
-                          {/* THỜI GIAN */}
+                          {/* Thời gian tạo đơn */}
                           <td className="px-5 py-4 text-gray-500">
                             <span className="inline-flex items-center gap-2 whitespace-nowrap">
                               <FiClock
                                 className="shrink-0 text-[#a67c52]"
                                 size={14}
                               />
+
                               {formatDate(getOrderDate(order))}
                             </span>
                           </td>
 
-                          {/* TỔNG TIỀN */}
+                          {/* Tổng tiền đơn hàng */}
                           <td className="px-5 py-4 text-right font-bold text-[#6b4b3e]">
                             {formatCurrency(getOrderTotal(order))}
                           </td>
 
-                          {/* TRẠNG THÁI */}
+                          {/* Trạng thái đơn hàng */}
                           <td className="px-5 py-4">
                             <StatusBadge status={status} />
                           </td>
 
-                          {/* THAO TÁC */}
+                          {/* Nút xem chi tiết */}
                           <td className="px-5 py-4 text-center">
                             <button
                               type="button"
@@ -1362,7 +1464,7 @@ export default function DonHang() {
                 </table>
               </div>
 
-              {/* GHI CHÚ CHECKBOX */}
+              {/* 10.10. GHI CHÚ VỀ ĐIỀU KIỆN XÓA */}
               <div className="border-t border-[#eee5d9] bg-[#fffdfa] px-5 py-3">
                 <p className="text-xs text-gray-500">
                   <span className="font-semibold text-[#8b654b]">
@@ -1381,13 +1483,14 @@ export default function DonHang() {
                 </p>
               </div>
 
-              {/* PHÂN TRANG */}
+              {/* 10.11. ĐIỀU HƯỚNG PHÂN TRANG */}
               <div className="flex flex-col items-center justify-between gap-3 border-t border-[#eee5d9] px-5 py-4 sm:flex-row">
                 <p className="text-xs text-gray-500">
                   Trang {safePage} / {totalPages}
                 </p>
 
                 <div className="flex items-center gap-2">
+                  {/* Trang trước */}
                   <button
                     type="button"
                     disabled={safePage <= 1}
@@ -1399,6 +1502,7 @@ export default function DonHang() {
                     <FiChevronLeft size={18} />
                   </button>
 
+                  {/* Các số trang */}
                   {Array.from(
                     { length: totalPages },
                     (_, index) => index + 1
@@ -1414,6 +1518,7 @@ export default function DonHang() {
                         key={page}
                         className="flex items-center gap-2"
                       >
+                        {/* Hiển thị dấu ba chấm khi có khoảng cách trang */}
                         {index > 0 &&
                           page - pages[index - 1] > 1 && (
                             <span className="text-gray-400">...</span>
@@ -1433,6 +1538,7 @@ export default function DonHang() {
                       </span>
                     ))}
 
+                  {/* Trang tiếp theo */}
                   <button
                     type="button"
                     disabled={safePage >= totalPages}
@@ -1453,7 +1559,7 @@ export default function DonHang() {
       </div>
 
       {/* =====================================================
-          MODAL CHI TIẾT ĐƠN HÀNG
+          11. MODAL CHI TIẾT ĐƠN HÀNG
       ===================================================== */}
 
       {(detailLoading || selectedOrder) && (
@@ -1466,7 +1572,8 @@ export default function DonHang() {
           }}
         >
           <div className="max-h-[92vh] w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-            {/* HEADER MODAL */}
+
+            {/* 11.1. HEADER MODAL */}
             <div className="flex items-center justify-between border-b border-[#eee5d9] bg-[#faf8f4] px-5 py-4 md:px-6">
               <div>
                 <h2 className="text-lg font-bold text-[#5c4033]">
@@ -1489,50 +1596,61 @@ export default function DonHang() {
               </button>
             </div>
 
+            {/* 11.2. TRẠNG THÁI ĐANG TẢI CHI TIẾT */}
             {detailLoading ? (
               <div className="flex flex-col items-center justify-center py-24 text-gray-400">
                 <FiRefreshCw
                   className="mb-3 animate-spin"
                   size={28}
                 />
+
                 <p className="text-sm">
                   Đang tải chi tiết đơn hàng...
                 </p>
               </div>
             ) : selectedOrder ? (
               <div className="max-h-[calc(92vh-75px)] space-y-5 overflow-y-auto p-5 md:p-6">
+
+                {/* 11.3. THÔNG BÁO LỖI CHI TIẾT */}
                 {detailError && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
                     {detailError}
                   </div>
                 )}
 
-                {/* THÔNG TIN CHUNG */}
+                {/* 11.4. THÔNG TIN CHUNG ĐƠN HÀNG */}
                 <div className="grid grid-cols-1 gap-4 rounded-xl bg-[#faf8f4] p-4 sm:grid-cols-2">
+
+                  {/* Khách hàng */}
                   <div className="flex items-start gap-3">
                     <FiUser
                       className="mt-1 shrink-0 text-[#a67c52]"
                       size={18}
                     />
+
                     <div>
                       <p className="text-xs text-gray-400">
                         Khách hàng
                       </p>
+
                       <p className="mt-1 font-semibold text-gray-700">
                         {getCustomerName(selectedOrder)}
                       </p>
                     </div>
                   </div>
 
+                  {/* Số điện thoại */}
                   <div className="flex items-start gap-3">
                     <FiPhone
                       className="mt-1 shrink-0 text-[#a67c52]"
                       size={18}
                     />
+
                     <div>
                       <p className="text-xs text-gray-400">
                         Số điện thoại
                       </p>
+
                       <p className="mt-1 font-semibold text-gray-700">
                         {getCustomerPhone(selectedOrder) ||
                           "Chưa có số điện thoại"}
@@ -1540,73 +1658,86 @@ export default function DonHang() {
                     </div>
                   </div>
 
+                  {/* Nhân viên phục vụ */}
                   <div className="flex items-start gap-3">
                     <FiUser
                       className="mt-1 shrink-0 text-[#a67c52]"
                       size={18}
                     />
+
                     <div>
                       <p className="text-xs text-gray-400">
                         Nhân viên phục vụ
                       </p>
+
                       <p className="mt-1 font-semibold text-gray-700">
                         {getEmployeeName(selectedOrder)}
                       </p>
                     </div>
                   </div>
 
+                  {/* Bàn ăn */}
                   <div className="flex items-start gap-3">
                     <FiMapPin
                       className="mt-1 shrink-0 text-[#a67c52]"
                       size={18}
                     />
+
                     <div>
                       <p className="text-xs text-gray-400">
                         Bàn ăn
                       </p>
+
                       <p className="mt-1 font-semibold text-gray-700">
                         {getTableName(selectedOrder)}
                       </p>
                     </div>
                   </div>
 
+                  {/* Thời gian tạo */}
                   <div className="flex items-start gap-3">
                     <FiCalendar
                       className="mt-1 shrink-0 text-[#a67c52]"
                       size={18}
                     />
+
                     <div>
                       <p className="text-xs text-gray-400">
                         Thời gian tạo
                       </p>
+
                       <p className="mt-1 font-semibold text-gray-700">
                         {formatDate(getOrderDate(selectedOrder))}
                       </p>
                     </div>
                   </div>
 
+                  {/* Trạng thái đơn */}
                   <div className="sm:col-span-2">
                     <p className="mb-2 text-xs text-gray-400">
                       Trạng thái đơn hàng
                     </p>
+
                     <StatusBadge
                       status={getOrderStatus(selectedOrder)}
                     />
                   </div>
                 </div>
 
-                {/* DANH SÁCH MÓN */}
+                {/* 11.5. DANH SÁCH MÓN ĐÃ GỌI */}
                 <div>
                   <div className="mb-3 flex items-center gap-2">
                     <FiFileText
                       className="text-[#a67c52]"
                       size={18}
                     />
+
                     <h3 className="font-bold text-[#5c4033]">
                       Chi tiết món gọi
                     </h3>
                   </div>
 
+                  {/* Trường hợp không có dữ liệu món */}
                   {detailItems.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[#e8dfd4] py-8 text-center text-sm text-gray-400">
                       Backend chưa trả về danh sách món trong đơn hàng.
@@ -1619,12 +1750,15 @@ export default function DonHang() {
                             <th className="px-4 py-3 text-left">
                               Tên món
                             </th>
+
                             <th className="px-4 py-3 text-center">
                               Số lượng
                             </th>
+
                             <th className="px-4 py-3 text-right">
                               Đơn giá
                             </th>
+
                             <th className="px-4 py-3 text-right">
                               Thành tiền
                             </th>
@@ -1640,6 +1774,7 @@ export default function DonHang() {
                                 index
                               }
                             >
+                              {/* Tên món và ghi chú */}
                               <td className="px-4 py-3">
                                 <p className="font-medium text-gray-700">
                                   {getItemName(item)}
@@ -1652,14 +1787,17 @@ export default function DonHang() {
                                 )}
                               </td>
 
+                              {/* Số lượng */}
                               <td className="px-4 py-3 text-center text-gray-600">
                                 {getItemQuantity(item)}
                               </td>
 
+                              {/* Đơn giá */}
                               <td className="px-4 py-3 text-right text-gray-600">
                                 {formatCurrency(getItemPrice(item))}
                               </td>
 
+                              {/* Thành tiền */}
                               <td className="px-4 py-3 text-right font-semibold text-[#6b4b3e]">
                                 {formatCurrency(
                                   getItemQuantity(item) *
@@ -1674,10 +1812,10 @@ export default function DonHang() {
                   )}
                 </div>
 
-                {/* CHI TIẾT THANH TOÁN */}
+                {/* 11.6. CHI TIẾT THANH TOÁN */}
                 <PaymentDetails order={selectedOrder} />
 
-                {/* GHI CHÚ */}
+                {/* 11.7. GHI CHÚ ĐƠN HÀNG */}
                 <div className="rounded-xl border border-[#eee5d9] p-4">
                   <p className="text-xs text-gray-400">
                     Ghi chú đơn hàng
@@ -1688,7 +1826,7 @@ export default function DonHang() {
                   </p>
                 </div>
 
-                {/* ĐÓNG */}
+                {/* 11.8. NÚT ĐÓNG MODAL */}
                 <div className="flex justify-end">
                   <button
                     type="button"

@@ -1,6 +1,13 @@
+// ======================================================
+// 1. IMPORT MODULE
+// ======================================================
 
 const BanAn = require("../models/banAnModel");
 const ghiNhatKy = require("../utils/ghiNhatKy");
+
+// ======================================================
+// 2. CẤU HÌNH TRẠNG THÁI BÀN HỢP LỆ
+// ======================================================
 
 const VALID_STATUSES = [
   "trong",
@@ -9,9 +16,20 @@ const VALID_STATUSES = [
   "bao_tri",
 ];
 
+// ======================================================
+// 3. HÀM KIỂM TRA DỮ LIỆU BÀN ĂN
+// ======================================================
+
+/**
+ * Kiểm tra dữ liệu trước khi thêm hoặc cập nhật bàn.
+ *
+ * @param {Object} data - Thông tin bàn ăn cần kiểm tra.
+ * @returns {string|null} - Thông báo lỗi hoặc null nếu hợp lệ.
+ */
 function validateBan(data) {
   const { khu_vuc_id, ma_ban, suc_chua, trang_thai } = data;
 
+  // Kiểm tra khu vực
   if (
     khu_vuc_id === undefined ||
     khu_vuc_id === null ||
@@ -22,10 +40,12 @@ function validateBan(data) {
     return "Khu vực không hợp lệ";
   }
 
+  // Kiểm tra mã bàn
   if (!ma_ban || !String(ma_ban).trim()) {
     return "Mã bàn không được để trống";
   }
 
+  // Kiểm tra sức chứa
   if (
     suc_chua === undefined ||
     suc_chua === null ||
@@ -36,6 +56,7 @@ function validateBan(data) {
     return "Sức chứa phải là số nguyên lớn hơn 0";
   }
 
+  // Kiểm tra trạng thái bàn
   if (!VALID_STATUSES.includes(trang_thai)) {
     return "Trạng thái bàn không hợp lệ";
   }
@@ -43,11 +64,21 @@ function validateBan(data) {
   return null;
 }
 
+// ======================================================
+// 4. CONTROLLER QUẢN LÝ BÀN ĂN
+// ======================================================
+
 const banAnController = {
+  // ====================================================
+  // 4.1. LẤY DANH SÁCH BÀN ĂN
   // GET /api/ban-an
+  // ====================================================
+
   async getAll(req, res) {
     try {
       const { search = "", status = "" } = req.query;
+
+      // Lấy danh sách bàn theo từ khóa và trạng thái
       const data = await BanAn.getAll({ search, status });
 
       return res.json({
@@ -56,6 +87,7 @@ const banAnController = {
       });
     } catch (error) {
       console.error("Lỗi lấy danh sách bàn:", error);
+
       return res.status(500).json({
         success: false,
         message: "Không thể lấy danh sách bàn ăn",
@@ -63,11 +95,16 @@ const banAnController = {
     }
   },
 
+  // ====================================================
+  // 4.2. LẤY THÔNG TIN BÀN THEO ID
   // GET /api/ban-an/:id
+  // ====================================================
+
   async getById(req, res) {
     try {
       const id = Number(req.params.id);
 
+      // Kiểm tra ID bàn
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
           success: false,
@@ -75,6 +112,7 @@ const banAnController = {
         });
       }
 
+      // Tìm thông tin bàn trong cơ sở dữ liệu
       const data = await BanAn.getById(id);
 
       if (!data) {
@@ -87,6 +125,7 @@ const banAnController = {
       return res.json({ success: true, data });
     } catch (error) {
       console.error("Lỗi lấy thông tin bàn:", error);
+
       return res.status(500).json({
         success: false,
         message: "Không thể lấy thông tin bàn",
@@ -94,9 +133,14 @@ const banAnController = {
     }
   },
 
+  // ====================================================
+  // 4.3. THÊM BÀN ĂN MỚI
   // POST /api/ban-an
+  // ====================================================
+
   async create(req, res) {
     try {
+      // Kiểm tra dữ liệu đầu vào
       const errorMessage = validateBan(req.body);
 
       if (errorMessage) {
@@ -106,6 +150,7 @@ const banAnController = {
         });
       }
 
+      // Tạo bàn ăn mới
       const data = await BanAn.create({
         khu_vuc_id: Number(req.body.khu_vuc_id),
         ma_ban: String(req.body.ma_ban).trim(),
@@ -114,6 +159,7 @@ const banAnController = {
         ghi_chu: req.body.ghi_chu || null,
       });
 
+      // Ghi nhật ký thêm bàn
       await ghiNhatKy(
         req,
         "THEM_MOI",
@@ -128,6 +174,7 @@ const banAnController = {
         data,
       });
     } catch (error) {
+      // Xử lý lỗi trùng mã bàn
       if (error.code === "ER_DUP_ENTRY") {
         return res.status(409).json({
           success: false,
@@ -135,6 +182,7 @@ const banAnController = {
         });
       }
 
+      // Xử lý lỗi khu vực không tồn tại
       if (error.code === "ER_NO_REFERENCED_ROW_2") {
         return res.status(400).json({
           success: false,
@@ -143,6 +191,7 @@ const banAnController = {
       }
 
       console.error("Lỗi thêm bàn:", error);
+
       return res.status(500).json({
         success: false,
         message: "Không thể thêm bàn ăn",
@@ -150,11 +199,16 @@ const banAnController = {
     }
   },
 
+  // ====================================================
+  // 4.4. CẬP NHẬT THÔNG TIN BÀN
   // PUT /api/ban-an/:id
+  // ====================================================
+
   async update(req, res) {
     try {
       const id = Number(req.params.id);
 
+      // Kiểm tra ID bàn
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
           success: false,
@@ -162,6 +216,7 @@ const banAnController = {
         });
       }
 
+      // Kiểm tra dữ liệu cập nhật
       const errorMessage = validateBan(req.body);
 
       if (errorMessage) {
@@ -171,6 +226,7 @@ const banAnController = {
         });
       }
 
+      // Cập nhật thông tin bàn
       const data = await BanAn.update(id, {
         khu_vuc_id: Number(req.body.khu_vuc_id),
         ma_ban: String(req.body.ma_ban).trim(),
@@ -186,6 +242,7 @@ const banAnController = {
         });
       }
 
+      // Ghi nhật ký cập nhật bàn
       await ghiNhatKy(
         req,
         "CAP_NHAT",
@@ -200,6 +257,7 @@ const banAnController = {
         data,
       });
     } catch (error) {
+      // Xử lý lỗi trùng mã bàn
       if (error.code === "ER_DUP_ENTRY") {
         return res.status(409).json({
           success: false,
@@ -207,6 +265,7 @@ const banAnController = {
         });
       }
 
+      // Xử lý lỗi khu vực không tồn tại
       if (error.code === "ER_NO_REFERENCED_ROW_2") {
         return res.status(400).json({
           success: false,
@@ -215,6 +274,7 @@ const banAnController = {
       }
 
       console.error("Lỗi cập nhật bàn:", error);
+
       return res.status(500).json({
         success: false,
         message: "Không thể cập nhật bàn ăn",
@@ -222,11 +282,16 @@ const banAnController = {
     }
   },
 
+  // ====================================================
+  // 4.5. XÓA BÀN ĂN
   // DELETE /api/ban-an/:id
+  // ====================================================
+
   async delete(req, res) {
     try {
       const id = Number(req.params.id);
 
+      // Kiểm tra ID bàn
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({
           success: false,
@@ -234,6 +299,7 @@ const banAnController = {
         });
       }
 
+      // Thực hiện xóa bàn
       const deleted = await BanAn.delete(id);
 
       if (!deleted) {
@@ -243,6 +309,7 @@ const banAnController = {
         });
       }
 
+      // Ghi nhật ký xóa bàn
       await ghiNhatKy(
         req,
         "XOA",
@@ -256,6 +323,7 @@ const banAnController = {
         message: "Xóa bàn ăn thành công",
       });
     } catch (error) {
+      // Xử lý trường hợp bàn đang được dữ liệu khác tham chiếu
       if (
         error.code === "ER_ROW_IS_REFERENCED_2" ||
         error.code === "ER_ROW_IS_REFERENCED"
@@ -267,6 +335,7 @@ const banAnController = {
       }
 
       console.error("Lỗi xóa bàn:", error);
+
       return res.status(500).json({
         success: false,
         message: "Không thể xóa bàn ăn",
@@ -274,5 +343,9 @@ const banAnController = {
     }
   },
 };
+
+// ======================================================
+// 5. EXPORT CONTROLLER
+// ======================================================
 
 module.exports = banAnController;

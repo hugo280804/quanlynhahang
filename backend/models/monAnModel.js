@@ -1,29 +1,40 @@
 const db = require("../config/database");
 
+// ==========================================
+// 1. MODEL MÓN ĂN
+// ==========================================
+
 const MonAnModel = {
-  // Lấy danh sách món ăn
+  // ==========================================
+  // 1.1. LẤY DANH SÁCH MÓN ĂN
+  // ==========================================
+
   async getAll({ search = "", danh_muc_id = "", trang_thai = "" } = {}) {
-    // Đồng bộ trạng thái món theo tồn kho trước khi lấy danh sách
+    // Đồng bộ trạng thái món ăn theo số lượng nguyên liệu tồn kho.
     await this.capNhatTrangThaiTheoKho();
 
     const conditions = [];
     const params = [];
 
+    // Tìm kiếm món ăn theo tên.
     if (search.trim()) {
       conditions.push("m.ten LIKE ?");
       params.push(`%${search.trim()}%`);
     }
 
+    // Lọc món ăn theo danh mục.
     if (danh_muc_id !== "") {
       conditions.push("m.danh_muc_id = ?");
       params.push(Number(danh_muc_id));
     }
 
+    // Lọc món ăn theo trạng thái.
     if (trang_thai !== "") {
       conditions.push("m.trang_thai = ?");
       params.push(trang_thai);
     }
 
+    // Tạo điều kiện WHERE theo các bộ lọc được cung cấp.
     const where = conditions.length
       ? `WHERE ${conditions.join(" AND ")}`
       : "";
@@ -51,52 +62,59 @@ const MonAnModel = {
     return rows;
   },
 
-  // Lấy chi tiết món ăn
-// Lấy chi tiết món ăn kèm định mức nguyên liệu
-async getById(id) {
-  await this.capNhatTrangThaiTheoKho(id);
+  // ==========================================
+  // 1.2. LẤY CHI TIẾT MÓN ĂN
+  // Kèm danh sách định mức nguyên liệu.
+  // ==========================================
 
-  const [rows] = await db.execute(
-    `SELECT
-       m.*,
-       d.ten AS ten_danh_muc
-     FROM mon_an m
-     INNER JOIN danh_muc d ON d.id = m.danh_muc_id
-     WHERE m.id = ?`,
-    [id]
-  );
+  async getById(id) {
+    // Đồng bộ trạng thái món ăn trước khi lấy thông tin.
+    await this.capNhatTrangThaiTheoKho(id);
 
-  if (!rows.length) {
-    return null;
-  }
+    const [rows] = await db.execute(
+      `SELECT
+         m.*,
+         d.ten AS ten_danh_muc
+       FROM mon_an m
+       INNER JOIN danh_muc d ON d.id = m.danh_muc_id
+       WHERE m.id = ?`,
+      [id]
+    );
 
-  const monAn = rows[0];
+    if (!rows.length) {
+      return null;
+    }
 
-  // Lấy danh sách nguyên liệu và định mức của món ăn
-  const [dinhMuc] = await db.execute(
-    `SELECT
-       dm.mon_an_id,
-       dm.nguyen_lieu_id,
-       dm.so_luong,
-       nl.ten AS nguyen_lieu_ten,
-       nl.don_vi,
-       nl.so_luong_ton,
-       nl.gia_nhap
-     FROM dinh_muc_mon dm
-     INNER JOIN nguyen_lieu nl
-       ON nl.id = dm.nguyen_lieu_id
-     WHERE dm.mon_an_id = ?
-     ORDER BY nl.ten ASC`,
-    [id]
-  );
+    const monAn = rows[0];
 
-  return {
-    ...monAn,
-    dinh_muc: dinhMuc,
-  };
-},
+    // Lấy danh sách nguyên liệu và định mức của món ăn.
+    const [dinhMuc] = await db.execute(
+      `SELECT
+         dm.mon_an_id,
+         dm.nguyen_lieu_id,
+         dm.so_luong,
+         nl.ten AS nguyen_lieu_ten,
+         nl.don_vi,
+         nl.so_luong_ton,
+         nl.gia_nhap
+       FROM dinh_muc_mon dm
+       INNER JOIN nguyen_lieu nl
+         ON nl.id = dm.nguyen_lieu_id
+       WHERE dm.mon_an_id = ?
+       ORDER BY nl.ten ASC`,
+      [id]
+    );
 
-  // Kiểm tra danh mục
+    return {
+      ...monAn,
+      dinh_muc: dinhMuc,
+    };
+  },
+
+  // ==========================================
+  // 1.3. KIỂM TRA DANH MỤC MÓN ĂN
+  // ==========================================
+
   async categoryExists(id) {
     const [rows] = await db.execute(
       `SELECT id
@@ -108,7 +126,10 @@ async getById(id) {
     return rows.length > 0;
   },
 
-  // Tạo món ăn
+  // ==========================================
+  // 1.4. THÊM MÓN ĂN
+  // ==========================================
+
   async create(data) {
     const {
       danh_muc_id,
@@ -135,12 +156,16 @@ async getById(id) {
       ]
     );
 
+    // Đồng bộ trạng thái món ăn sau khi thêm.
     await this.capNhatTrangThaiTheoKho(result.insertId);
 
     return this.getById(result.insertId);
   },
 
-  // Cập nhật món ăn
+  // ==========================================
+  // 1.5. CẬP NHẬT MÓN ĂN
+  // ==========================================
+
   async update(id, data) {
     const {
       danh_muc_id,
@@ -174,12 +199,16 @@ async getById(id) {
       ]
     );
 
+    // Đồng bộ trạng thái món ăn sau khi cập nhật.
     await this.capNhatTrangThaiTheoKho(id);
 
     return this.getById(id);
   },
 
-  // Xóa món ăn
+  // ==========================================
+  // 1.6. XÓA MÓN ĂN
+  // ==========================================
+
   async delete(id) {
     const [result] = await db.execute(
       "DELETE FROM mon_an WHERE id = ?",
@@ -189,11 +218,17 @@ async getById(id) {
     return result.affectedRows > 0;
   },
 
-  // Đồng bộ trạng thái món ăn theo số lượng nguyên liệu tồn kho
+// ==========================================
+// 1.7. ĐỒNG BỘ TRẠNG THÁI MÓN ĂN THEO KHO
+// Kiểm tra định mức và số lượng nguyên liệu còn hạn.
+// Không tự động mở bán món thuộc danh mục ngừng hoạt động.
+// ==========================================
+
 async capNhatTrangThaiTheoKho(id = null) {
   const params = [];
   let where = "";
 
+  // Nếu có ID thì chỉ cập nhật trạng thái món ăn tương ứng.
   if (id !== null) {
     where = "WHERE m.id = ?";
     params.push(id);
@@ -202,16 +237,23 @@ async capNhatTrangThaiTheoKho(id = null) {
   await db.execute(
     `
     UPDATE mon_an m
+    INNER JOIN danh_muc dm
+      ON dm.id = m.danh_muc_id
+
     SET m.trang_thai = CASE
 
-      -- Không có định mức
+      -- Danh mục ngừng hoạt động.
+      WHEN dm.trang_thai = 'ngung_hoat_dong'
+        THEN 'ngung_kinh_doanh'
+
+      -- Không có định mức nguyên liệu.
       WHEN NOT EXISTS (
         SELECT 1
         FROM dinh_muc_mon d
         WHERE d.mon_an_id = m.id
       ) THEN 'het_mon'
 
-      -- Có nguyên liệu không đủ số lượng còn hạn
+      -- Có nguyên liệu không đủ số lượng còn hạn.
       WHEN EXISTS (
         SELECT 1
         FROM dinh_muc_mon d
@@ -230,14 +272,20 @@ async capNhatTrangThaiTheoKho(id = null) {
           ), 0)
       ) THEN 'het_mon'
 
+      -- Đủ điều kiện nguyên liệu để phục vụ món ăn.
       ELSE 'dang_ban'
 
     END
+
     ${where}
     `,
     params
   );
 },
 };
+
+// ==========================================
+// 2. XUẤT MODEL
+// ==========================================
 
 module.exports = MonAnModel;

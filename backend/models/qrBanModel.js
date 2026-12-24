@@ -1,4 +1,3 @@
-
 const db = require("../config/database");
 const crypto = require("crypto");
 
@@ -6,14 +5,16 @@ const staffModel = require("./staffModel");
 const comboModel = require("./comboModel");
 const hoaDonModel = require("./hoaDonModel");
 
+// ==========================================
+// 1. TẠO TOKEN QR CHO BÀN
+// ==========================================
+
+// Tạo chuỗi token ngẫu nhiên để liên kết với mã QR của bàn ăn.
 function taoQrToken() {
   return crypto.randomBytes(32).toString("hex");
 }
 
-// =====================================================
-// TẠO TOKEN QR CHO BÀN
-// =====================================================
-
+// Tạo token QR mới và lưu vào thông tin bàn ăn.
 async function taoTokenChoBan(banId) {
   const id = Number(banId);
 
@@ -37,10 +38,12 @@ async function taoTokenChoBan(banId) {
   return token;
 }
 
-// =====================================================
-// LẤY THÔNG TIN BÀN THEO TOKEN
-// =====================================================
+// ==========================================
+// 2. LẤY THÔNG TIN BÀN THEO TOKEN
+// ==========================================
 
+// Tìm thông tin bàn ăn thông qua token QR.
+// Có thể truyền connection để sử dụng trong giao dịch hiện tại.
 async function getTableByToken(token, connection = db) {
   const [rows] = await connection.execute(
     `SELECT
@@ -59,26 +62,30 @@ async function getTableByToken(token, connection = db) {
   return rows[0] || null;
 }
 
-// =====================================================
-// LẤY BÀN VÀ ĐƠN ĐANG MỞ
-// =====================================================
+// ==========================================
+// 3. LẤY THÔNG TIN BÀN VÀ ĐƠN ĐANG MỞ
+// ==========================================
 
+// Kiểm tra mã QR, trạng thái bàn và tình trạng đơn gọi món hiện tại.
 async function getQrInfo(token) {
   const connection = await db.getConnection();
 
   try {
+    // 3.1. Xác định bàn thông qua token QR.
     const ban = await getTableByToken(token, connection);
 
     if (!ban) {
       throw new Error("Mã QR không hợp lệ.");
     }
 
+    // 3.2. Không cho phép gọi món tại bàn đang bảo trì.
     if (ban.trang_thai === "bao_tri") {
       throw new Error("Bàn hiện đang bảo trì.");
     }
 
-  const [orders] = await connection.execute(
-    `SELECT
+    // 3.3. Kiểm tra đơn gọi món đang mở của bàn.
+    const [orders] = await connection.execute(
+      `SELECT
       id,
       nhan_vien_id,
       trang_thai,
@@ -89,8 +96,8 @@ async function getQrInfo(token) {
     ORDER BY id DESC
     LIMIT 1
     FOR UPDATE`,
-    [ban.id]
-  );
+      [ban.id]
+    );
 
     return {
       ban: {
@@ -105,16 +112,19 @@ async function getQrInfo(token) {
   }
 }
 
-// =====================================================
-// LẤY THỰC ĐƠN
-// =====================================================
+// ==========================================
+// 4. LẤY THỰC ĐƠN
+// Bao gồm món ăn và combo đang kinh doanh.
+// ==========================================
 
 async function getMenu() {
+  // 4.1. Lấy danh sách món ăn và combo đồng thời.
   const [monAn, combo] = await Promise.all([
     staffModel.getDishes(),
     comboModel.getAll({ trang_thai: "dang_ban" }),
   ]);
 
+  // 4.2. Chỉ giữ lại combo có món thành phần hợp lệ và đang bán.
   const comboHopLe = combo.filter((item) => {
     return (
       Array.isArray(item.mon_an) &&
@@ -131,17 +141,23 @@ async function getMenu() {
   };
 }
 
-// =====================================================
-// THÊM MÓN VÀO ĐƠN ĐANG MỞ BẰNG QR
-// =====================================================
+// ==========================================
+// 5. THÊM MÓN VÀO ĐƠN ĐANG MỞ BẰNG QR
+// ==========================================
 
+// Tiếp nhận món ăn và combo khách chọn từ giao diện QR.
+// Chỉ cho phép thêm món khi bàn đã có đơn gọi món đang mở.
 async function addQrItems(token, data = {}) {
   const connection = await db.getConnection();
 
   try {
     await connection.beginTransaction();
 
-    // Khóa bàn để tránh thao tác đồng thời.
+    // ------------------------------------------
+    // 5.1. KIỂM TRA VÀ KHÓA BÀN ĂN
+    // ------------------------------------------
+
+    // Khóa bàn để tránh nhiều thao tác đồng thời trên cùng bàn.
     const [tables] = await connection.execute(
       `SELECT
          id,
@@ -160,11 +176,15 @@ async function addQrItems(token, data = {}) {
 
     const ban = tables[0];
 
+    // Không cho phép gọi món tại bàn đang bảo trì.
     if (ban.trang_thai === "bao_tri") {
       throw new Error("Bàn hiện đang bảo trì.");
     }
 
-    // Lấy đơn đang mở.
+    // ------------------------------------------
+    // 5.2. LẤY ĐƠN GỌI MÓN ĐANG MỞ
+    // ------------------------------------------
+
     const [orders] = await connection.execute(
       `SELECT id, trang_thai, ghi_chu
        FROM don_goi_mon
@@ -185,6 +205,10 @@ async function addQrItems(token, data = {}) {
     const order = orders[0];
     const orderId = order.id;
 
+    // ------------------------------------------
+    // 5.3. TIẾP NHẬN DANH SÁCH MÓN ĂN VÀ COMBO
+    // ------------------------------------------
+
     const items = Array.isArray(data.mon_an)
       ? data.mon_an
       : [];
@@ -197,7 +221,11 @@ async function addQrItems(token, data = {}) {
       throw new Error("Vui lòng chọn ít nhất một món.");
     }
 
-    // Gom ghi chú món lẻ và combo vào ghi_chu của đơn.
+    // ------------------------------------------
+    // 5.4. CẬP NHẬT GHI CHÚ ĐƠN GỌI MÓN
+    // ------------------------------------------
+
+    // Gom ghi chú của món lẻ và combo vào ghi_chu của đơn.
     const ghiChuMoi = [
       ...items.map((item) => item.ghi_chu),
       ...combos.map((item) => item.ghi_chu),
@@ -225,14 +253,15 @@ async function addQrItems(token, data = {}) {
 
     let soMonThem = 0;
 
-    // -------------------------------------------------
-    // THÊM MÓN LẺ
-    // -------------------------------------------------
+    // ------------------------------------------
+    // 5.5. THÊM MÓN ĂN LẺ VÀO ĐƠN
+    // ------------------------------------------
 
     for (const item of items) {
       const monId = Number(item.mon_an_id);
       const soLuong = Number(item.so_luong);
 
+      // Kiểm tra ID món và số lượng yêu cầu.
       if (
         !Number.isInteger(monId) ||
         monId < 1 ||
@@ -243,6 +272,7 @@ async function addQrItems(token, data = {}) {
         throw new Error("Thông tin món ăn không hợp lệ.");
       }
 
+      // Kiểm tra món ăn còn đang kinh doanh.
       const [dishes] = await connection.execute(
         `SELECT id, gia
          FROM mon_an
@@ -259,6 +289,7 @@ async function addQrItems(token, data = {}) {
         );
       }
 
+      // Thêm món ăn vào chi tiết đơn gọi món.
       await connection.execute(
         `INSERT INTO chi_tiet_goi_mon
           (
@@ -283,14 +314,15 @@ async function addQrItems(token, data = {}) {
       soMonThem += soLuong;
     }
 
-    // -------------------------------------------------
-    // THÊM COMBO
-    // -------------------------------------------------
+    // ------------------------------------------
+    // 5.6. THÊM COMBO VÀO ĐƠN
+    // ------------------------------------------
 
     for (const item of combos) {
       const comboId = Number(item.combo_id);
       const soLuong = Number(item.so_luong);
 
+      // Kiểm tra ID combo và số lượng yêu cầu.
       if (
         !Number.isInteger(comboId) ||
         comboId < 1 ||
@@ -301,6 +333,7 @@ async function addQrItems(token, data = {}) {
         throw new Error("Thông tin combo không hợp lệ.");
       }
 
+      // Kiểm tra combo còn đang kinh doanh.
       const [comboRows] = await connection.execute(
         `SELECT id, gia
          FROM combo
@@ -317,6 +350,7 @@ async function addQrItems(token, data = {}) {
         );
       }
 
+      // Lấy danh sách món ăn thành phần của combo.
       const [details] = await connection.execute(
         `SELECT
            ct.mon_an_id,
@@ -329,10 +363,12 @@ async function addQrItems(token, data = {}) {
         [comboId]
       );
 
+      // Kiểm tra combo có món thành phần.
       if (!details.length) {
         throw new Error("Combo chưa có món thành phần.");
       }
 
+      // Kiểm tra tất cả món thành phần vẫn đang kinh doanh.
       if (
         details.some(
           (mon) => mon.trang_thai !== "dang_ban"
@@ -343,6 +379,7 @@ async function addQrItems(token, data = {}) {
         );
       }
 
+      // Thêm từng món thành phần vào chi tiết đơn gọi món.
       for (let i = 0; i < details.length; i++) {
         const mon = details[i];
 
@@ -372,10 +409,11 @@ async function addQrItems(token, data = {}) {
       }
     }
 
-    // -------------------------------------------------
-    // ĐỒNG BỘ HÓA ĐƠN SAU KHI KHÁCH GỌI MÓN QR
-    // -------------------------------------------------
+    // ------------------------------------------
+    // 5.7. ĐỒNG BỘ HÓA ĐƠN SAU KHI GỌI MÓN QR
+    // ------------------------------------------
 
+    // Cập nhật hóa đơn tương ứng với đơn gọi món hiện tại.
     await hoaDonModel.createForOrder(
       orderId,
       order.nhan_vien_id,
@@ -383,8 +421,11 @@ async function addQrItems(token, data = {}) {
       connection
     );
 
-    // Chỉ commit khi cả việc thêm món và đồng bộ hóa đơn
-    // đều thành công.
+    // ------------------------------------------
+    // 5.8. HOÀN TẤT GIAO DỊCH
+    // ------------------------------------------
+
+    // Chỉ commit khi cả việc thêm món và đồng bộ hóa đơn đều thành công.
     await connection.commit();
 
     return {
@@ -394,21 +435,28 @@ async function addQrItems(token, data = {}) {
       message: "Đã gửi món đến bếp và cập nhật hóa đơn.",
     };
   } catch (error) {
+    // Hoàn tác giao dịch nếu phát sinh lỗi.
     await connection.rollback();
     throw error;
   } finally {
+    // Giải phóng kết nối sau khi xử lý.
     connection.release();
   }
 }
 
-// =====================================================
-// LẤY ĐƠN GỌI MÓN QR
-// =====================================================
+// ==========================================
+// 6. LẤY ĐƠN GỌI MÓN QR
+// ==========================================
 
+// Lấy thông tin đơn đang mở, danh sách món và tổng tiền của bàn.
 async function getQrOrder(token) {
   const connection = await db.getConnection();
 
   try {
+    // ------------------------------------------
+    // 6.1. KIỂM TRA TOKEN VÀ TRẠNG THÁI BÀN
+    // ------------------------------------------
+
     const ban = await getTableByToken(token, connection);
 
     if (!ban) {
@@ -418,6 +466,10 @@ async function getQrOrder(token) {
     if (ban.trang_thai === "bao_tri") {
       throw new Error("Bàn hiện đang bảo trì.");
     }
+
+    // ------------------------------------------
+    // 6.2. LẤY ĐƠN GỌI MÓN ĐANG MỞ
+    // ------------------------------------------
 
     const [orders] = await connection.execute(
       `SELECT
@@ -435,6 +487,7 @@ async function getQrOrder(token) {
       [ban.id]
     );
 
+    // Trả về dữ liệu mặc định nếu bàn chưa có đơn đang mở.
     if (!orders.length) {
       return {
         co_don_dang_mo: false,
@@ -445,6 +498,10 @@ async function getQrOrder(token) {
     }
 
     const order = orders[0];
+
+    // ------------------------------------------
+    // 6.3. LẤY CHI TIẾT MÓN ĂN VÀ COMBO
+    // ------------------------------------------
 
     const [details] = await connection.execute(
       `SELECT
@@ -466,6 +523,10 @@ async function getQrOrder(token) {
       [order.id]
     );
 
+    // ------------------------------------------
+    // 6.4. TÍNH TỔNG TIỀN ĐƠN GỌI MÓN
+    // ------------------------------------------
+
     const tongTien = details.reduce(
       (sum, item) =>
         sum +
@@ -473,6 +534,10 @@ async function getQrOrder(token) {
         Number(item.don_gia || 0),
       0
     );
+
+    // ------------------------------------------
+    // 6.5. TRẢ VỀ THÔNG TIN ĐƠN VÀ CHI TIẾT
+    // ------------------------------------------
 
     return {
       co_don_dang_mo: true,
@@ -499,6 +564,10 @@ async function getQrOrder(token) {
     connection.release();
   }
 }
+
+// ==========================================
+// 7. XUẤT CÁC HÀM MODEL
+// ==========================================
 
 module.exports = {
   taoTokenChoBan,

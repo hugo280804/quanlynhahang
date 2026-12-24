@@ -1,5 +1,9 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN VÀ COMPONENT
+// ======================================================
 
 import { useEffect, useState } from "react";
+
 import {
   FiUser,
   FiX,
@@ -12,9 +16,19 @@ import {
   FiAlertCircle,
   FiCamera,
 } from "react-icons/fi";
+
 import api from "../../services/api";
 
+// ======================================================
+// 2. COMPONENT MODAL HỒ SƠ NHÂN VIÊN BẾP
+// ======================================================
+
 export default function HoSoBepModal({ onClose }) {
+
+  // ======================================================
+  // 2.1. QUẢN LÝ THÔNG TIN HỒ SƠ
+  // ======================================================
+
   const [hoSo, setHoSo] = useState({
     ho_ten: "",
     so_dien_thoai: "",
@@ -25,19 +39,36 @@ export default function HoSoBepModal({ onClose }) {
     anh_dai_dien: "",
   });
 
+  // ======================================================
+  // 2.2. QUẢN LÝ THÔNG TIN MẬT KHẨU
+  // ======================================================
+
   const [matKhau, setMatKhau] = useState({
     mat_khau_cu: "",
     mat_khau_moi: "",
     xac_nhan_mat_khau: "",
   });
 
+  // ======================================================
+  // 2.3. QUẢN LÝ TRẠNG THÁI GIAO DIỆN
+  // ======================================================
+
   const [tab, setTab] = useState("hoso");
+
   const [dangTai, setDangTai] = useState(true);
   const [dangLuu, setDangLuu] = useState(false);
+
   const [thongBao, setThongBao] = useState("");
   const [loi, setLoi] = useState("");
+
   const [hienMatKhau, setHienMatKhau] = useState(false);
+
+  // Quản lý tệp ảnh đại diện được chọn
   const [fileAnh, setFileAnh] = useState(null);
+
+  // ======================================================
+  // 3. TẢI THÔNG TIN HỒ SƠ NHÂN VIÊN
+  // ======================================================
 
   useEffect(() => {
     let conHieuLuc = true;
@@ -45,11 +76,18 @@ export default function HoSoBepModal({ onClose }) {
     const taiHoSo = async () => {
       try {
         setDangTai(true);
+
+        // Gọi API lấy thông tin nhân viên hiện tại
         const response = await api.get("/staff/profile");
-        const data = response.data?.data || response.data?.nhan_vien || response.data;
+
+        const data =
+          response.data?.data ||
+          response.data?.nhan_vien ||
+          response.data;
 
         if (!conHieuLuc) return;
 
+        // Cập nhật dữ liệu hồ sơ
         setHoSo((current) => ({
           ...current,
           ...data,
@@ -90,23 +128,42 @@ export default function HoSoBepModal({ onClose }) {
 
     taiHoSo();
 
+    // Ngăn cập nhật state khi component đã bị đóng
     return () => {
       conHieuLuc = false;
     };
   }, []);
 
+  // ======================================================
+  // 4. XỬ LÝ THAY ĐỔI THÔNG TIN HỒ SƠ
+  // ======================================================
+
   const thayDoiHoSo = (event) => {
     const { name, value } = event.target;
-    setHoSo((current) => ({ ...current, [name]: value }));
+
+    // Cập nhật trường thông tin tương ứng
+    setHoSo((current) => ({
+      ...current,
+      [name]: value,
+    }));
   };
+
+  // ======================================================
+  // 5. LƯU THÔNG TIN HỒ SƠ
+  // ======================================================
 
   const luuHoSo = async (event) => {
     event.preventDefault();
+
     setLoi("");
     setThongBao("");
     setDangLuu(true);
 
     try {
+      // --------------------------------------------------
+      // 5.1. Gửi thông tin hồ sơ lên backend
+      // --------------------------------------------------
+
       // Gửi các trường thông tin hồ sơ.
       await api.put("/staff/profile", {
         ho_ten: hoSo.ho_ten,
@@ -116,6 +173,10 @@ export default function HoSoBepModal({ onClose }) {
         gioi_tinh: hoSo.gioi_tinh,
         ngay_sinh: hoSo.ngay_sinh || null,
       });
+
+      // --------------------------------------------------
+      // 5.2. Cập nhật thông tin nhân viên trong phiên đăng nhập
+      // --------------------------------------------------
 
       const nhanVienCu = JSON.parse(
         sessionStorage.getItem("nhan_vien") || "{}"
@@ -140,16 +201,26 @@ export default function HoSoBepModal({ onClose }) {
     }
   };
 
+  // ======================================================
+  // 6. ĐỔI MẬT KHẨU NHÂN VIÊN
+  // ======================================================
+
   const doiMatKhau = async (event) => {
     event.preventDefault();
+
     setLoi("");
     setThongBao("");
+
+    // ----------------------------------------------------
+    // 6.1. Kiểm tra điều kiện mật khẩu mới
+    // ----------------------------------------------------
 
     if (matKhau.mat_khau_moi.length < 6) {
       setLoi("Mật khẩu mới cần có ít nhất 6 ký tự.");
       return;
     }
 
+    // Kiểm tra mật khẩu xác nhận
     if (matKhau.mat_khau_moi !== matKhau.xac_nhan_mat_khau) {
       setLoi("Mật khẩu xác nhận không khớp.");
       return;
@@ -158,10 +229,18 @@ export default function HoSoBepModal({ onClose }) {
     setDangLuu(true);
 
     try {
+      // --------------------------------------------------
+      // 6.2. Gửi yêu cầu đổi mật khẩu lên backend
+      // --------------------------------------------------
+
       await api.put("/staff/change-password", {
         mat_khau_cu: matKhau.mat_khau_cu,
         mat_khau_moi: matKhau.mat_khau_moi,
       });
+
+      // --------------------------------------------------
+      // 6.3. Xóa dữ liệu mật khẩu sau khi đổi thành công
+      // --------------------------------------------------
 
       setMatKhau({
         mat_khau_cu: "",
@@ -180,30 +259,51 @@ export default function HoSoBepModal({ onClose }) {
     }
   };
 
+  // ======================================================
+  // 7. XỬ LÝ ẢNH ĐẠI DIỆN
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 7.1. Chọn và kiểm tra tệp ảnh
+  // ------------------------------------------------------
+
   const chonAnh = (event) => {
     const file = event.target.files?.[0];
+
     if (!file) return;
 
+    // Chỉ chấp nhận tệp hình ảnh
     if (!file.type.startsWith("image/")) {
       setLoi("Vui lòng chọn tệp hình ảnh.");
       return;
     }
 
+    // Giới hạn dung lượng ảnh tối đa 5 MB
     if (file.size > 5 * 1024 * 1024) {
       setLoi("Ảnh đại diện không được vượt quá 5 MB.");
       return;
     }
 
     setFileAnh(file);
+
     setLoi("");
+
     setThongBao(
       "Đã chọn ảnh. Cần kết nối API tải ảnh lên để lưu ảnh đại diện."
     );
   };
 
+  // ------------------------------------------------------
+  // 7.2. Xác định ảnh đại diện hiển thị
+  // ------------------------------------------------------
+
   const anhHienThi = fileAnh
     ? URL.createObjectURL(fileAnh)
     : hoSo.anh_dai_dien || hoSo.avatar || hoSo.hinh_anh || "";
+
+  // ======================================================
+  // 8. GIAO DIỆN MODAL HỒ SƠ NHÂN VIÊN
+  // ======================================================
 
   return (
     <div
@@ -221,22 +321,30 @@ export default function HoSoBepModal({ onClose }) {
         aria-labelledby="ho-so-title"
         className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#eadbc9] bg-[#fffaf3] shadow-2xl"
       >
+
+        {/* ==================================================
+            8.1. HEADER MODAL
+        ================================================== */}
+
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-[#eadbc9] bg-[#fffaf3]/95 px-5 py-4 backdrop-blur sm:px-7">
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-amber-700">
               Cơm Việt
             </p>
+
             <h2
               id="ho-so-title"
               className="mt-1 text-xl font-black text-[#5c4033] sm:text-2xl"
             >
               Tài khoản của tôi
             </h2>
+
             <p className="mt-1 text-sm text-stone-500">
               Hồ sơ và mật khẩu nhân viên
             </p>
           </div>
 
+          {/* Nút đóng modal */}
           <button
             type="button"
             onClick={onClose}
@@ -248,7 +356,14 @@ export default function HoSoBepModal({ onClose }) {
         </header>
 
         <div className="p-5 sm:p-7">
+
+          {/* ==================================================
+              8.2. THÔNG TIN TÓM TẮT VÀ ẢNH ĐẠI DIỆN
+          ================================================== */}
+
           <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#eadbc9] bg-white p-5 sm:flex-row">
+
+            {/* Ảnh đại diện */}
             <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-[#f1e4d3] bg-[#5c4033] text-white">
               {anhHienThi ? (
                 <img
@@ -273,17 +388,21 @@ export default function HoSoBepModal({ onClose }) {
               )}
             </div>
 
+            {/* Tên và thông tin nhân viên */}
             <div className="min-w-0 flex-1 text-center sm:text-left">
               <h3 className="break-words text-lg font-extrabold text-stone-800">
                 {hoSo.ho_ten || "Nhân viên bếp"}
               </h3>
+
               <p className="mt-1 text-sm text-stone-500">
                 Hồ sơ nhân viên · Cơm Việt
               </p>
 
+              {/* Chọn ảnh đại diện */}
               <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#eadbc9] bg-[#fffaf3] px-3 py-2 text-xs font-bold text-[#5c4033] hover:bg-[#f5eee4]">
                 <FiCamera />
                 Chọn ảnh đại diện
+
                 <input
                   type="file"
                   accept="image/*"
@@ -294,7 +413,13 @@ export default function HoSoBepModal({ onClose }) {
             </div>
           </div>
 
+          {/* ==================================================
+              8.3. CHUYỂN ĐỔI TAB HỒ SƠ / MẬT KHẨU
+          ================================================== */}
+
           <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-[#f1e8dc] p-1">
+
+            {/* Tab thông tin cá nhân */}
             <button
               type="button"
               onClick={() => {
@@ -312,6 +437,7 @@ export default function HoSoBepModal({ onClose }) {
               Thông tin cá nhân
             </button>
 
+            {/* Tab đổi mật khẩu */}
             <button
               type="button"
               onClick={() => {
@@ -330,6 +456,11 @@ export default function HoSoBepModal({ onClose }) {
             </button>
           </div>
 
+          {/* ==================================================
+              8.4. HIỂN THỊ THÔNG BÁO
+          ================================================== */}
+
+          {/* Thông báo thành công */}
           {thongBao && (
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
               <FiCheckCircle className="mt-0.5 shrink-0" />
@@ -337,6 +468,7 @@ export default function HoSoBepModal({ onClose }) {
             </div>
           )}
 
+          {/* Thông báo lỗi */}
           {loi && (
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
               <FiAlertCircle className="mt-0.5 shrink-0" />
@@ -344,17 +476,32 @@ export default function HoSoBepModal({ onClose }) {
             </div>
           )}
 
+          {/* ==================================================
+              8.5. TRẠNG THÁI TẢI HỒ SƠ
+          ================================================== */}
+
           {dangTai ? (
             <div className="flex flex-col items-center py-12 text-stone-500">
               <FiLoader className="animate-spin text-2xl text-amber-700" />
-              <p className="mt-3 text-sm">Đang tải hồ sơ...</p>
+
+              <p className="mt-3 text-sm">
+                Đang tải hồ sơ...
+              </p>
             </div>
           ) : tab === "hoso" ? (
+
+            /* ==================================================
+               8.6. FORM CẬP NHẬT THÔNG TIN CÁ NHÂN
+            ================================================== */
+
             <form onSubmit={luuHoSo} className="mt-5 space-y-4">
+
+              {/* Họ và tên */}
               <div>
                 <label className="mb-1.5 block text-sm font-bold text-stone-700">
                   Họ và tên
                 </label>
+
                 <input
                   name="ho_ten"
                   value={hoSo.ho_ten || ""}
@@ -365,11 +512,15 @@ export default function HoSoBepModal({ onClose }) {
                 />
               </div>
 
+              {/* Số điện thoại, email, ngày sinh và giới tính */}
               <div className="grid gap-4 sm:grid-cols-2">
+
+                {/* Số điện thoại */}
                 <div>
                   <label className="mb-1.5 block text-sm font-bold text-stone-700">
                     Số điện thoại
                   </label>
+
                   <input
                     name="so_dien_thoai"
                     value={hoSo.so_dien_thoai || ""}
@@ -379,10 +530,12 @@ export default function HoSoBepModal({ onClose }) {
                   />
                 </div>
 
+                {/* Email */}
                 <div>
                   <label className="mb-1.5 block text-sm font-bold text-stone-700">
                     Email
                   </label>
+
                   <input
                     name="email"
                     type="email"
@@ -393,10 +546,12 @@ export default function HoSoBepModal({ onClose }) {
                   />
                 </div>
 
+                {/* Ngày sinh */}
                 <div>
                   <label className="mb-1.5 block text-sm font-bold text-stone-700">
                     Ngày sinh
                   </label>
+
                   <input
                     name="ngay_sinh"
                     type="date"
@@ -406,10 +561,12 @@ export default function HoSoBepModal({ onClose }) {
                   />
                 </div>
 
+                {/* Giới tính */}
                 <div>
                   <label className="mb-1.5 block text-sm font-bold text-stone-700">
                     Giới tính
                   </label>
+
                   <select
                     name="gioi_tinh"
                     value={hoSo.gioi_tinh || ""}
@@ -424,10 +581,12 @@ export default function HoSoBepModal({ onClose }) {
                 </div>
               </div>
 
+              {/* Địa chỉ */}
               <div>
                 <label className="mb-1.5 block text-sm font-bold text-stone-700">
                   Địa chỉ
                 </label>
+
                 <textarea
                   name="dia_chi"
                   rows={2}
@@ -438,7 +597,9 @@ export default function HoSoBepModal({ onClose }) {
                 />
               </div>
 
+              {/* Nút đóng và lưu thông tin */}
               <div className="flex flex-col-reverse gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:justify-end">
+
                 <button
                   type="button"
                   onClick={onClose}
@@ -457,12 +618,20 @@ export default function HoSoBepModal({ onClose }) {
                   ) : (
                     <FiSave />
                   )}
+
                   Lưu thông tin
                 </button>
               </div>
             </form>
           ) : (
+
+            /* ==================================================
+               8.7. FORM ĐỔI MẬT KHẨU
+            ================================================== */
+
             <form onSubmit={doiMatKhau} className="mt-5 space-y-4">
+
+              {/* Danh sách trường nhập mật khẩu */}
               {[
                 {
                   name: "mat_khau_cu",
@@ -478,10 +647,15 @@ export default function HoSoBepModal({ onClose }) {
                 },
               ].map((field) => (
                 <div key={field.name}>
+
+                  {/* Nhãn trường mật khẩu */}
                   <label className="mb-1.5 block text-sm font-bold text-stone-700">
                     {field.label}
                   </label>
+
                   <div className="relative">
+
+                    {/* Ô nhập mật khẩu */}
                     <input
                       type={hienMatKhau ? "text" : "password"}
                       name={field.name}
@@ -497,6 +671,8 @@ export default function HoSoBepModal({ onClose }) {
                       className="w-full rounded-xl border border-stone-200 bg-white px-4 py-3 pr-12 text-sm outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
                       placeholder={field.label}
                     />
+
+                    {/* Nút hiển thị / ẩn mật khẩu */}
                     <button
                       type="button"
                       onClick={() => setHienMatKhau((value) => !value)}
@@ -509,11 +685,14 @@ export default function HoSoBepModal({ onClose }) {
                 </div>
               ))}
 
+              {/* Lưu ý bảo mật mật khẩu */}
               <p className="text-xs leading-5 text-stone-500">
                 Nên sử dụng mật khẩu riêng, khó đoán và không chia sẻ với người khác.
               </p>
 
+              {/* Nút đóng và đổi mật khẩu */}
               <div className="flex flex-col-reverse gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:justify-end">
+
                 <button
                   type="button"
                   onClick={onClose}
@@ -532,6 +711,7 @@ export default function HoSoBepModal({ onClose }) {
                   ) : (
                     <FiLock />
                   )}
+
                   Đổi mật khẩu
                 </button>
               </div>

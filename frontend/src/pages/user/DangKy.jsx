@@ -2,12 +2,16 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FiCoffee, FiEye, FiEyeOff } from "react-icons/fi";
 
+// Import các hàm xử lý đăng ký, lưu phiên đăng nhập và lấy thông báo lỗi từ API khách hàng.
 import {
   dangKyKhachHang,
   luuPhienKhachHang,
   layThongBaoLoi,
 } from "../../services/khachHangApi";
 
+// Kiểm tra độ mạnh của mật khẩu theo các điều kiện:
+// - Có ít nhất 8 ký tự và không vượt quá 72 ký tự.
+// - Có ít nhất một chữ thường, một chữ hoa, một chữ số và một ký tự đặc biệt.
 const matKhauHopLe = (s) =>
   s.length >= 8 &&
   s.length <= 72 &&
@@ -17,8 +21,10 @@ const matKhauHopLe = (s) =>
   /[^A-Za-z0-9]/.test(s);
 
 export default function DangKy() {
+  // Hook điều hướng, dùng để chuyển khách hàng đến trang tài khoản sau khi đăng ký.
   const navigate = useNavigate();
 
+  // Lưu toàn bộ dữ liệu được nhập trong biểu mẫu đăng ký.
   const [form, setForm] = useState({
     ho_ten: "",
     so_dien_thoai: "",
@@ -27,10 +33,15 @@ export default function DangKy() {
     xac_nhan_mat_khau: "",
   });
 
+  // Trạng thái hiển thị mật khẩu và trạng thái đang gửi yêu cầu đăng ký.
   const [hienMatKhau, setHienMatKhau] = useState(false);
   const [dangGui, setDangGui] = useState(false);
+
+  // Lưu nội dung lỗi để hiển thị cho người dùng khi kiểm tra hoặc gọi API thất bại.
   const [loi, setLoi] = useState("");
 
+  // Cập nhật trường dữ liệu tương ứng khi người dùng thay đổi nội dung input.
+  // Dựa vào thuộc tính name để xác định trường cần cập nhật.
   const thayDoi = (e) => {
     setForm((old) => ({
       ...old,
@@ -38,10 +49,15 @@ export default function DangKy() {
     }));
   };
 
+  // Xử lý gửi biểu mẫu đăng ký tài khoản khách hàng.
   const submit = async (e) => {
+    // Ngăn form tải lại toàn bộ trang khi được gửi.
     e.preventDefault();
+
+    // Xóa thông báo lỗi trước đó để chuẩn bị cho lần kiểm tra mới.
     setLoi("");
 
+    // Kiểm tra mật khẩu có đáp ứng đủ độ dài và các nhóm ký tự bắt buộc hay không.
     if (!matKhauHopLe(form.mat_khau)) {
       setLoi(
         "Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt."
@@ -49,30 +65,41 @@ export default function DangKy() {
       return;
     }
 
+    // Đảm bảo mật khẩu xác nhận trùng khớp với mật khẩu đã nhập.
     if (form.mat_khau !== form.xac_nhan_mat_khau) {
       setLoi("Xác nhận mật khẩu chưa khớp.");
       return;
     }
 
+    // Chuyển sang trạng thái đang gửi để hạn chế gửi biểu mẫu nhiều lần.
     setDangGui(true);
 
     try {
+      // Gọi hàm đăng ký khách hàng, truyền toàn bộ dữ liệu trong form đến service.
       const data = await dangKyKhachHang(form);
+
+      // Lưu phiên khách hàng theo cấu trúc được service xử lý.
       luuPhienKhachHang(data);
+
+      // Đăng ký thành công thì chuyển đến trang tài khoản và thay thế lịch sử điều hướng hiện tại.
       navigate("/tai-khoan", { replace: true });
     } catch (error) {
+      // Chuẩn hóa lỗi từ API thành thông báo dễ hiểu để hiển thị trên giao diện.
       setLoi(layThongBaoLoi(error));
     } finally {
+      // Kết thúc trạng thái gửi trong cả trường hợp thành công và thất bại.
       setDangGui(false);
     }
   };
 
+  // Class Tailwind dùng chung cho các ô nhập liệu để giao diện đồng nhất.
   const inputClass =
     "w-full rounded-xl border border-stone-200 bg-[#fffdf9] px-4 py-3.5 outline-none focus:border-[#a67c52] focus:ring-4 focus:ring-[#c8a97e]/20";
 
   return (
     <main className="min-h-[80vh] bg-[#f5f1ea] px-4 py-12 text-[#3f3028]">
       <section className="mx-auto max-w-2xl rounded-3xl bg-white p-6 shadow-xl sm:p-10">
+        {/* Logo dạng biểu tượng và liên kết quay về trang chủ Cơm Việt. */}
         <Link
           to="/"
           className="inline-flex items-center gap-2 font-bold text-[#5c4033]"
@@ -80,6 +107,7 @@ export default function DangKy() {
           <FiCoffee /> CƠM VIỆT
         </Link>
 
+        {/* Tiêu đề và phần giới thiệu ngắn cho trang đăng ký. */}
         <p className="mt-7 text-sm font-semibold uppercase tracking-widest text-[#a67c52]">
           Thành viên Cơm Việt
         </p>
@@ -90,6 +118,7 @@ export default function DangKy() {
           Điền thông tin để thuận tiện quản lý tài khoản và đặt bàn.
         </p>
 
+        {/* Chỉ hiển thị khung thông báo khi có lỗi phát sinh. */}
         {loi && (
           <div
             role="alert"
@@ -99,7 +128,9 @@ export default function DangKy() {
           </div>
         )}
 
+        {/* Form đăng ký được chia thành hai cột trên màn hình vừa và lớn. */}
         <form onSubmit={submit} className="mt-7 grid gap-5 sm:grid-cols-2">
+          {/* Họ và tên khách hàng; chiếm toàn bộ chiều rộng của form. */}
           <div className="sm:col-span-2">
             <label htmlFor="ho_ten" className="mb-2 block text-sm font-semibold">
               Họ và tên
@@ -118,6 +149,7 @@ export default function DangKy() {
             />
           </div>
 
+          {/* Số điện thoại liên hệ của khách hàng. */}
           <div>
             <label
               htmlFor="so_dien_thoai"
@@ -138,6 +170,7 @@ export default function DangKy() {
             />
           </div>
 
+          {/* Email khách hàng; type email hỗ trợ kiểm tra định dạng cơ bản từ trình duyệt. */}
           <div>
             <label htmlFor="email" className="mb-2 block text-sm font-semibold">
               Email
@@ -156,6 +189,7 @@ export default function DangKy() {
             />
           </div>
 
+          {/* Trường tạo mật khẩu; kiểu hiển thị phụ thuộc trạng thái hienMatKhau. */}
           <div>
             <label
               htmlFor="mat_khau"
@@ -177,6 +211,7 @@ export default function DangKy() {
                 className={`${inputClass} pr-12`}
               />
 
+              {/* Nút bật/tắt hiển thị mật khẩu, dùng chung trạng thái với ô xác nhận. */}
               <button
                 type="button"
                 onClick={() => setHienMatKhau((v) => !v)}
@@ -188,6 +223,7 @@ export default function DangKy() {
             </div>
           </div>
 
+          {/* Trường nhập lại mật khẩu để xác nhận người dùng không nhập nhầm. */}
           <div>
             <label
               htmlFor="xac_nhan_mat_khau"
@@ -208,11 +244,13 @@ export default function DangKy() {
             />
           </div>
 
+          {/* Nhắc lại các tiêu chí mật khẩu để khách hàng biết trước khi gửi form. */}
           <div className="rounded-xl bg-[#f5f1ea] p-4 text-xs leading-6 text-stone-600 sm:col-span-2">
             Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường,
             số và ký tự đặc biệt.
           </div>
 
+          {/* Nút đăng ký; vô hiệu hóa trong lúc chờ API xử lý. */}
           <button
             type="submit"
             disabled={dangGui}
@@ -222,6 +260,7 @@ export default function DangKy() {
           </button>
         </form>
 
+        {/* Liên kết dành cho khách hàng đã có tài khoản. */}
         <p className="mt-7 text-center text-sm text-stone-600">
           Đã có tài khoản?{" "}
           <Link

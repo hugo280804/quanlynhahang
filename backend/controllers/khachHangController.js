@@ -1,3 +1,6 @@
+// ======================================================
+// 1. IMPORT CÁC MODULE
+// ======================================================
 
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -7,21 +10,41 @@ const db = require("../config/database");
 const khachHangModel = require("../models/khachHangModel");
 
 // ======================================================
-// 1. HÀM DÙNG CHUNG
+// 2. CÁC HÀM DÙNG CHUNG
 // ======================================================
+
+// ------------------------------------------------------
+// 2.1. Chuẩn hóa email
+// ------------------------------------------------------
 
 const emailChuanHoa = (value) =>
   String(value || "").trim().toLowerCase();
 
+// ------------------------------------------------------
+// 2.2. Chuẩn hóa số điện thoại
+// ------------------------------------------------------
+
 const sdtChuanHoa = (value) =>
   String(value || "").trim().replace(/[()\s.-]/g, "");
+
+// ------------------------------------------------------
+// 2.3. Kiểm tra định dạng email
+// ------------------------------------------------------
 
 const emailHopLe = (email) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
   email.length <= 150;
 
+// ------------------------------------------------------
+// 2.4. Kiểm tra định dạng số điện thoại
+// ------------------------------------------------------
+
 const sdtHopLe = (sdt) =>
   /^\+?[0-9]{9,15}$/.test(sdt);
+
+// ------------------------------------------------------
+// 2.5. Kiểm tra độ mạnh mật khẩu
+// ------------------------------------------------------
 
 const matKhauHopLe = (password) =>
   typeof password === "string" &&
@@ -32,6 +55,10 @@ const matKhauHopLe = (password) =>
   /\d/.test(password) &&
   /[^A-Za-z0-9]/.test(password);
 
+// ------------------------------------------------------
+// 2.6. Lọc thông tin khách hàng được phép công khai
+// ------------------------------------------------------
+
 const layKhachHangCongKhai = (row) => ({
   id: row.id,
   ho_ten: row.ho_ten,
@@ -41,8 +68,12 @@ const layKhachHangCongKhai = (row) => ({
 });
 
 // ======================================================
-// 2. JWT KHÁCH HÀNG
+// 3. QUẢN LÝ TOKEN JWT KHÁCH HÀNG
 // ======================================================
+
+// ------------------------------------------------------
+// 3.1. Tạo token đăng nhập khách hàng
+// ------------------------------------------------------
 
 function taoTokenKhachHang(khachHang) {
   const secret = process.env.CUSTOMER_JWT_SECRET;
@@ -65,8 +96,12 @@ function taoTokenKhachHang(khachHang) {
 }
 
 // ======================================================
-// 3. MÃ HÓA VÀ SO SÁNH MÃ XÁC MINH
+// 4. MÃ HÓA VÀ KIỂM TRA MÃ XÁC MINH
 // ======================================================
+
+// ------------------------------------------------------
+// 4.1. Băm mã xác minh bằng HMAC SHA-256
+// ------------------------------------------------------
 
 function bamMaXacMinh(value) {
   const secret = process.env.CUSTOMER_RESET_SECRET;
@@ -81,7 +116,12 @@ function bamMaXacMinh(value) {
     .digest("hex");
 }
 
+// ------------------------------------------------------
+// 4.2. So sánh mã xác minh an toàn
+// ------------------------------------------------------
+
 function soSanhAnToan(a, b) {
+  // Kiểm tra định dạng chuỗi hash
   if (
     typeof a !== "string" ||
     typeof b !== "string" ||
@@ -98,14 +138,20 @@ function soSanhAnToan(a, b) {
     return false;
   }
 
+  // So sánh có thời gian thực thi ổn định hơn
   return crypto.timingSafeEqual(bufferA, bufferB);
 }
 
 // ======================================================
-// 4. GỬI EMAIL OTP QUA GOOGLE APPS SCRIPT
+// 5. GỬI EMAIL XÁC MINH QUA GOOGLE APPS SCRIPT
 // ======================================================
 
+// ------------------------------------------------------
+// 5.1. Gửi mã OTP đến email khách hàng
+// ------------------------------------------------------
+
 async function guiEmailMaXacMinh(email, ma) {
+  // Kiểm tra cấu hình gửi email
   if (
     !process.env.APPS_SCRIPT_URL ||
     !process.env.MAIL_SECRET
@@ -115,6 +161,7 @@ async function guiEmailMaXacMinh(email, ma) {
     );
   }
 
+  // Gửi yêu cầu đến Google Apps Script
   const res = await fetch(process.env.APPS_SCRIPT_URL, {
     method: "POST",
     headers: {
@@ -153,6 +200,7 @@ async function guiEmailMaXacMinh(email, ma) {
 
   const text = await res.text();
 
+  // Kiểm tra kết quả trả về từ Apps Script
   if (!res.ok || text.trim() !== "ok") {
     throw new Error(
       "Apps Script trả về: " + text.slice(0, 200)
@@ -161,17 +209,23 @@ async function guiEmailMaXacMinh(email, ma) {
 }
 
 // ======================================================
-// 5. ĐĂNG KÝ KHÁCH HÀNG
-// POST /api/khach-hang/dang-ky
+// 6. ĐĂNG KÝ VÀ ĐĂNG NHẬP KHÁCH HÀNG
 // ======================================================
+
+// ------------------------------------------------------
+// 6.1. Đăng ký tài khoản khách hàng
+// POST /api/khach-hang/dang-ky
+// ------------------------------------------------------
 
 exports.dangKy = async (req, res) => {
   try {
+    // Lấy và chuẩn hóa thông tin đăng ký
     const hoTen = String(req.body.ho_ten || "").trim();
     const sdt = sdtChuanHoa(req.body.so_dien_thoai);
     const email = emailChuanHoa(req.body.email);
     const matKhau = req.body.mat_khau;
 
+    // Kiểm tra họ tên
     if (hoTen.length < 2 || hoTen.length > 100) {
       return res.status(400).json({
         success: false,
@@ -179,6 +233,7 @@ exports.dangKy = async (req, res) => {
       });
     }
 
+    // Kiểm tra email và số điện thoại
     if (!sdtHopLe(sdt) || !emailHopLe(email)) {
       return res.status(400).json({
         success: false,
@@ -186,6 +241,7 @@ exports.dangKy = async (req, res) => {
       });
     }
 
+    // Kiểm tra mật khẩu
     if (!matKhauHopLe(matKhau)) {
       return res.status(400).json({
         success: false,
@@ -194,6 +250,7 @@ exports.dangKy = async (req, res) => {
       });
     }
 
+    // Kiểm tra xác nhận mật khẩu
     if (req.body.xac_nhan_mat_khau !== matKhau) {
       return res.status(400).json({
         success: false,
@@ -201,6 +258,7 @@ exports.dangKy = async (req, res) => {
       });
     }
 
+    // Kiểm tra email hoặc số điện thoại đã được đăng ký
     const [trung] = await db.execute(
       `SELECT id
        FROM khach_hang
@@ -216,8 +274,10 @@ exports.dangKy = async (req, res) => {
       });
     }
 
+    // Mã hóa mật khẩu trước khi lưu
     const matKhauHash = await bcrypt.hash(matKhau, 12);
 
+    // Thêm tài khoản khách hàng vào database
     const [result] = await db.execute(
       `INSERT INTO khach_hang
         (ho_ten, so_dien_thoai, email, mat_khau, ngay_tao)
@@ -225,6 +285,7 @@ exports.dangKy = async (req, res) => {
       [hoTen, sdt, email, matKhauHash]
     );
 
+    // Chuẩn bị thông tin khách hàng sau đăng ký
     const khachHang = {
       id: result.insertId,
       ho_ten: hoTen,
@@ -239,6 +300,7 @@ exports.dangKy = async (req, res) => {
       khach_hang: khachHang,
     });
   } catch (error) {
+    // Xử lý lỗi trùng dữ liệu
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         success: false,
@@ -255,16 +317,18 @@ exports.dangKy = async (req, res) => {
   }
 };
 
-// ======================================================
-// 6. ĐĂNG NHẬP KHÁCH HÀNG
+// ------------------------------------------------------
+// 6.2. Đăng nhập khách hàng
 // POST /api/khach-hang/dang-nhap
-// ======================================================
+// ------------------------------------------------------
 
 exports.dangNhap = async (req, res) => {
   try {
+    // Lấy thông tin đăng nhập
     const taiKhoan = String(req.body.tai_khoan || "").trim();
     const matKhau = req.body.mat_khau;
 
+    // Kiểm tra thông tin bắt buộc
     if (!taiKhoan || typeof matKhau !== "string" || !matKhau) {
       return res.status(400).json({
         success: false,
@@ -272,9 +336,11 @@ exports.dangNhap = async (req, res) => {
       });
     }
 
+    // Chuẩn hóa tài khoản đăng nhập
     const email = emailChuanHoa(taiKhoan);
     const sdt = sdtChuanHoa(taiKhoan);
 
+    // Tìm tài khoản khách hàng
     const [rows] = await db.execute(
       `SELECT
          id,
@@ -289,6 +355,7 @@ exports.dangNhap = async (req, res) => {
       [email, sdt]
     );
 
+    // Kiểm tra tài khoản và mật khẩu
     if (
       !rows.length ||
       !rows[0].mat_khau ||
@@ -319,12 +386,17 @@ exports.dangNhap = async (req, res) => {
 };
 
 // ======================================================
-// 7. LẤY HỒ SƠ KHÁCH HÀNG
-// GET /api/khach-hang/ho-so
+// 7. QUẢN LÝ HỒ SƠ KHÁCH HÀNG
 // ======================================================
+
+// ------------------------------------------------------
+// 7.1. Lấy thông tin hồ sơ khách hàng
+// GET /api/khach-hang/ho-so
+// ------------------------------------------------------
 
 exports.layHoSo = async (req, res) => {
   try {
+    // Truy vấn hồ sơ theo ID khách hàng đã xác thực
     const [rows] = await db.execute(
       `SELECT
          id,
@@ -338,6 +410,7 @@ exports.layHoSo = async (req, res) => {
       [req.khachHang.id]
     );
 
+    // Kiểm tra tài khoản có tồn tại hay không
     if (!rows.length) {
       return res.status(404).json({
         success: false,
@@ -359,17 +432,19 @@ exports.layHoSo = async (req, res) => {
   }
 };
 
-// ======================================================
-// 8. CẬP NHẬT HỒ SƠ KHÁCH HÀNG
+// ------------------------------------------------------
+// 7.2. Cập nhật hồ sơ khách hàng
 // PUT /api/khach-hang/ho-so
-// ======================================================
+// ------------------------------------------------------
 
 exports.capNhatHoSo = async (req, res) => {
   try {
+    // Lấy và chuẩn hóa thông tin cập nhật
     const hoTen = String(req.body.ho_ten || "").trim();
     const sdt = sdtChuanHoa(req.body.so_dien_thoai);
     const email = emailChuanHoa(req.body.email);
 
+    // Kiểm tra dữ liệu đầu vào
     if (
       hoTen.length < 2 ||
       hoTen.length > 100 ||
@@ -382,6 +457,7 @@ exports.capNhatHoSo = async (req, res) => {
       });
     }
 
+    // Kiểm tra email hoặc số điện thoại thuộc tài khoản khác
     const [trung] = await db.execute(
       `SELECT id
        FROM khach_hang
@@ -398,6 +474,7 @@ exports.capNhatHoSo = async (req, res) => {
       });
     }
 
+    // Cập nhật thông tin khách hàng
     await db.execute(
       `UPDATE khach_hang
        SET ho_ten = ?,
@@ -407,6 +484,7 @@ exports.capNhatHoSo = async (req, res) => {
       [hoTen, sdt, email, req.khachHang.id]
     );
 
+    // Lấy lại hồ sơ sau khi cập nhật
     const [rows] = await db.execute(
       `SELECT
          id,
@@ -435,14 +513,19 @@ exports.capNhatHoSo = async (req, res) => {
 };
 
 // ======================================================
-// 9. ĐỔI MẬT KHẨU
-// PUT /api/khach-hang/doi-mat-khau
+// 8. QUẢN LÝ MẬT KHẨU KHÁCH HÀNG
 // ======================================================
+
+// ------------------------------------------------------
+// 8.1. Đổi mật khẩu
+// PUT /api/khach-hang/doi-mat-khau
+// ------------------------------------------------------
 
 exports.doiMatKhau = async (req, res) => {
   try {
     const { mat_khau_cu, mat_khau_moi } = req.body;
 
+    // Kiểm tra mật khẩu mới
     if (!matKhauHopLe(mat_khau_moi)) {
       return res.status(400).json({
         success: false,
@@ -451,6 +534,7 @@ exports.doiMatKhau = async (req, res) => {
       });
     }
 
+    // Lấy mật khẩu hiện tại trong database
     const [rows] = await db.execute(
       `SELECT mat_khau
        FROM khach_hang
@@ -459,6 +543,7 @@ exports.doiMatKhau = async (req, res) => {
       [req.khachHang.id]
     );
 
+    // Kiểm tra mật khẩu cũ
     if (
       !rows.length ||
       !rows[0].mat_khau ||
@@ -470,8 +555,10 @@ exports.doiMatKhau = async (req, res) => {
       });
     }
 
+    // Mã hóa mật khẩu mới
     const hash = await bcrypt.hash(mat_khau_moi, 12);
 
+    // Cập nhật mật khẩu và xóa các thông tin khôi phục cũ
     await db.execute(
       `UPDATE khach_hang
        SET mat_khau = ?,
@@ -498,18 +585,20 @@ exports.doiMatKhau = async (req, res) => {
   }
 };
 
-// ======================================================
-// 10. YÊU CẦU ĐẶT LẠI MẬT KHẨU
+// ------------------------------------------------------
+// 8.2. Yêu cầu đặt lại mật khẩu
 // POST /api/khach-hang/quen-mat-khau
-// ======================================================
+// ------------------------------------------------------
 
 exports.yeuCauDatLaiMatKhau = async (req, res) => {
+  // Sử dụng thông báo chung để tránh tiết lộ email có tài khoản hay không
   const message =
     "Nếu email thuộc tài khoản hợp lệ, mã xác minh sẽ được gửi đến email đó.";
 
   try {
     const email = emailChuanHoa(req.body.email);
 
+    // Kiểm tra định dạng email
     if (!emailHopLe(email)) {
       return res.json({
         success: true,
@@ -517,6 +606,7 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
       });
     }
 
+    // Tìm tài khoản theo email
     const [rows] = await db.execute(
       `SELECT id, email
        FROM khach_hang
@@ -525,6 +615,7 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
       [email]
     );
 
+    // Không tiết lộ tài khoản có tồn tại hay không
     if (!rows.length) {
       return res.json({
         success: true,
@@ -534,16 +625,20 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
 
     const customer = rows[0];
 
+    // Tạo mã OTP gồm 6 chữ số
     const otp = String(
       crypto.randomInt(0, 1000000)
     ).padStart(6, "0");
 
+    // Băm OTP trước khi lưu vào database
     const otpHash = bamMaXacMinh(
       `${customer.id}:${email}:${otp}`
     );
 
+    // Thiết lập thời hạn OTP là 10 phút
     const hetHan = new Date(Date.now() + 10 * 60 * 1000);
 
+    // Lưu mã OTP và xóa phiên đặt lại mật khẩu cũ
     await db.execute(
       `UPDATE khach_hang
        SET reset_otp_hash = ?,
@@ -555,11 +650,13 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
       [otpHash, hetHan, customer.id]
     );
 
+    // Gửi OTP qua email
     try {
       await guiEmailMaXacMinh(email, otp);
     } catch (mailError) {
       console.error("Lỗi gửi email OTP:", mailError.message);
 
+      // Xóa OTP nếu gửi email thất bại
       await db.execute(
         `UPDATE khach_hang
          SET reset_otp_hash = NULL,
@@ -590,16 +687,17 @@ exports.yeuCauDatLaiMatKhau = async (req, res) => {
   }
 };
 
-// ======================================================
-// 11. XÁC MINH MÃ OTP
+// ------------------------------------------------------
+// 8.3. Xác minh mã OTP
 // POST /api/khach-hang/xac-minh-ma
-// ======================================================
+// ------------------------------------------------------
 
 exports.xacMinhMa = async (req, res) => {
   try {
     const email = emailChuanHoa(req.body.email);
     const otp = String(req.body.ma_xac_minh || "").trim();
 
+    // Kiểm tra email và định dạng OTP
     if (!emailHopLe(email) || !/^\d{6}$/.test(otp)) {
       return res.status(400).json({
         success: false,
@@ -607,6 +705,7 @@ exports.xacMinhMa = async (req, res) => {
       });
     }
 
+    // Lấy thông tin OTP của khách hàng
     const [rows] = await db.execute(
       `SELECT
          id,
@@ -620,6 +719,7 @@ exports.xacMinhMa = async (req, res) => {
       [email]
     );
 
+    // Kiểm tra OTP có tồn tại hay không
     if (!rows.length || !rows[0].reset_otp_hash) {
       return res.status(400).json({
         success: false,
@@ -629,6 +729,7 @@ exports.xacMinhMa = async (req, res) => {
 
     const customer = rows[0];
 
+    // Giới hạn số lần nhập OTP
     if (Number(customer.reset_otp_attempts) >= 5) {
       return res.status(429).json({
         success: false,
@@ -636,10 +737,12 @@ exports.xacMinhMa = async (req, res) => {
       });
     }
 
+    // Kiểm tra thời hạn OTP
     if (
       !customer.reset_otp_expires_at ||
       new Date(customer.reset_otp_expires_at).getTime() < Date.now()
     ) {
+      // Xóa OTP đã hết hạn
       await db.execute(
         `UPDATE khach_hang
          SET reset_otp_hash = NULL,
@@ -654,11 +757,14 @@ exports.xacMinhMa = async (req, res) => {
       });
     }
 
+    // Tạo hash từ OTP người dùng nhập để đối chiếu
     const expected = bamMaXacMinh(
       `${customer.id}:${email}:${otp}`
     );
 
+    // Kiểm tra OTP
     if (!soSanhAnToan(expected, customer.reset_otp_hash)) {
+      // Tăng số lần nhập sai
       await db.execute(
         `UPDATE khach_hang
          SET reset_otp_attempts = reset_otp_attempts + 1
@@ -672,14 +778,18 @@ exports.xacMinhMa = async (req, res) => {
       });
     }
 
+    // Tạo token đặt lại mật khẩu ngẫu nhiên
     const tokenDatLai = crypto.randomBytes(32).toString("hex");
 
+    // Băm token trước khi lưu
     const tokenHash = bamMaXacMinh(
       `reset:${customer.id}:${tokenDatLai}`
     );
 
+    // Thiết lập thời hạn token là 10 phút
     const hetHan = new Date(Date.now() + 10 * 60 * 1000);
 
+    // Xóa OTP và lưu token đặt lại mật khẩu
     await db.execute(
       `UPDATE khach_hang
        SET reset_otp_hash = NULL,
@@ -706,10 +816,10 @@ exports.xacMinhMa = async (req, res) => {
   }
 };
 
-// ======================================================
-// 12. ĐẶT LẠI MẬT KHẨU
+// ------------------------------------------------------
+// 8.4. Đặt lại mật khẩu bằng token xác minh
 // POST /api/khach-hang/dat-lai-mat-khau
-// ======================================================
+// ------------------------------------------------------
 
 exports.datLaiMatKhau = async (req, res) => {
   try {
@@ -717,6 +827,7 @@ exports.datLaiMatKhau = async (req, res) => {
     const token = String(req.body.token_dat_lai || "");
     const matKhauMoi = req.body.mat_khau_moi;
 
+    // Kiểm tra dữ liệu đầu vào
     if (
       !emailHopLe(email) ||
       token.length < 32 ||
@@ -729,6 +840,7 @@ exports.datLaiMatKhau = async (req, res) => {
       });
     }
 
+    // Tìm thông tin phiên đặt lại mật khẩu
     const [rows] = await db.execute(
       `SELECT
          id,
@@ -740,6 +852,7 @@ exports.datLaiMatKhau = async (req, res) => {
       [email]
     );
 
+    // Kiểm tra token có tồn tại hay không
     if (!rows.length || !rows[0].reset_token_hash) {
       return res.status(400).json({
         success: false,
@@ -749,6 +862,7 @@ exports.datLaiMatKhau = async (req, res) => {
 
     const customer = rows[0];
 
+    // Kiểm tra thời hạn token
     if (
       !customer.reset_token_expires_at ||
       new Date(customer.reset_token_expires_at).getTime() < Date.now()
@@ -759,10 +873,12 @@ exports.datLaiMatKhau = async (req, res) => {
       });
     }
 
+    // Tạo hash token để đối chiếu với database
     const tokenHash = bamMaXacMinh(
       `reset:${customer.id}:${token}`
     );
 
+    // Kiểm tra token đặt lại mật khẩu
     if (!soSanhAnToan(tokenHash, customer.reset_token_hash)) {
       return res.status(400).json({
         success: false,
@@ -770,8 +886,10 @@ exports.datLaiMatKhau = async (req, res) => {
       });
     }
 
+    // Mã hóa mật khẩu mới
     const matKhauHash = await bcrypt.hash(matKhauMoi, 12);
 
+    // Cập nhật mật khẩu và xóa toàn bộ thông tin xác minh
     await db.execute(
       `UPDATE khach_hang
        SET mat_khau = ?,
@@ -799,19 +917,26 @@ exports.datLaiMatKhau = async (req, res) => {
 };
 
 // ======================================================
-// 13. ADMIN - DANH SÁCH KHÁCH HÀNG
-// GET /api/khach-hang/quan-ly
+// 9. QUẢN LÝ KHÁCH HÀNG DÀNH CHO ADMIN
 // ======================================================
+
+// ------------------------------------------------------
+// 9.1. Lấy danh sách khách hàng
+// GET /api/khach-hang/quan-ly
+// ------------------------------------------------------
 
 exports.danhSach = async (req, res) => {
   try {
+    // Lấy từ khóa tìm kiếm
     const tuKhoa = String(req.query.tu_khoa || "").trim();
 
+    // Xác định trang hiện tại
     const trang = Math.max(
       1,
       Number.parseInt(req.query.trang, 10) || 1
     );
 
+    // Giới hạn số khách hàng trên mỗi trang
     const gioiHan = Math.min(
       100,
       Math.max(
@@ -820,8 +945,10 @@ exports.danhSach = async (req, res) => {
       )
     );
 
+    // Tính vị trí bắt đầu truy vấn
     const offset = (trang - 1) * gioiHan;
 
+    // Lấy danh sách, tổng số khách hàng và doanh thu
     const [
       danhSachKhachHang,
       tongKhachHang,
@@ -862,13 +989,14 @@ exports.danhSach = async (req, res) => {
   }
 };
 
-// ======================================================
-// 14. ADMIN - CHI TIẾT KHÁCH HÀNG
+// ------------------------------------------------------
+// 9.2. Lấy chi tiết khách hàng
 // GET /api/khach-hang/quan-ly/:id
-// ======================================================
+// ------------------------------------------------------
 
 exports.chiTiet = async (req, res) => {
   try {
+    // Lấy và kiểm tra ID khách hàng
     const id = Number.parseInt(req.params.id, 10);
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -878,6 +1006,7 @@ exports.chiTiet = async (req, res) => {
       });
     }
 
+    // Lấy thông tin khách hàng
     const khachHang = await khachHangModel.chiTiet(id);
 
     if (!khachHang) {
@@ -887,6 +1016,7 @@ exports.chiTiet = async (req, res) => {
       });
     }
 
+    // Lấy danh sách hóa đơn của khách hàng
     const danhSachHoaDon =
       await khachHangModel.layHoaDonKhachHang(id);
 

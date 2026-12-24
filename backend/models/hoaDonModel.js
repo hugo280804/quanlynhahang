@@ -1,22 +1,40 @@
+// ======================================================
+// 1. KHAI BÁO THƯ VIỆN VÀ HẰNG SỐ
+// ======================================================
+
 const db = require("../config/database");
 const KhuyenMai = require("./khuyenMaiModel");
 
+// Các trạng thái hóa đơn.
 const HD_CHUA_THANH_TOAN = "chua_thanh_toan";
 const HD_DA_THANH_TOAN = "da_thanh_toan";
 
+
+// ======================================================
+// 2. HÀM HỖ TRỢ
+// ======================================================
+
+// Tạo mã hóa đơn dựa trên thời gian và số ngẫu nhiên.
 function taoMaHoaDon() {
   return `HD${Date.now()}${Math.floor(Math.random() * 10000)
     .toString()
     .padStart(4, "0")}`;
 }
 
+// Làm tròn số tiền đến hai chữ số thập phân.
 function lamTronTien(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+
 // ======================================================
-// CẤU HÌNH THUẾ VÀ PHỤ THU
+// 3. CẤU HÌNH THUẾ VÀ PHỤ THU
+// Lấy cấu hình VAT và phụ thu từ hệ thống.
 // ======================================================
+
+// ------------------------------------------------------
+// 3.1. Lấy tỷ lệ VAT đang được áp dụng
+// ------------------------------------------------------
 
 async function getVatCaiDat(connection = db) {
   const [rows] = await connection.query(
@@ -41,6 +59,11 @@ async function getVatCaiDat(connection = db) {
 
   return vat;
 }
+
+
+// ------------------------------------------------------
+// 3.2. Lấy cấu hình phụ thu
+// ------------------------------------------------------
 
 async function getPhuThuCaiDat(connection = db) {
   const [rows] = await connection.query(
@@ -74,6 +97,11 @@ async function getPhuThuCaiDat(connection = db) {
   return { gia_tri: giaTri, loai };
 }
 
+
+// ------------------------------------------------------
+// 3.3. Tính tiền phụ thu
+// ------------------------------------------------------
+
 function tinhTienPhuThu(tienSauGiam, cauHinh) {
   const giaTri = Number(cauHinh.gia_tri || 0);
 
@@ -84,9 +112,15 @@ function tinhTienPhuThu(tienSauGiam, cauHinh) {
   return lamTronTien(giaTri);
 }
 
+
 // ======================================================
-// LẤY MÓN TỪ ĐƠN GỌI MÓN
+// 4. LẤY DỮ LIỆU MÓN ĂN
+// Truy xuất món gọi thêm và món đặt trước của đơn.
 // ======================================================
+
+// ------------------------------------------------------
+// 4.1. Lấy danh sách món từ đơn gọi món
+// ------------------------------------------------------
 
 async function getOrderItems(connection, orderId) {
   const [items] = await connection.query(
@@ -126,9 +160,10 @@ async function getOrderItems(connection, orderId) {
   return items;
 }
 
-// ======================================================
-// CHI TIẾT HÓA ĐƠN
-// ======================================================
+
+// ------------------------------------------------------
+// 4.2. Lấy chi tiết món trong hóa đơn
+// ------------------------------------------------------
 
 async function getInvoiceItems(invoiceId, connection = db) {
   const [items] = await connection.query(
@@ -141,12 +176,14 @@ async function getInvoiceItems(invoiceId, connection = db) {
        hct.don_gia,
        hct.thanh_tien,
 
+       -- Xác định nguồn gốc món ăn.
        CASE
          WHEN hct.chi_tiet_dat_ban_id IS NOT NULL
            THEN 'dat_ban'
          ELSE 'goi_mon'
        END AS nguon_mon,
 
+       -- Lấy tên món từ chi tiết đặt bàn hoặc món ăn.
        COALESCE(
          ctdb.ten_mon,
          ma.ten,
@@ -155,13 +192,18 @@ async function getInvoiceItems(invoiceId, connection = db) {
        ) AS ten_hien_thi
 
      FROM hoa_don_chi_tiet hct
+
      LEFT JOIN chi_tiet_goi_mon ctgm
        ON ctgm.id = hct.chi_tiet_goi_mon_id
+
      LEFT JOIN chi_tiet_dat_ban ctdb
        ON ctdb.id = hct.chi_tiet_dat_ban_id
+
      LEFT JOIN mon_an ma
        ON ma.id = ctgm.mon_an_id
+
      WHERE hct.hoa_don_id = ?
+
      ORDER BY hct.id`,
     [invoiceId]
   );
@@ -169,8 +211,11 @@ async function getInvoiceItems(invoiceId, connection = db) {
   return items;
 }
 
+
 // ======================================================
-// TÍNH LẠI HÓA ĐƠN
+// 5. TÍNH LẠI HÓA ĐƠN
+// Đồng bộ chi tiết món, khuyến mãi, VAT, phụ thu
+// và tổng tiền của hóa đơn.
 // ======================================================
 
 async function tinhLaiHoaDon(
@@ -179,11 +224,21 @@ async function tinhLaiHoaDon(
   orderId,
   options = {}
 ) {
+
+  // ----------------------------------------------------
+  // 5.1. Lấy danh sách món hợp lệ của đơn
+  // ----------------------------------------------------
+
   const items = await getOrderItems(connection, orderId);
 
   if (!items.length) {
     throw new Error("Đơn chưa có món hợp lệ để tạo hóa đơn.");
   }
+
+
+  // ----------------------------------------------------
+  // 5.2. Kiểm tra và khóa hóa đơn
+  // ----------------------------------------------------
 
   const [invoices] = await connection.query(
     `SELECT *
@@ -203,11 +258,21 @@ async function tinhLaiHoaDon(
     throw new Error("Hóa đơn không còn ở trạng thái chưa thanh toán.");
   }
 
+
+  // ----------------------------------------------------
+  // 5.3. Xóa chi tiết cũ để đồng bộ lại món
+  // ----------------------------------------------------
+
   await connection.query(
     `DELETE FROM hoa_don_chi_tiet
      WHERE hoa_don_id = ?`,
     [invoiceId]
   );
+
+
+  // ----------------------------------------------------
+  // 5.4. Kiểm tra dữ liệu và thêm chi tiết hóa đơn
+  // ----------------------------------------------------
 
   let tamTinh = 0;
 
@@ -229,6 +294,7 @@ async function tinhLaiHoaDon(
 
     tamTinh += soLuong * donGia;
 
+    // Thêm món có nguồn từ phiếu đặt bàn.
     if (item.nguon === "dat_ban") {
       await connection.query(
         `INSERT INTO hoa_don_chi_tiet
@@ -243,6 +309,7 @@ async function tinhLaiHoaDon(
         [invoiceId, sourceId, soLuong, donGia]
       );
     } else {
+      // Thêm món gọi trực tiếp tại bàn.
       await connection.query(
         `INSERT INTO hoa_don_chi_tiet
           (
@@ -260,11 +327,21 @@ async function tinhLaiHoaDon(
 
   tamTinh = lamTronTien(tamTinh);
 
+
+  // ----------------------------------------------------
+  // 5.5. Kiểm tra tỷ lệ VAT trên hóa đơn
+  // ----------------------------------------------------
+
   const tyLeThue = Number(invoice.ty_le_thue);
 
   if (!Number.isFinite(tyLeThue) || tyLeThue < 0 || tyLeThue > 100) {
     throw new Error("Tỷ lệ VAT trên hóa đơn không hợp lệ.");
   }
+
+
+  // ----------------------------------------------------
+  // 5.6. Xác định và tính tiền khuyến mãi
+  // ----------------------------------------------------
 
   const khuyenMaiId =
     options.khuyenMaiId !== undefined
@@ -300,9 +377,15 @@ async function tinhLaiHoaDon(
     tienGiam = KhuyenMai.tinhTienGiam(km, tamTinh);
   }
 
+  // Giới hạn tiền giảm trong khoảng từ 0 đến tạm tính.
   tienGiam = lamTronTien(
     Math.min(Math.max(0, Number(tienGiam) || 0), tamTinh)
   );
+
+
+  // ----------------------------------------------------
+  // 5.7. Tính số tiền chịu thuế và tiền VAT
+  // ----------------------------------------------------
 
   const tienChiuThue = Math.max(
     0,
@@ -312,6 +395,11 @@ async function tinhLaiHoaDon(
   const tienThue = lamTronTien(
     (tienChiuThue * tyLeThue) / 100
   );
+
+
+  // ----------------------------------------------------
+  // 5.8. Tính phụ thu theo cấu hình hoặc giữ giá trị cũ
+  // ----------------------------------------------------
 
   let tienPhuThu = Number(invoice.tien_phu_thu || 0);
   let tyLePhuThu = Number(invoice.ty_le_phu_thu || 0);
@@ -339,6 +427,11 @@ async function tinhLaiHoaDon(
     tienPhuThu = tinhTienPhuThu(tienChiuThue, cauHinhPhuThu);
   }
 
+
+  // ----------------------------------------------------
+  // 5.9. Kiểm tra dữ liệu phụ thu
+  // ----------------------------------------------------
+
   if (
     !Number.isFinite(tienPhuThu) ||
     tienPhuThu < 0 ||
@@ -351,9 +444,19 @@ async function tinhLaiHoaDon(
 
   tienPhuThu = lamTronTien(tienPhuThu);
 
+
+  // ----------------------------------------------------
+  // 5.10. Tính tổng tiền hóa đơn
+  // ----------------------------------------------------
+
   const tongTien = lamTronTien(
     tienChiuThue + tienThue + tienPhuThu
   );
+
+
+  // ----------------------------------------------------
+  // 5.11. Cập nhật thông tin và tổng tiền hóa đơn
+  // ----------------------------------------------------
 
   const [result] = await connection.query(
     `UPDATE hoa_don
@@ -387,6 +490,11 @@ async function tinhLaiHoaDon(
     throw new Error("Không thể cập nhật tổng tiền hóa đơn.");
   }
 
+
+  // ----------------------------------------------------
+  // 5.12. Trả về thông tin hóa đơn sau khi tính lại
+  // ----------------------------------------------------
+
   return {
     id: invoiceId,
     don_goi_mon_id: orderId,
@@ -402,6 +510,12 @@ async function tinhLaiHoaDon(
   };
 }
 
+
+// ======================================================
+// 6. ĐỒNG BỘ HÓA ĐƠN
+// Gọi hàm tính lại hóa đơn với các tùy chọn phụ thu.
+// ======================================================
+
 async function syncInvoice(
   connection,
   invoiceId,
@@ -413,8 +527,11 @@ async function syncInvoice(
   });
 }
 
+
 // ======================================================
-// TẠO HOẶC ĐỒNG BỘ HÓA ĐƠN
+// 7. TẠO HOẶC ĐỒNG BỘ HÓA ĐƠN TỪ ĐƠN GỌI MÓN
+// Nếu đã có hóa đơn chưa thanh toán thì đồng bộ lại.
+// Nếu chưa có thì tạo hóa đơn mới.
 // ======================================================
 
 async function createForOrder(
@@ -424,6 +541,7 @@ async function createForOrder(
   existingConnection = null,
   khuyenMaiId = null
 ) {
+  // Sử dụng connection có sẵn hoặc tạo connection mới.
   const connection =
     existingConnection || (await db.getConnection());
 
@@ -433,6 +551,11 @@ async function createForOrder(
     if (ownTransaction) {
       await connection.beginTransaction();
     }
+
+
+    // ----------------------------------------------------
+    // 7.1. Kiểm tra và khóa đơn gọi món
+    // ----------------------------------------------------
 
     const [orders] = await connection.query(
       `SELECT
@@ -455,6 +578,11 @@ async function createForOrder(
       throw new Error("Đơn gọi món đã đóng.");
     }
 
+
+    // ----------------------------------------------------
+    // 7.2. Kiểm tra các hóa đơn đã tồn tại
+    // ----------------------------------------------------
+
     const [existingInvoices] = await connection.query(
       `SELECT id, trang_thai
        FROM hoa_don
@@ -471,6 +599,7 @@ async function createForOrder(
     const taoMoi = !invoice;
 
     if (!invoice) {
+      // Không tạo hóa đơn mới nếu đơn đã có hóa đơn thanh toán.
       const hasPaidInvoice = existingInvoices.some(
         (item) => item.trang_thai === HD_DA_THANH_TOAN
       );
@@ -480,6 +609,11 @@ async function createForOrder(
           "Đơn này đã có hóa đơn thanh toán. Không thể tạo hóa đơn mới cho cùng đơn."
         );
       }
+
+
+      // --------------------------------------------------
+      // 7.3. Lấy món và kiểm tra dữ liệu trước khi tạo
+      // --------------------------------------------------
 
       const orderItems = await getOrderItems(connection, orderId);
 
@@ -497,6 +631,11 @@ async function createForOrder(
       if (!nguoiLap) {
         throw new Error("Không xác định được người lập hóa đơn.");
       }
+
+
+      // --------------------------------------------------
+      // 7.4. Tạo mã hóa đơn và xác định khuyến mãi
+      // --------------------------------------------------
 
       const maHoaDon = taoMaHoaDon();
 
@@ -529,6 +668,11 @@ async function createForOrder(
           kmId = kmInput;
         }
       }
+
+
+      // --------------------------------------------------
+      // 7.5. Tạo bản ghi hóa đơn
+      // --------------------------------------------------
 
       const [result] = await connection.query(
         `INSERT INTO hoa_don
@@ -565,12 +709,22 @@ async function createForOrder(
       };
     }
 
+
+    // ----------------------------------------------------
+    // 7.6. Đồng bộ chi tiết và tính lại tổng tiền
+    // ----------------------------------------------------
+
     await syncInvoice(
       connection,
       invoice.id,
       orderId,
       taoMoi
     );
+
+
+    // ----------------------------------------------------
+    // 7.7. Lấy dữ liệu hóa đơn sau khi đồng bộ
+    // ----------------------------------------------------
 
     const data = await getById(invoice.id, connection);
 
@@ -592,8 +746,11 @@ async function createForOrder(
   }
 }
 
+
 // ======================================================
-// ÁP DỤNG KHUYẾN MÃI THEO SỐ ĐIỆN THOẠI
+// 8. ÁP DỤNG KHUYẾN MÃI THEO SỐ ĐIỆN THOẠI
+// Tìm hoặc tạo khách hàng, kiểm tra và áp dụng
+// chương trình khuyến mãi phù hợp cho hóa đơn.
 // ======================================================
 
 async function apDungKhuyenMaiTheoSoDienThoai(
@@ -606,6 +763,11 @@ async function apDungKhuyenMaiTheoSoDienThoai(
 
   try {
     await connection.beginTransaction();
+
+
+    // ----------------------------------------------------
+    // 8.1. Kiểm tra và khóa hóa đơn
+    // ----------------------------------------------------
 
     const [invoices] = await connection.query(
       `SELECT
@@ -630,6 +792,11 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       throw new Error("Hóa đơn không còn chờ thanh toán.");
     }
 
+
+    // ----------------------------------------------------
+    // 8.2. Kiểm tra tên và số điện thoại khách hàng
+    // ----------------------------------------------------
+
     const phone = String(soDienThoai || "").trim();
     const name = String(tenKhach || "").trim();
 
@@ -641,7 +808,11 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       throw new Error("Số điện thoại không hợp lệ.");
     }
 
-    // Tìm khách hàng theo số điện thoại.
+
+    // ----------------------------------------------------
+    // 8.3. Tìm khách hàng theo số điện thoại
+    // ----------------------------------------------------
+
     const [customers] = await connection.query(
       `SELECT id, ho_ten, so_dien_thoai
        FROM khach_hang
@@ -655,6 +826,7 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       ? Number(customers[0].id)
       : null;
 
+    // Cập nhật tên nếu khách hàng đã tồn tại.
     if (khachHangId) {
       if (name && name !== customers[0].ho_ten) {
         await connection.query(
@@ -665,6 +837,7 @@ async function apDungKhuyenMaiTheoSoDienThoai(
         );
       }
     } else {
+      // Tạo khách hàng mới nếu chưa tồn tại.
       if (!name) {
         throw new Error("Vui lòng nhập tên khách hàng.");
       }
@@ -679,6 +852,11 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       khachHangId = Number(insertCustomer.insertId);
     }
 
+
+    // ----------------------------------------------------
+    // 8.4. Cập nhật khách hàng cho hóa đơn
+    // ----------------------------------------------------
+
     await connection.query(
       `UPDATE hoa_don
        SET khach_hang_id = ?
@@ -686,14 +864,17 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       [khachHangId, invoiceId]
     );
 
-    // Lấy đúng ID đơn gọi món từ hóa đơn.
+
+    // ----------------------------------------------------
+    // 8.5. Xác định đơn gọi món và tính tạm tính
+    // ----------------------------------------------------
+
     const orderId = Number(invoice.don_goi_mon_id);
 
     if (!Number.isInteger(orderId) || orderId <= 0) {
       throw new Error("Không xác định được đơn gọi món của hóa đơn.");
     }
 
-    // Tính lại tạm tính trực tiếp từ các món hiện tại.
     const orderItems = await getOrderItems(connection, orderId);
 
     if (!orderItems.length) {
@@ -708,14 +889,18 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       )
     );
 
-    // Ưu tiên mã khuyến mãi được truyền vào.
-    // Nếu không truyền, sử dụng mã đang có trên hóa đơn.
+
+    // ----------------------------------------------------
+    // 8.6. Xác định chương trình khuyến mãi
+    // Ưu tiên mã được truyền vào, sau đó dùng mã trên hóa đơn.
+    // Nếu không có mã thì tìm chương trình tốt nhất.
+    // ----------------------------------------------------
+
     let selectedPromoId =
       khuyenMaiId !== undefined
         ? khuyenMaiId
         : invoice.khuyen_mai_id;
 
-    // Nếu chưa có khuyến mãi thì tự tìm chương trình tốt nhất.
     if (
       selectedPromoId === undefined ||
       selectedPromoId === null ||
@@ -730,7 +915,11 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       selectedPromoId = bestPromo?.id || null;
     }
 
-    // Kiểm tra lại điều kiện khuyến mãi trước khi áp dụng.
+
+    // ----------------------------------------------------
+    // 8.7. Kiểm tra điều kiện khuyến mãi
+    // ----------------------------------------------------
+
     if (
       selectedPromoId !== undefined &&
       selectedPromoId !== null &&
@@ -748,9 +937,19 @@ async function apDungKhuyenMaiTheoSoDienThoai(
       selectedPromoId = null;
     }
 
+
+    // ----------------------------------------------------
+    // 8.8. Tính lại hóa đơn theo khuyến mãi đã chọn
+    // ----------------------------------------------------
+
     await tinhLaiHoaDon(connection, invoiceId, orderId, {
       khuyenMaiId: selectedPromoId,
     });
+
+
+    // ----------------------------------------------------
+    // 8.9. Lấy hóa đơn và trả về thông báo
+    // ----------------------------------------------------
 
     const data = await getById(invoiceId, connection);
 
@@ -770,8 +969,10 @@ async function apDungKhuyenMaiTheoSoDienThoai(
   }
 }
 
+
 // ======================================================
-// LẤY DANH SÁCH HÓA ĐƠN CHỜ THANH TOÁN
+// 9. LẤY DANH SÁCH HÓA ĐƠN CHỜ THANH TOÁN
+// Kèm thông tin khách hàng, khuyến mãi, bàn và chi tiết món.
 // ======================================================
 
 async function getPending() {
@@ -807,22 +1008,31 @@ async function getPending() {
        d.dat_ban_id,
        b.ma_ban,
        kv.ten AS ten_khu_vuc
+
      FROM hoa_don hd
+
      LEFT JOIN khach_hang kh
        ON kh.id = hd.khach_hang_id
+
      LEFT JOIN khuyen_mai km
        ON km.id = hd.khuyen_mai_id
+
      LEFT JOIN don_goi_mon d
        ON d.id = hd.don_goi_mon_id
+
      LEFT JOIN ban_an b
        ON b.id = d.ban_id
+
      LEFT JOIN khu_vuc kv
        ON kv.id = b.khu_vuc_id
+
      WHERE hd.trang_thai = ?
+
      ORDER BY hd.ngay_lap DESC, hd.id DESC`,
     [HD_CHUA_THANH_TOAN]
   );
 
+  // Bổ sung danh sách chi tiết món cho từng hóa đơn.
   return Promise.all(
     rows.map(async (invoice) => ({
       ...invoice,
@@ -831,8 +1041,11 @@ async function getPending() {
   );
 }
 
+
 // ======================================================
-// LẤY CHI TIẾT HÓA ĐƠN
+// 10. LẤY CHI TIẾT HÓA ĐƠN
+// Trả về thông tin hóa đơn, khách hàng, khuyến mãi
+// và danh sách món trong hóa đơn.
 // ======================================================
 
 async function getById(id, connection = db) {
@@ -848,11 +1061,15 @@ async function getById(id, connection = db) {
        km.gia_tri_giam AS gia_tri_khuyen_mai,
        km.giam_toi_da AS giam_toi_da_khuyen_mai,
        km.don_toi_thieu AS don_toi_thieu_khuyen_mai
+
      FROM hoa_don hd
+
      LEFT JOIN khach_hang kh
        ON kh.id = hd.khach_hang_id
+
      LEFT JOIN khuyen_mai km
        ON km.id = hd.khuyen_mai_id
+
      WHERE hd.id = ?
      LIMIT 1`,
     [id]
@@ -865,9 +1082,216 @@ async function getById(id, connection = db) {
     chi_tiet: await getInvoiceItems(id, connection),
   };
 }
+// ======================================================
+// KIỂM TRA HÓA ĐƠN TRƯỚC KHI GỘP ĐƠN
+// ======================================================
+
+async function kiemTraHoaDonTruocKhiGop(
+  connection,
+  sourceOrderId,
+  targetOrderId
+) {
+  // Lấy và khóa hóa đơn của hai đơn.
+  const [invoices] = await connection.query(
+    `SELECT
+       id,
+       don_goi_mon_id,
+       trang_thai,
+       dat_ban_id,
+       tien_coc_da_tru
+     FROM hoa_don
+     WHERE don_goi_mon_id IN (?, ?)
+     ORDER BY id
+     FOR UPDATE`,
+    [sourceOrderId, targetOrderId]
+  );
+
+  const sourceInvoices = invoices.filter(
+    (item) => Number(item.don_goi_mon_id) === Number(sourceOrderId)
+  );
+
+  const targetInvoices = invoices.filter(
+    (item) => Number(item.don_goi_mon_id) === Number(targetOrderId)
+  );
+
+  // Chỉ chấp nhận hóa đơn đang chờ hoặc đã hủy.
+  const hasInvalidInvoice = invoices.some(
+    (item) =>
+      ![
+        HD_CHUA_THANH_TOAN,
+        "da_huy",
+      ].includes(item.trang_thai)
+  );
+
+  if (hasInvalidInvoice) {
+    throw new Error(
+      "Không thể gộp đơn vì có hóa đơn đã thanh toán hoặc trạng thái không hợp lệ."
+    );
+  }
+
+  // Kiểm tra lịch sử thanh toán của tất cả hóa đơn.
+  if (invoices.length) {
+    const invoiceIds = invoices.map((item) => Number(item.id));
+
+    const [payments] = await connection.query(
+      `SELECT hoa_don_id, SUM(so_tien) AS tong_da_thanh_toan
+       FROM thanh_toan
+       WHERE hoa_don_id IN (${invoiceIds.map(() => "?").join(", ")})
+       GROUP BY hoa_don_id`,
+      invoiceIds
+    );
+
+    const paymentMap = new Map(
+      payments.map((item) => [
+        Number(item.hoa_don_id),
+        Number(item.tong_da_thanh_toan || 0),
+      ])
+    );
+
+    const hasPaymentHistory = invoices.some(
+      (item) =>
+        paymentMap.get(Number(item.id)) > 0 ||
+        Number(item.tien_coc_da_tru || 0) > 0
+    );
+
+    if (hasPaymentHistory) {
+      throw new Error(
+        "Không thể gộp đơn vì hóa đơn đã có lịch sử thanh toán hoặc đã trừ tiền cọc."
+      );
+    }
+  }
+
+  const sourcePending = sourceInvoices.filter(
+    (item) => item.trang_thai === HD_CHUA_THANH_TOAN
+  );
+
+  const targetPending = targetInvoices.filter(
+    (item) => item.trang_thai === HD_CHUA_THANH_TOAN
+  );
+
+  if (sourcePending.length > 1 || targetPending.length > 1) {
+    throw new Error(
+      "Một trong hai đơn đang có nhiều hóa đơn chờ thanh toán. Vui lòng kiểm tra dữ liệu."
+    );
+  }
+
+  return {
+    sourceInvoice: sourcePending[0] || null,
+    targetInvoice: targetPending[0] || null,
+  };
+}
 
 // ======================================================
-// THANH TOÁN HÓA ĐƠN
+// 10.2. XỬ LÝ HÓA ĐƠN KHI GỘP ĐƠN
+// ======================================================
+
+// ======================================================
+// XỬ LÝ HÓA ĐƠN KHI GỘP ĐƠN
+// ======================================================
+
+async function xuLyHoaDonKhiGopDon(
+  connection,
+  sourceOrderId,
+  targetOrderId,
+  bookingId = null
+) {
+  const {
+    sourceInvoice,
+    targetInvoice,
+  } = await kiemTraHoaDonTruocKhiGop(
+    connection,
+    sourceOrderId,
+    targetOrderId
+  );
+
+  // Không có hóa đơn ở cả hai đơn.
+  if (!sourceInvoice && !targetInvoice) {
+    return null;
+  }
+
+  let invoiceId;
+
+  // Trường hợp chỉ đơn nguồn có hóa đơn.
+  if (sourceInvoice && !targetInvoice) {
+    invoiceId = Number(sourceInvoice.id);
+
+    const [result] = await connection.query(
+      `UPDATE hoa_don
+       SET don_goi_mon_id = ?,
+           dat_ban_id = COALESCE(?, dat_ban_id)
+       WHERE id = ?
+         AND trang_thai = ?`,
+      [
+        targetOrderId,
+        bookingId,
+        invoiceId,
+        HD_CHUA_THANH_TOAN,
+      ]
+    );
+
+    if (result.affectedRows !== 1) {
+      throw new Error("Không thể chuyển hóa đơn sang đơn đích.");
+    }
+  }
+
+  // Trường hợp cả hai đơn đều có hóa đơn.
+  else if (sourceInvoice && targetInvoice) {
+    invoiceId = Number(targetInvoice.id);
+
+    // Hủy hóa đơn nguồn sau khi đã kiểm tra
+    // không có thanh toán và không có tiền cọc.
+    const [result] = await connection.query(
+      `UPDATE hoa_don
+       SET trang_thai = 'da_huy'
+       WHERE id = ?
+         AND trang_thai = ?`,
+      [
+        sourceInvoice.id,
+        HD_CHUA_THANH_TOAN,
+      ]
+    );
+
+    if (result.affectedRows !== 1) {
+      throw new Error("Không thể hủy hóa đơn nguồn khi gộp đơn.");
+    }
+  }
+
+  // Trường hợp chỉ đơn đích có hóa đơn.
+  else {
+    invoiceId = Number(targetInvoice.id);
+  }
+
+  // Cập nhật liên kết đặt bàn cho hóa đơn được giữ lại.
+  const [updateInvoice] = await connection.query(
+    `UPDATE hoa_don
+     SET dat_ban_id = COALESCE(?, dat_ban_id)
+     WHERE id = ?
+       AND trang_thai = ?`,
+    [
+      bookingId,
+      invoiceId,
+      HD_CHUA_THANH_TOAN,
+    ]
+  );
+
+  if (updateInvoice.affectedRows !== 1) {
+    throw new Error("Không thể cập nhật liên kết đặt bàn cho hóa đơn.");
+  }
+
+  // Tính lại hóa đơn theo toàn bộ món của đơn đích.
+  await tinhLaiHoaDon(
+    connection,
+    invoiceId,
+    targetOrderId
+  );
+
+  return invoiceId;
+}
+
+// ======================================================
+// 11. THANH TOÁN HÓA ĐƠN
+// Cập nhật trạng thái hóa đơn và ghi nhận sử dụng
+// khuyến mãi trong cùng transaction.
 // ======================================================
 
 async function pay(id) {
@@ -875,6 +1299,11 @@ async function pay(id) {
 
   try {
     await connection.beginTransaction();
+
+
+    // ----------------------------------------------------
+    // 11.1. Kiểm tra và khóa hóa đơn
+    // ----------------------------------------------------
 
     const [rows] = await connection.query(
       `SELECT id, don_goi_mon_id, trang_thai
@@ -893,6 +1322,11 @@ async function pay(id) {
       throw new Error("Hóa đơn đã thanh toán hoặc đã bị hủy.");
     }
 
+
+    // ----------------------------------------------------
+    // 11.2. Kiểm tra hóa đơn đã có chi tiết món
+    // ----------------------------------------------------
+
     const [items] = await connection.query(
       `SELECT id
        FROM hoa_don_chi_tiet
@@ -907,6 +1341,11 @@ async function pay(id) {
       );
     }
 
+
+    // ----------------------------------------------------
+    // 11.3. Cập nhật trạng thái thanh toán
+    // ----------------------------------------------------
+
     const [result] = await connection.query(
       `UPDATE hoa_don
        SET trang_thai = ?
@@ -919,7 +1358,11 @@ async function pay(id) {
       throw new Error("Không thể cập nhật trạng thái hóa đơn.");
     }
 
-    // Ghi nhận lượt sử dụng khuyến mãi trong cùng transaction.
+
+    // ----------------------------------------------------
+    // 11.4. Ghi nhận lượt sử dụng khuyến mãi
+    // ----------------------------------------------------
+
     if (typeof KhuyenMai.ghiNhanSuDung === "function") {
       await KhuyenMai.ghiNhanSuDung(connection, id);
     }
@@ -935,8 +1378,10 @@ async function pay(id) {
   }
 }
 
+
 // ======================================================
-// LẤY DANH SÁCH HÓA ĐƠN ĐÃ THANH TOÁN
+// 12. LẤY DANH SÁCH HÓA ĐƠN ĐÃ THANH TOÁN
+// Kèm thông tin khách hàng, khuyến mãi, bàn và chi tiết món.
 // ======================================================
 
 async function getPaid() {
@@ -972,22 +1417,31 @@ async function getPaid() {
        d.dat_ban_id,
        b.ma_ban,
        kv.ten AS ten_khu_vuc
+
      FROM hoa_don hd
+
      LEFT JOIN khach_hang kh
        ON kh.id = hd.khach_hang_id
+
      LEFT JOIN khuyen_mai km
        ON km.id = hd.khuyen_mai_id
+
      LEFT JOIN don_goi_mon d
        ON d.id = hd.don_goi_mon_id
+
      LEFT JOIN ban_an b
        ON b.id = d.ban_id
+
      LEFT JOIN khu_vuc kv
        ON kv.id = b.khu_vuc_id
+
      WHERE hd.trang_thai = ?
+
      ORDER BY hd.ngay_lap DESC, hd.id DESC`,
     [HD_DA_THANH_TOAN]
   );
 
+  // Bổ sung danh sách chi tiết món cho từng hóa đơn.
   return Promise.all(
     rows.map(async (invoice) => ({
       ...invoice,
@@ -996,8 +1450,9 @@ async function getPaid() {
   );
 }
 
+
 // ======================================================
-// EXPORT
+// 13. EXPORT CÁC HÀM MODEL
 // ======================================================
 
 module.exports = {
@@ -1008,4 +1463,8 @@ module.exports = {
   createForOrder,
   apDungKhuyenMaiTheoSoDienThoai,
   tinhLaiHoaDon,
+
+  // Xử lý hóa đơn khi gộp đơn.
+  kiemTraHoaDonTruocKhiGop,
+  xuLyHoaDonKhiGopDon,
 };

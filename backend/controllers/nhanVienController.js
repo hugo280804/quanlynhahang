@@ -1,7 +1,18 @@
+// ======================================================
+// 1. IMPORT MODEL VÀ CÁC THƯ VIỆN
+// ======================================================
 
 const bcrypt = require("bcryptjs");
 const model = require("../models/nhanVienModel");
 const ghiNhatKy = require("../utils/ghiNhatKy");
+
+// ======================================================
+// 2. KHAI BÁO CÁC GIÁ TRỊ HỢP LỆ
+// ======================================================
+
+// ------------------------------------------------------
+// 2.1. Các trạng thái nhân viên
+// ------------------------------------------------------
 
 const validStatus = [
   "hoat_dong",
@@ -9,18 +20,32 @@ const validStatus = [
   "bi_khoa",
 ];
 
+// ------------------------------------------------------
+// 2.2. Các giới tính hợp lệ
+// ------------------------------------------------------
+
 const validGender = ["nam", "nu", "khac"];
 
-// ==============================
-// DANH SÁCH NHÂN VIÊN
-// ==============================
+// ======================================================
+// 3. LẤY DANH SÁCH NHÂN VIÊN
+// ======================================================
+
 const getAll = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 3.1. Xử lý phân trang
+    // --------------------------------------------------
+
     const page = Math.max(1, Number(req.query.page) || 1);
+
     const limit = Math.min(
       100,
       Math.max(1, Number(req.query.limit) || 10)
     );
+
+    // --------------------------------------------------
+    // 3.2. Lấy danh sách theo điều kiện tìm kiếm và lọc
+    // --------------------------------------------------
 
     const result = await model.getAll({
       search: String(req.query.search || "").trim(),
@@ -29,6 +54,10 @@ const getAll = async (req, res) => {
       page,
       limit,
     });
+
+    // --------------------------------------------------
+    // 3.3. Trả về danh sách và thông tin phân trang
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -50,11 +79,16 @@ const getAll = async (req, res) => {
   }
 };
 
-// ==============================
-// CHI TIẾT NHÂN VIÊN
-// ==============================
+// ======================================================
+// 4. LẤY CHI TIẾT NHÂN VIÊN
+// ======================================================
+
 const getById = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 4.1. Tìm nhân viên theo ID
+    // --------------------------------------------------
+
     const employee = await model.getById(req.params.id);
 
     if (!employee) {
@@ -63,6 +97,10 @@ const getById = async (req, res) => {
         message: "Không tìm thấy nhân viên.",
       });
     }
+
+    // --------------------------------------------------
+    // 4.2. Trả về thông tin nhân viên
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -78,12 +116,21 @@ const getById = async (req, res) => {
   }
 };
 
-// ==============================
-// DANH SÁCH VAI TRÒ
-// ==============================
+// ======================================================
+// 5. LẤY DANH SÁCH VAI TRÒ
+// ======================================================
+
 const getRoles = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 5.1. Lấy danh sách vai trò từ model
+    // --------------------------------------------------
+
     const roles = await model.getRoles();
+
+    // --------------------------------------------------
+    // 5.2. Trả về danh sách vai trò
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -99,11 +146,16 @@ const getRoles = async (req, res) => {
   }
 };
 
-// ==============================
-// THÊM NHÂN VIÊN
-// ==============================
+// ======================================================
+// 6. THÊM NHÂN VIÊN
+// ======================================================
+
 const create = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 6.1. LẤY DỮ LIỆU TỪ REQUEST
+    // --------------------------------------------------
+
     const {
       vai_tro_id,
       ho_ten,
@@ -118,6 +170,10 @@ const create = async (req, res) => {
       trang_thai,
     } = req.body || {};
 
+    // --------------------------------------------------
+    // 6.2. KIỂM TRA CÁC TRƯỜNG BẮT BUỘC
+    // --------------------------------------------------
+
     if (
       !ho_ten?.trim() ||
       !ten_dang_nhap?.trim() ||
@@ -131,12 +187,20 @@ const create = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 6.3. KIỂM TRA ĐỘ DÀI MẬT KHẨU
+    // --------------------------------------------------
+
     if (mat_khau.length < 8) {
       return res.status(400).json({
         success: false,
         message: "Mật khẩu phải có ít nhất 8 ký tự.",
       });
     }
+
+    // --------------------------------------------------
+    // 6.4. KIỂM TRA GIỚI TÍNH VÀ TRẠNG THÁI
+    // --------------------------------------------------
 
     if (!validGender.includes(gioi_tinh || "khac")) {
       return res.status(400).json({
@@ -152,6 +216,10 @@ const create = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 6.5. KIỂM TRA VAI TRÒ TỒN TẠI
+    // --------------------------------------------------
+
     const roleExists = (await model.getRoles()).some(
       (role) => Number(role.id) === Number(vai_tro_id)
     );
@@ -162,6 +230,10 @@ const create = async (req, res) => {
         message: "Vai trò không tồn tại.",
       });
     }
+
+    // --------------------------------------------------
+    // 6.6. KIỂM TRA TÊN ĐĂNG NHẬP VÀ EMAIL TRÙNG LẶP
+    // --------------------------------------------------
 
     if (await model.getByUsername(ten_dang_nhap.trim())) {
       return res.status(409).json({
@@ -177,7 +249,15 @@ const create = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 6.7. MÃ HÓA MẬT KHẨU
+    // --------------------------------------------------
+
     const mat_khau_hash = await bcrypt.hash(mat_khau, 12);
+
+    // --------------------------------------------------
+    // 6.8. LƯU THÔNG TIN NHÂN VIÊN
+    // --------------------------------------------------
 
     const id = await model.create({
       vai_tro_id,
@@ -193,7 +273,10 @@ const create = async (req, res) => {
       trang_thai: trang_thai || "hoat_dong",
     });
 
-    // Ghi nhật ký sau khi thêm thành công
+    // --------------------------------------------------
+    // 6.9. GHI NHẬT KÝ THÊM NHÂN VIÊN
+    // --------------------------------------------------
+
     await ghiNhatKy(
       req,
       "THEM_MOI",
@@ -201,6 +284,10 @@ const create = async (req, res) => {
       id,
       `Thêm nhân viên ${ho_ten.trim()} (${ten_dang_nhap.trim()})`
     );
+
+    // --------------------------------------------------
+    // 6.10. TRẢ VỀ KẾT QUẢ
+    // --------------------------------------------------
 
     return res.status(201).json({
       success: true,
@@ -217,11 +304,16 @@ const create = async (req, res) => {
   }
 };
 
-// ==============================
-// CẬP NHẬT NHÂN VIÊN
-// ==============================
+// ======================================================
+// 7. CẬP NHẬT THÔNG TIN NHÂN VIÊN
+// ======================================================
+
 const update = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 7.1. KIỂM TRA ID NHÂN VIÊN
+    // --------------------------------------------------
+
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -231,6 +323,10 @@ const update = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 7.2. KIỂM TRA NHÂN VIÊN TỒN TẠI
+    // --------------------------------------------------
+
     const oldEmployee = await model.getById(id);
 
     if (!oldEmployee) {
@@ -239,6 +335,10 @@ const update = async (req, res) => {
         message: "Không tìm thấy nhân viên.",
       });
     }
+
+    // --------------------------------------------------
+    // 7.3. LẤY DỮ LIỆU CẬP NHẬT
+    // --------------------------------------------------
 
     const {
       vai_tro_id,
@@ -253,12 +353,20 @@ const update = async (req, res) => {
       trang_thai,
     } = req.body || {};
 
+    // --------------------------------------------------
+    // 7.4. KIỂM TRA CÁC TRƯỜNG BẮT BUỘC
+    // --------------------------------------------------
+
     if (!ho_ten?.trim() || !ten_dang_nhap?.trim() || !vai_tro_id) {
       return res.status(400).json({
         success: false,
         message: "Vui lòng nhập họ tên, tài khoản và vai trò.",
       });
     }
+
+    // --------------------------------------------------
+    // 7.5. KIỂM TRA GIỚI TÍNH VÀ TRẠNG THÁI
+    // --------------------------------------------------
 
     if (!validGender.includes(gioi_tinh || "khac")) {
       return res.status(400).json({
@@ -274,6 +382,10 @@ const update = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 7.6. KIỂM TRA VAI TRÒ TỒN TẠI
+    // --------------------------------------------------
+
     const roles = await model.getRoles();
 
     if (!roles.some((role) => Number(role.id) === Number(vai_tro_id))) {
@@ -282,6 +394,10 @@ const update = async (req, res) => {
         message: "Vai trò không tồn tại.",
       });
     }
+
+    // --------------------------------------------------
+    // 7.7. KIỂM TRA TÊN ĐĂNG NHẬP TRÙNG LẶP
+    // --------------------------------------------------
 
     const duplicateUsername = await model.getByUsername(
       ten_dang_nhap.trim()
@@ -294,6 +410,10 @@ const update = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 7.8. KIỂM TRA EMAIL TRÙNG LẶP
+    // --------------------------------------------------
+
     const duplicateEmail = await model.getByEmail(email?.trim(), id);
 
     if (duplicateEmail) {
@@ -302,6 +422,10 @@ const update = async (req, res) => {
         message: "Email đã được sử dụng.",
       });
     }
+
+    // --------------------------------------------------
+    // 7.9. CẬP NHẬT THÔNG TIN NHÂN VIÊN
+    // --------------------------------------------------
 
     await model.update(id, {
       vai_tro_id,
@@ -316,7 +440,10 @@ const update = async (req, res) => {
       trang_thai,
     });
 
-    // Ghi nhật ký sau khi cập nhật thành công
+    // --------------------------------------------------
+    // 7.10. GHI NHẬT KÝ CẬP NHẬT NHÂN VIÊN
+    // --------------------------------------------------
+
     await ghiNhatKy(
       req,
       "CAP_NHAT",
@@ -324,6 +451,10 @@ const update = async (req, res) => {
       id,
       `Cập nhật thông tin nhân viên ${oldEmployee.ho_ten} thành ${ho_ten.trim()}`
     );
+
+    // --------------------------------------------------
+    // 7.11. TRẢ VỀ KẾT QUẢ
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -339,13 +470,22 @@ const update = async (req, res) => {
   }
 };
 
-// ==============================
-// ĐỔI MẬT KHẨU
-// ==============================
+// ======================================================
+// 8. ĐỔI MẬT KHẨU NHÂN VIÊN
+// ======================================================
+
 const changePassword = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 8.1. LẤY ID VÀ THÔNG TIN MẬT KHẨU
+    // --------------------------------------------------
+
     const id = Number(req.params.id);
     const { mat_khau_moi, xac_nhan_mat_khau } = req.body || {};
+
+    // --------------------------------------------------
+    // 8.2. KIỂM TRA ID NHÂN VIÊN
+    // --------------------------------------------------
 
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({
@@ -353,6 +493,10 @@ const changePassword = async (req, res) => {
         message: "ID nhân viên không hợp lệ.",
       });
     }
+
+    // --------------------------------------------------
+    // 8.3. KIỂM TRA MẬT KHẨU MỚI
+    // --------------------------------------------------
 
     if (
       typeof mat_khau_moi !== "string" ||
@@ -364,12 +508,20 @@ const changePassword = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 8.4. KIỂM TRA MẬT KHẨU XÁC NHẬN
+    // --------------------------------------------------
+
     if (mat_khau_moi !== xac_nhan_mat_khau) {
       return res.status(400).json({
         success: false,
         message: "Mật khẩu xác nhận không khớp.",
       });
     }
+
+    // --------------------------------------------------
+    // 8.5. KIỂM TRA NHÂN VIÊN TỒN TẠI
+    // --------------------------------------------------
 
     const employee = await model.getById(id);
 
@@ -380,11 +532,19 @@ const changePassword = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 8.6. MÃ HÓA VÀ CẬP NHẬT MẬT KHẨU
+    // --------------------------------------------------
+
     const passwordHash = await bcrypt.hash(mat_khau_moi, 12);
 
     await model.updatePassword(id, passwordHash);
 
-    // Không ghi mật khẩu vào nhật ký
+    // --------------------------------------------------
+    // 8.7. GHI NHẬT KÝ ĐỔI MẬT KHẨU
+    // --------------------------------------------------
+
+    // Không ghi mật khẩu vào nhật ký.
     await ghiNhatKy(
       req,
       "DOI_MAT_KHAU",
@@ -392,6 +552,10 @@ const changePassword = async (req, res) => {
       id,
       `Đổi mật khẩu cho nhân viên ${employee.ho_ten}`
     );
+
+    // --------------------------------------------------
+    // 8.8. TRẢ VỀ KẾT QUẢ
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -407,13 +571,22 @@ const changePassword = async (req, res) => {
   }
 };
 
-// ==============================
-// CẬP NHẬT TRẠNG THÁI
-// ==============================
+// ======================================================
+// 9. CẬP NHẬT TRẠNG THÁI NHÂN VIÊN
+// ======================================================
+
 const updateStatus = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 9.1. LẤY ID VÀ TRẠNG THÁI MỚI
+    // --------------------------------------------------
+
     const id = Number(req.params.id);
     const { trang_thai } = req.body || {};
+
+    // --------------------------------------------------
+    // 9.2. KIỂM TRA TRẠNG THÁI HỢP LỆ
+    // --------------------------------------------------
 
     if (!validStatus.includes(trang_thai)) {
       return res.status(400).json({
@@ -421,6 +594,10 @@ const updateStatus = async (req, res) => {
         message: "Trạng thái không hợp lệ.",
       });
     }
+
+    // --------------------------------------------------
+    // 9.3. KIỂM TRA NHÂN VIÊN TỒN TẠI
+    // --------------------------------------------------
 
     const employee = await model.getById(id);
 
@@ -431,9 +608,16 @@ const updateStatus = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 9.4. CẬP NHẬT TRẠNG THÁI
+    // --------------------------------------------------
+
     await model.updateStatus(id, trang_thai);
 
-    // Ghi nhật ký sau khi cập nhật thành công
+    // --------------------------------------------------
+    // 9.5. GHI NHẬT KÝ CẬP NHẬT TRẠNG THÁI
+    // --------------------------------------------------
+
     await ghiNhatKy(
       req,
       "CAP_NHAT",
@@ -441,6 +625,10 @@ const updateStatus = async (req, res) => {
       id,
       `Cập nhật trạng thái nhân viên ${employee.ho_ten} từ ${employee.trang_thai} thành ${trang_thai}`
     );
+
+    // --------------------------------------------------
+    // 9.6. TRẢ VỀ KẾT QUẢ
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -456,11 +644,16 @@ const updateStatus = async (req, res) => {
   }
 };
 
-// ==============================
-// XÓA NHÂN VIÊN
-// ==============================
+// ======================================================
+// 10. XÓA NHÂN VIÊN
+// ======================================================
+
 const remove = async (req, res) => {
   try {
+    // --------------------------------------------------
+    // 10.1. KIỂM TRA ID NHÂN VIÊN
+    // --------------------------------------------------
+
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
@@ -470,12 +663,20 @@ const remove = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 10.2. KIỂM TRA KHÔNG TỰ XÓA TÀI KHOẢN ĐANG ĐĂNG NHẬP
+    // --------------------------------------------------
+
     if (Number(req.user?.nhan_vien_id) === id) {
       return res.status(400).json({
         success: false,
         message: "Không thể tự xóa tài khoản đang đăng nhập.",
       });
     }
+
+    // --------------------------------------------------
+    // 10.3. KIỂM TRA NHÂN VIÊN TỒN TẠI
+    // --------------------------------------------------
 
     const employee = await model.getById(id);
 
@@ -486,9 +687,14 @@ const remove = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // 10.4. THỰC HIỆN XÓA NHÂN VIÊN
+    // --------------------------------------------------
+
     try {
       await model.remove(id);
     } catch (error) {
+      // Không cho xóa nếu nhân viên đã phát sinh dữ liệu liên quan.
       if (error.code === "ER_ROW_IS_REFERENCED_2") {
         return res.status(409).json({
           success: false,
@@ -500,7 +706,10 @@ const remove = async (req, res) => {
       throw error;
     }
 
-    // Ghi nhật ký sau khi xóa thành công
+    // --------------------------------------------------
+    // 10.5. GHI NHẬT KÝ XÓA NHÂN VIÊN
+    // --------------------------------------------------
+
     await ghiNhatKy(
       req,
       "XOA",
@@ -508,6 +717,10 @@ const remove = async (req, res) => {
       id,
       `Xóa nhân viên ${employee.ho_ten} (${employee.ten_dang_nhap})`
     );
+
+    // --------------------------------------------------
+    // 10.6. TRẢ VỀ KẾT QUẢ
+    // --------------------------------------------------
 
     return res.json({
       success: true,
@@ -522,6 +735,10 @@ const remove = async (req, res) => {
     });
   }
 };
+
+// ======================================================
+// 11. EXPORT CÁC HÀM CONTROLLER
+// ======================================================
 
 module.exports = {
   getAll,

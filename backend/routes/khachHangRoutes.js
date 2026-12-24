@@ -1,22 +1,31 @@
-
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 
+// ======================================================
+// 1. IMPORT CONTROLLER VÀ MIDDLEWARE
+// ======================================================
+
+// Controller xử lý các chức năng khách hàng.
 const controller = require("../controllers/khachHangController");
+
+// Middleware xác thực khách hàng.
 const khachHangAuth = require("../middleware/khachHangAuthMiddleware");
 
-// Middleware xác thực nhân viên và phân quyền ADMIN
+// Middleware xác thực nhân viên và phân quyền Admin.
 const {
   authenticateToken,
   authorizeRoles,
 } = require("../middleware/authMiddleware");
 
+// Khởi tạo router quản lý API khách hàng.
 const router = express.Router();
 
 // ======================================================
-// GIỚI HẠN SỐ LẦN GỬI REQUEST
+// 2. CẤU HÌNH GIỚI HẠN REQUEST
 // ======================================================
 
+// 2.1. Giới hạn số lần đăng ký và đăng nhập.
+// Tối đa 10 request trong 15 phút.
 const gioiHanDangNhap = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -29,6 +38,8 @@ const gioiHanDangNhap = rateLimit({
   },
 });
 
+// 2.2. Giới hạn số lần yêu cầu khôi phục mật khẩu.
+// Tối đa 5 request trong 15 phút.
 const gioiHanKhoiPhuc = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -42,27 +53,33 @@ const gioiHanKhoiPhuc = rateLimit({
 });
 
 // ======================================================
-// 1. ĐĂNG KÝ - ĐĂNG NHẬP KHÁCH HÀNG
+// 3. API ĐĂNG KÝ VÀ ĐĂNG NHẬP KHÁCH HÀNG
 // ======================================================
 
+// 3.1. Đăng ký tài khoản khách hàng.
 router.post("/dang-ky", gioiHanDangNhap, controller.dangKy);
 
+// 3.2. Đăng nhập tài khoản khách hàng.
 router.post("/dang-nhap", gioiHanDangNhap, controller.dangNhap);
 
 // ======================================================
-// 2. HỒ SƠ KHÁCH HÀNG
+// 4. API QUẢN LÝ HỒ SƠ KHÁCH HÀNG
 // ======================================================
 
+// 4.1. Lấy thông tin hồ sơ khách hàng.
 router.get("/ho-so", khachHangAuth, controller.layHoSo);
 
+// 4.2. Cập nhật thông tin hồ sơ khách hàng.
 router.put("/ho-so", khachHangAuth, controller.capNhatHoSo);
 
+// 4.3. Đổi mật khẩu tài khoản khách hàng.
 router.put("/doi-mat-khau", khachHangAuth, controller.doiMatKhau);
 
 // ======================================================
-// 3. KHÔI PHỤC MẬT KHẨU
+// 5. API KHÔI PHỤC MẬT KHẨU
 // ======================================================
 
+// 5.1. Gửi yêu cầu khôi phục mật khẩu.
 router.post(
   "/quen-mat-khau",
   (req, res, next) => {
@@ -75,12 +92,14 @@ router.post(
   controller.yeuCauDatLaiMatKhau
 );
 
+// 5.2. Xác minh mã khôi phục mật khẩu.
 router.post(
   "/xac-minh-ma",
   gioiHanKhoiPhuc,
   controller.xacMinhMa
 );
 
+// 5.3. Đặt lại mật khẩu mới.
 router.post(
   "/dat-lai-mat-khau",
   gioiHanKhoiPhuc,
@@ -88,10 +107,10 @@ router.post(
 );
 
 // ======================================================
-// 4. QUẢN LÝ KHÁCH HÀNG - CHỈ ADMIN
+// 6. API QUẢN LÝ KHÁCH HÀNG DÀNH CHO ADMIN
 // ======================================================
 
-// Danh sách khách hàng, tìm kiếm, phân trang
+// 6.1. Lấy danh sách khách hàng, hỗ trợ tìm kiếm và phân trang.
 router.get(
   "/quan-ly",
   authenticateToken,
@@ -99,12 +118,16 @@ router.get(
   controller.danhSach
 );
 
-// Chi tiết khách hàng và lịch sử hóa đơn
+// 6.2. Lấy thông tin chi tiết khách hàng và lịch sử hóa đơn.
 router.get(
   "/quan-ly/:id",
   authenticateToken,
   authorizeRoles("ADMIN"),
   controller.chiTiet
 );
+
+// ======================================================
+// 7. EXPORT ROUTER
+// ======================================================
 
 module.exports = router;

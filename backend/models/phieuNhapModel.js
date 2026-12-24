@@ -2,7 +2,11 @@ const db = require("../config/database");
 const { HttpError, genCode } = require("../utils/helpers");
 const MonAnModel = require("./monAnModel");
 
-// Gắn chi tiết nguyên liệu vào phiếu nhập
+// ==========================================
+// 1. GẮN CHI TIẾT NGUYÊN LIỆU VÀO PHIẾU NHẬP
+// ==========================================
+
+// Lấy danh sách nguyên liệu thuộc các phiếu nhập và gắn vào từng phiếu.
 async function attachItems(headers) {
   if (!headers.length) return headers;
 
@@ -27,7 +31,11 @@ async function attachItems(headers) {
   }));
 }
 
-// Danh sách phiếu nhập
+// ==========================================
+// 2. LẤY DANH SÁCH PHIẾU NHẬP
+// ==========================================
+
+// Lấy tối đa 100 phiếu nhập gần nhất, sắp xếp theo ID giảm dần.
 exports.list = async () => {
   const [rows] = await db.query(
     `SELECT *
@@ -39,7 +47,11 @@ exports.list = async () => {
   return attachItems(rows);
 };
 
-// Chi tiết phiếu nhập
+// ==========================================
+// 3. LẤY CHI TIẾT PHIẾU NHẬP
+// ==========================================
+
+// Lấy thông tin phiếu nhập theo ID, kèm danh sách nguyên liệu.
 exports.get = async id => {
   const [rows] = await db.query(
     `SELECT *
@@ -53,7 +65,11 @@ exports.get = async id => {
     : null;
 };
 
-// Kiểm tra ngày YYYY-MM-DD
+// ==========================================
+// 4. KIỂM TRA ĐỊNH DẠNG NGÀY
+// ==========================================
+
+// Kiểm tra ngày có đúng định dạng YYYY-MM-DD và là ngày hợp lệ hay không.
 function isValidDate(value) {
   if (typeof value !== "string") return false;
 
@@ -73,10 +89,16 @@ function isValidDate(value) {
   );
 }
 
-// Tạo phiếu nhập kho
-// LƯU Ý: số lượng tồn (so_luong_ton), giá nhập gần nhất (gia_nhap) và
+// ==========================================
+// 5. TẠO PHIẾU NHẬP KHO
+// ==========================================
+
+// LƯU Ý:
+// Số lượng tồn (so_luong_ton), giá nhập gần nhất (gia_nhap) và
 // tổng tiền phiếu (tong_tien) do trigger trg_ct_nhap_sau_them tự cập nhật
-// khi INSERT vào chi_tiet_phieu_nhap. Không cập nhật lại ở đây để tránh bị tính hai lần.
+// khi INSERT vào chi_tiet_phieu_nhap.
+// Không cập nhật lại ở đây để tránh bị tính hai lần.
+
 exports.create = async ({
   nhan_vien_id,
   ghi_chu,
@@ -87,11 +109,12 @@ exports.create = async ({
   try {
     await conn.beginTransaction();
 
+    // 5.1. Kiểm tra danh sách nguyên liệu nhập.
     if (!Array.isArray(items) || !items.length) {
       throw new HttpError(400, "Phiếu nhập chưa có nguyên liệu");
     }
 
-    // 1. Chuẩn hóa dữ liệu
+    // 5.2. Chuẩn hóa và kiểm tra dữ liệu từng nguyên liệu.
     const danhSach = items.map(item => {
       const nguyenLieuId = Number(item.nguyen_lieu_id);
       const soLuong = Number(item.so_luong);
@@ -122,7 +145,7 @@ exports.create = async ({
       };
     });
 
-    // 2. Kiểm tra nguyên liệu tồn tại và khóa dòng
+    // 5.3. Kiểm tra nguyên liệu tồn tại và khóa các dòng dữ liệu.
     const ids = [
       ...new Set(danhSach.map(i => i.nguyen_lieu_id))
     ];
@@ -139,7 +162,7 @@ exports.create = async ({
       throw new HttpError(400, "Có nguyên liệu không tồn tại");
     }
 
-    // 3. Tạo phiếu nhập
+    // 5.4. Tạo thông tin phiếu nhập.
     const [header] = await conn.query(
       `INSERT INTO phieu_nhap_kho
         (ma_phieu, nhan_vien_id, ghi_chu)
@@ -151,8 +174,9 @@ exports.create = async ({
       ]
     );
 
-    // 4. Lưu từng dòng nhập (mỗi dòng là một lô có hạn sử dụng riêng).
-    //    Trigger trg_ct_nhap_sau_them sẽ tự cộng tồn kho và tổng tiền.
+    // 5.5. Lưu chi tiết từng nguyên liệu nhập kho.
+    // Mỗi dòng tương ứng với một lô nhập có hạn sử dụng riêng.
+    // Trigger trg_ct_nhap_sau_them tự cập nhật tồn kho và tổng tiền.
     for (const item of danhSach) {
       await conn.query(
         `INSERT INTO chi_tiet_phieu_nhap
@@ -174,33 +198,38 @@ exports.create = async ({
       );
     }
 
+    // 5.6. Hoàn tất giao dịch nhập kho.
     await conn.commit();
 
     await conn.commit();
 
-  // Đồng bộ trạng thái món ăn sau khi nhập kho
-  await MonAnModel.capNhatTrangThaiTheoKho();
+    // 5.7. Đồng bộ trạng thái món ăn sau khi nhập nguyên liệu.
+    await MonAnModel.capNhatTrangThaiTheoKho();
 
-  return exports.get(header.insertId);
+    return exports.get(header.insertId);
   } catch (error) {
+    // Hoàn tác giao dịch nếu phát sinh lỗi.
     await conn.rollback();
     throw error;
   } finally {
+    // Giải phóng kết nối sau khi xử lý.
     conn.release();
   }
 };
 
-// LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
+// ==========================================
+// 6. LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
+// ==========================================
 
-// LỊCH SỬ NHẬP THEO NGUYÊN LIỆU
 exports.lichSuNhap = async (nguyenLieuId) => {
+  // 6.1. Kiểm tra ID nguyên liệu.
   const id = Number(nguyenLieuId);
 
   if (!Number.isInteger(id) || id <= 0) {
     throw new HttpError(400, "ID nguyên liệu không hợp lệ");
   }
 
-  // Kiểm tra nguyên liệu tồn tại
+  // 6.2. Kiểm tra nguyên liệu có tồn tại hay không.
   const [nguyenLieu] = await db.query(
     `SELECT id, ten, don_vi
      FROM nguyen_lieu
@@ -212,7 +241,7 @@ exports.lichSuNhap = async (nguyenLieuId) => {
     throw new HttpError(404, "Không tìm thấy nguyên liệu");
   }
 
-  // Lấy toàn bộ lịch sử nhập, bao gồm số lượng còn lại từng lô
+  // 6.3. Lấy lịch sử nhập và số lượng còn lại của từng lô.
   const [rows] = await db.query(
     `SELECT
         pn.id AS phieu_nhap_id,
@@ -246,6 +275,7 @@ exports.lichSuNhap = async (nguyenLieuId) => {
     [id]
   );
 
+  // 6.4. Chuẩn hóa số lượng nhập, còn lại và đã xuất của từng lô.
   const lichSu = rows.map(item => {
     const soLuongNhap = Number(item.so_luong || 0);
     const soLuongCon = Math.max(
@@ -265,25 +295,25 @@ exports.lichSuNhap = async (nguyenLieuId) => {
     };
   });
 
+  // 6.5. Tổng hợp số liệu lịch sử nhập nguyên liệu.
   return {
     nguyen_lieu: nguyenLieu[0],
 
-    // Tổng lịch sử nhập, không phải số lô còn hàng
+    // Tổng số dòng nhập trong toàn bộ lịch sử.
     tong_so_lan_nhap: lichSu.length,
 
-    // Tổng lượng đã nhập trong toàn bộ lịch sử
+    // Tổng lượng nguyên liệu đã nhập.
     tong_so_luong_nhap: lichSu.reduce(
       (sum, item) => sum + item.so_luong,
       0
     ),
 
-    // Số lô hiện vẫn còn hàng
+    // Số lô hiện vẫn còn nguyên liệu.
     tong_so_lo_con_hang: lichSu.filter(
       item => item.so_luong_con > 0
     ).length,
 
+    // Danh sách chi tiết từng lần nhập.
     lich_su: lichSu
   };
 };
-
-

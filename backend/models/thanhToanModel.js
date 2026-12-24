@@ -1,14 +1,19 @@
-
 const db = require("../config/database");
 
+// ==========================================
+// 1. CẤU HÌNH VÀ HÀM HỖ TRỢ
+// ==========================================
+
+// Các trạng thái đặt bàn được xem là còn hiệu lực.
 const BOOKING_ACTIVE = ["cho_xac_nhan", "da_xac_nhan"];
 
+// Làm tròn số tiền đến 2 chữ số thập phân.
 const round2 = (value) =>
   Math.round(Number(value) * 100) / 100;
 
-// =====================================================
-// THANH TOÁN HÓA ĐƠN TẠI QUẦY
-// =====================================================
+// ==========================================
+// 2. THANH TOÁN HÓA ĐƠN TẠI QUẦY
+// ==========================================
 
 async function pay(invoiceId, data = {}) {
   const {
@@ -21,6 +26,7 @@ async function pay(invoiceId, data = {}) {
     so_dien_thoai = null,
   } = data;
 
+  // 2.1. Khai báo phương thức thanh toán hợp lệ.
   const methods = [
     "tien_mat",
     "the",
@@ -30,6 +36,7 @@ async function pay(invoiceId, data = {}) {
 
   const amount = Number(so_tien);
 
+  // Chuẩn hóa mã đặt bàn được truyền vào.
   const bookingId =
     dat_ban_id === null ||
     dat_ban_id === undefined ||
@@ -37,6 +44,7 @@ async function pay(invoiceId, data = {}) {
       ? null
       : Number(dat_ban_id);
 
+  // 2.2. Kiểm tra dữ liệu thanh toán đầu vào.
   if (!Number.isInteger(Number(invoiceId)) || Number(invoiceId) <= 0) {
     throw new Error("Mã hóa đơn không hợp lệ.");
   }
@@ -69,9 +77,9 @@ async function pay(invoiceId, data = {}) {
   try {
     await connection.beginTransaction();
 
-    // =====================================================
-    // 1. KHÓA VÀ LẤY HÓA ĐƠN
-    // =====================================================
+    // ------------------------------------------
+    // 2.3. KHÓA VÀ LẤY HÓA ĐƠN
+    // ------------------------------------------
 
     const [invoices] = await connection.query(
       `SELECT
@@ -101,9 +109,9 @@ async function pay(invoiceId, data = {}) {
       throw new Error("Hóa đơn đã thanh toán hoặc đã bị hủy.");
     }
 
-    // =====================================================
-    // 2. KIỂM TRA CHI TIẾT HÓA ĐƠN
-    // =====================================================
+    // ------------------------------------------
+    // 2.4. KIỂM TRA CHI TIẾT HÓA ĐƠN
+    // ------------------------------------------
 
     const [details] = await connection.query(
       `SELECT id
@@ -123,9 +131,9 @@ async function pay(invoiceId, data = {}) {
       throw new Error("Tổng tiền hóa đơn không hợp lệ.");
     }
 
-    // =====================================================
-    // 3. TỔNG TIỀN ĐÃ THANH TOÁN
-    // =====================================================
+    // ------------------------------------------
+    // 2.5. TÍNH TỔNG TIỀN ĐÃ THANH TOÁN
+    // ------------------------------------------
 
     const [payments] = await connection.query(
       `SELECT COALESCE(SUM(so_tien), 0) AS da_thu
@@ -140,9 +148,9 @@ async function pay(invoiceId, data = {}) {
       Math.max(0, total - alreadyPaid)
     );
 
-    // =====================================================
-    // 4. LẤY BÀN VÀ ĐƠN GỌI MÓN
-    // =====================================================
+    // ------------------------------------------
+    // 2.6. LẤY BÀN VÀ ĐƠN GỌI MÓN
+    // ------------------------------------------
 
     const [orders] = await connection.query(
       `SELECT ban_id, dat_ban_id
@@ -180,9 +188,9 @@ async function pay(invoiceId, data = {}) {
     let booking = null;
     let depositUsed = 0;
 
-    // =====================================================
-    // 5. LẤY ĐƠN ĐẶT BÀN
-    // =====================================================
+    // ------------------------------------------
+    // 2.7. LẤY ĐƠN ĐẶT BÀN
+    // ------------------------------------------
 
     if (idToLoad !== null) {
       const [bookings] = await connection.query(
@@ -212,9 +220,9 @@ async function pay(invoiceId, data = {}) {
       }
     }
 
-    // =====================================================
-    // 6. KIỂM TRA VÀ TRỪ TIỀN CỌC
-    // =====================================================
+    // ------------------------------------------
+    // 2.8. KIỂM TRA VÀ TRỪ TIỀN CỌC
+    // ------------------------------------------
 
     if (booking) {
       const allowedStatuses = linked
@@ -242,21 +250,34 @@ async function pay(invoiceId, data = {}) {
         Number(booking.tien_coc || 0) > 0;
 
       if (depositPaid) {
-        const [usedElsewhere] = await connection.query(
-          `SELECT id
-          FROM hoa_don
-          WHERE dat_ban_id = ?
-            AND id <> ?
-          LIMIT 1`,
-          [booking.id, invoiceId]
-        );
+            const [usedElsewhere] = await connection.query(
+              `SELECT hd.id
+              FROM hoa_don hd
+              WHERE hd.dat_ban_id = ?
+                AND hd.id <> ?
+                AND hd.trang_thai = 'da_thanh_toan'
+                AND (
+                  COALESCE(hd.tien_coc_da_tru, 0) > 0
+                  OR EXISTS (
+                    SELECT 1
+                    FROM thanh_toan tt
+                    WHERE tt.hoa_don_id = hd.id
+                      AND tt.ma_giao_dich = ?
+                  )
+                )
+              LIMIT 1`,
+              [
+                booking.id,
+                invoiceId,
+                `COC-${booking.ma_dat_ban}`,
+              ]
+            );
 
-        if (usedElsewhere.length) {
-          throw new Error(
-            "Tiền cọc của đơn đặt bàn này đã được trừ vào hóa đơn khác."
-          );
-        }
-
+            if (usedElsewhere.length) {
+              throw new Error(
+                "Tiền cọc của đơn đặt bàn này đã được trừ vào hóa đơn khác."
+              );
+            }
         // Kiểm tra tiền cọc đã được ghi nhận vào hóa đơn chưa.
         const [depositPayments] = await connection.query(
           `SELECT id
@@ -282,9 +303,10 @@ async function pay(invoiceId, data = {}) {
         }
       }
     }
-    // =====================================================
-    // 7. LẤY THÔNG TIN KHÁCH HÀNG
-    // =====================================================
+
+    // ------------------------------------------
+    // 2.9. LẤY THÔNG TIN KHÁCH HÀNG
+    // ------------------------------------------
 
     let khachHangId =
       booking?.khach_hang_id ||
@@ -321,9 +343,9 @@ async function pay(invoiceId, data = {}) {
       String(khachHang?.so_dien_thoai || "").trim() ||
       null;
 
-    // =====================================================
-    // 8. TÌM HOẶC TẠO KHÁCH HÀNG
-    // =====================================================
+    // ------------------------------------------
+    // 2.10. TÌM HOẶC TẠO HỒ SƠ KHÁCH HÀNG
+    // ------------------------------------------
 
     if (soDienThoai) {
       const [khachHangRows] = await connection.query(
@@ -381,9 +403,9 @@ async function pay(invoiceId, data = {}) {
       );
     }
 
-    // =====================================================
-    // 9. TÍNH SỐ TIỀN CÒN PHẢI THU
-    // =====================================================
+    // ------------------------------------------
+    // 2.11. TÍNH SỐ TIỀN CÒN PHẢI THU
+    // ------------------------------------------
 
     const remainingAtCounter = round2(
       Math.max(0, remaining - depositUsed)
@@ -399,9 +421,9 @@ async function pay(invoiceId, data = {}) {
       Math.min(amount, remainingAtCounter)
     );
 
-    // =====================================================
-    // 10. GHI NHẬN TIỀN CỌC
-    // =====================================================
+    // ------------------------------------------
+    // 2.12. GHI NHẬN TIỀN CỌC
+    // ------------------------------------------
 
     if (depositUsed > 0) {
       await connection.query(
@@ -424,9 +446,9 @@ async function pay(invoiceId, data = {}) {
       );
     }
 
-    // =====================================================
-    // 11. GHI NHẬN TIỀN THU TẠI QUẦY
-    // =====================================================
+    // ------------------------------------------
+    // 2.13. GHI NHẬN TIỀN THU TẠI QUẦY
+    // ------------------------------------------
 
     if (collected > 0 || depositUsed === 0) {
       await connection.query(
@@ -450,9 +472,9 @@ async function pay(invoiceId, data = {}) {
       );
     }
 
-    // =====================================================
-    // 12. CẬP NHẬT HÓA ĐƠN
-    // =====================================================
+    // ------------------------------------------
+    // 2.14. CẬP NHẬT THÔNG TIN HÓA ĐƠN
+    // ------------------------------------------
 
     await connection.query(
       `UPDATE hoa_don
@@ -470,19 +492,19 @@ async function pay(invoiceId, data = {}) {
       ]
     );
 
-    // =====================================================
-    // 13. GHI NHẬN LƯỢT SỬ DỤNG KHUYẾN MÃI
+    // ------------------------------------------
+    // 2.15. GHI NHẬN LƯỢT SỬ DỤNG KHUYẾN MÃI
     // Chỉ ghi nhận sau khi hóa đơn đã thanh toán.
-    // =====================================================
+    // ------------------------------------------
 
     await ghiNhanLuotKhuyenMai(connection, {
       ...invoice,
       id: Number(invoiceId),
     });
 
-    // =====================================================
-    // 14. ĐÓNG ĐƠN ĐẶT BÀN
-    // =====================================================
+    // ------------------------------------------
+    // 2.16. ĐÓNG ĐƠN ĐẶT BÀN
+    // ------------------------------------------
 
     if (booking && BOOKING_ACTIVE.includes(booking.trang_thai)) {
       await connection.query(
@@ -494,9 +516,9 @@ async function pay(invoiceId, data = {}) {
       );
     }
 
-    // =====================================================
-    // 15. ĐÓNG ĐƠN GỌI MÓN
-    // =====================================================
+    // ------------------------------------------
+    // 2.17. ĐÓNG ĐƠN GỌI MÓN
+    // ------------------------------------------
 
     await connection.query(
       `UPDATE don_goi_mon
@@ -506,9 +528,9 @@ async function pay(invoiceId, data = {}) {
       [invoice.don_goi_mon_id]
     );
 
-    // =====================================================
-    // 16. GIẢI PHÓNG BÀN
-    // =====================================================
+    // ------------------------------------------
+    // 2.18. GIẢI PHÓNG BÀN ĂN
+    // ------------------------------------------
 
     if (tableId) {
       const [openOrders] = await connection.query(
@@ -531,9 +553,9 @@ async function pay(invoiceId, data = {}) {
       }
     }
 
-    // =====================================================
-    // 17. HOÀN TẤT GIAO DỊCH
-    // =====================================================
+    // ------------------------------------------
+    // 2.19. HOÀN TẤT GIAO DỊCH THANH TOÁN
+    // ------------------------------------------
 
     await connection.commit();
 
@@ -561,11 +583,12 @@ async function pay(invoiceId, data = {}) {
   }
 }
 
-// =====================================================
-// THANH TOÁN HÓA ĐƠN TỰ ĐỘNG QUA SEPAY
-// =====================================================
+// ==========================================
+// 3. THANH TOÁN HÓA ĐƠN TỰ ĐỘNG QUA SEPAY
+// ==========================================
 
 async function ghiNhanThanhToanSepay(giaoDich = {}) {
+  // 3.1. Lấy và chuẩn hóa dữ liệu giao dịch từ SePay.
   const sepayId = Number(giaoDich.id);
   const soTien = Number(giaoDich.transferAmount);
 
@@ -573,9 +596,11 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
     giaoDich.content || giaoDich.code || ""
   ).toUpperCase();
 
+  // Trích xuất mã hóa đơn theo định dạng HD...
   const khopMa = noiDung.match(/HD\d+/);
   const maHoaDon = khopMa ? khopMa[0] : null;
 
+  // 3.2. Kiểm tra dữ liệu giao dịch.
   if (!Number.isSafeInteger(sepayId) || sepayId <= 0) {
     throw new Error("Mã giao dịch SePay không hợp lệ.");
   }
@@ -600,9 +625,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
   try {
     await connection.beginTransaction();
 
-    // =====================================================
-    // 1. KIỂM TRA GIAO DỊCH ĐÃ CÓ TRONG giao_dich_coc
-    // =====================================================
+    // ------------------------------------------
+    // 3.3. KIỂM TRA GIAO DỊCH SEPAY ĐÃ TỒN TẠI
+    // ------------------------------------------
 
     const [giaoDichCu] = await connection.query(
       `SELECT
@@ -628,9 +653,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       };
     }
 
-    // =====================================================
-    // 2. LƯU GIAO DỊCH SEPAY VÀO BẢNG HIỆN TẠI
-    // =====================================================
+    // ------------------------------------------
+    // 3.4. LƯU GIAO DỊCH SEPAY VÀO CƠ SỞ DỮ LIỆU
+    // ------------------------------------------
 
     const ngayGiaoDichRaw =
       giaoDich.transactionDate ||
@@ -670,7 +695,7 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ]
     );
 
-    // Nếu giao dịch vừa được webhook khác ghi đồng thời
+    // Xử lý trường hợp webhook khác đã ghi giao dịch đồng thời.
     if (insertGiaoDich.affectedRows === 0) {
       const [duplicateRows] = await connection.query(
         `SELECT id, hoa_don_id, ket_qua
@@ -693,9 +718,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
 
     const giaoDichCocId = insertGiaoDich.insertId;
 
-    // =====================================================
-    // HÀM CẬP NHẬT TRẠNG THÁI GIAO DỊCH
-    // =====================================================
+    // ------------------------------------------
+    // 3.5. HÀM CẬP NHẬT TRẠNG THÁI GIAO DỊCH
+    // ------------------------------------------
 
     const capNhatGiaoDich = async (
       ketQua,
@@ -720,7 +745,10 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     };
 
-    // Giao dịch không có mã hóa đơn
+    // ------------------------------------------
+    // 3.6. KIỂM TRA MÃ HÓA ĐƠN TRONG NỘI DUNG
+    // ------------------------------------------
+
     if (!maHoaDon) {
       await capNhatGiaoDich("khong_khop_ma");
 
@@ -735,9 +763,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       };
     }
 
-    // =====================================================
-    // 3. TÌM VÀ KHÓA HÓA ĐƠN
-    // =====================================================
+    // ------------------------------------------
+    // 3.7. TÌM VÀ KHÓA HÓA ĐƠN
+    // ------------------------------------------
 
     const [invoices] = await connection.query(
       `SELECT
@@ -778,9 +806,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
 
     await capNhatGiaoDich("dang_xu_ly", invoiceId);
 
-    // =====================================================
-    // 4. KIỂM TRA GIAO DỊCH ĐÃ GHI VÀO thanh_toan CHƯA
-    // =====================================================
+    // ------------------------------------------
+    // 3.8. KIỂM TRA GIAO DỊCH ĐÃ GHI NHẬN THANH TOÁN
+    // ------------------------------------------
 
     const [giaoDichThanhToanCu] = await connection.query(
       `SELECT id, hoa_don_id
@@ -808,9 +836,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       };
     }
 
-    // =====================================================
-    // 5. KIỂM TRA TRẠNG THÁI HÓA ĐƠN
-    // =====================================================
+    // ------------------------------------------
+    // 3.9. KIỂM TRA TRẠNG THÁI HÓA ĐƠN
+    // ------------------------------------------
 
     if (invoice.trang_thai !== "chua_thanh_toan") {
       await capNhatGiaoDich(
@@ -836,9 +864,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       throw new Error("Tổng tiền hóa đơn không hợp lệ.");
     }
 
-    // =====================================================
-    // 6. KIỂM TRA NHÂN VIÊN GHI NHẬN
-    // =====================================================
+    // ------------------------------------------
+    // 3.10. KIỂM TRA NHÂN VIÊN GHI NHẬN GIAO DỊCH
+    // ------------------------------------------
 
     const [employees] = await connection.query(
       `SELECT id
@@ -855,9 +883,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
-    // =====================================================
-    // 7. LẤY ĐƠN GỌI MÓN
-    // =====================================================
+    // ------------------------------------------
+    // 3.11. LẤY ĐƠN GỌI MÓN
+    // ------------------------------------------
 
     const [orders] = await connection.query(
       `SELECT id, ban_id, dat_ban_id
@@ -881,9 +909,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ? Number(order.dat_ban_id)
       : null;
 
-    // =====================================================
-    // 8. TỔNG TIỀN ĐÃ THANH TOÁN
-    // =====================================================
+    // ------------------------------------------
+    // 3.12. TÍNH TỔNG TIỀN ĐÃ THANH TOÁN
+    // ------------------------------------------
 
     const [payments] = await connection.query(
       `SELECT COALESCE(SUM(so_tien), 0) AS da_thu
@@ -918,9 +946,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       };
     }
 
-    // =====================================================
-    // 9. LẤY VÀ KIỂM TRA ĐƠN ĐẶT BÀN
-    // =====================================================
+    // ------------------------------------------
+    // 3.13. LẤY VÀ KIỂM TRA ĐƠN ĐẶT BÀN
+    // ------------------------------------------
 
     let booking = null;
     let depositUsed = 0;
@@ -987,9 +1015,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
         };
       }
 
-      // =====================================================
-      // KIỂM TRA TIỀN CỌC ĐÃ ĐƯỢC SỬ DỤNG CHƯA
-      // =====================================================
+      // ------------------------------------------
+      // 3.14. KIỂM TRA TIỀN CỌC ĐÃ ĐƯỢC SỬ DỤNG
+      // ------------------------------------------
 
       if (
         booking.trang_thai_coc === "da_thanh_toan" &&
@@ -1048,9 +1076,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       }
     }
 
-    // =====================================================
-    // 10. KIỂM TRA SỐ TIỀN SEPAY
-    // =====================================================
+    // ------------------------------------------
+    // 3.15. KIỂM TRA SỐ TIỀN CHUYỂN KHOẢN
+    // ------------------------------------------
 
     const expectedTransfer = round2(
       Math.max(0, remaining - depositUsed)
@@ -1087,9 +1115,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       };
     }
 
-    // =====================================================
-    // 11. GHI NHẬN TIỀN CỌC ĐÃ THANH TOÁN TRƯỚC ĐÓ
-    // =====================================================
+    // ------------------------------------------
+    // 3.16. GHI NHẬN TIỀN CỌC ĐÃ THANH TOÁN
+    // ------------------------------------------
 
     if (depositUsed > 0 && booking) {
       await connection.query(
@@ -1112,9 +1140,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
-    // =====================================================
-    // 12. GHI NHẬN CHUYỂN KHOẢN SEPAY
-    // =====================================================
+    // ------------------------------------------
+    // 3.17. GHI NHẬN THANH TOÁN QUA SEPAY
+    // ------------------------------------------
 
     await connection.query(
       `INSERT INTO thanh_toan
@@ -1135,9 +1163,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ]
     );
 
-    // =====================================================
-    // 13. CẬP NHẬT HÓA ĐƠN
-    // =====================================================
+    // ------------------------------------------
+    // 3.18. CẬP NHẬT HÓA ĐƠN
+    // ------------------------------------------
 
     await connection.query(
       `UPDATE hoa_don
@@ -1157,19 +1185,19 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       ]
     );
 
-    // =====================================================
-    // 14. GHI NHẬN LƯỢT SỬ DỤNG KHUYẾN MÃI
+    // ------------------------------------------
+    // 3.19. GHI NHẬN LƯỢT SỬ DỤNG KHUYẾN MÃI
     // Chỉ ghi nhận sau khi hóa đơn đã thanh toán.
-    // =====================================================
+    // ------------------------------------------
 
     await ghiNhanLuotKhuyenMai(connection, {
       ...invoice,
       id: invoiceId,
     });
 
-    // =====================================================
-    // 15. ĐÓNG ĐƠN ĐẶT BÀN
-    // =====================================================
+    // ------------------------------------------
+    // 3.20. ĐÓNG ĐƠN ĐẶT BÀN
+    // ------------------------------------------
 
     if (
       booking &&
@@ -1184,9 +1212,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       );
     }
 
-    // =====================================================
-    // 16. ĐÓNG ĐƠN GỌI MÓN
-    // =====================================================
+    // ------------------------------------------
+    // 3.21. ĐÓNG ĐƠN GỌI MÓN
+    // ------------------------------------------
 
     await connection.query(
       `UPDATE don_goi_mon
@@ -1196,9 +1224,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       [invoice.don_goi_mon_id]
     );
 
-    // =====================================================
-    // 17. GIẢI PHÓNG BÀN
-    // =====================================================
+    // ------------------------------------------
+    // 3.22. GIẢI PHÓNG BÀN ĂN
+    // ------------------------------------------
 
     if (tableId) {
       const [openOrders] = await connection.query(
@@ -1221,9 +1249,9 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
       }
     }
 
-    // =====================================================
-    // 18. ĐÁNH DẤU GIAO DỊCH ĐÃ KHỚP
-    // =====================================================
+    // ------------------------------------------
+    // 3.23. ĐÁNH DẤU GIAO DỊCH ĐÃ KHỚP
+    // ------------------------------------------
 
     await capNhatGiaoDich(
       "khop",
@@ -1255,16 +1283,17 @@ async function ghiNhanThanhToanSepay(giaoDich = {}) {
   }
 }
 
-// =====================================================
-// GHI NHẬN LƯỢT SỬ DỤNG KHUYẾN MÃI
+// ==========================================
+// 4. GHI NHẬN LƯỢT SỬ DỤNG KHUYẾN MÃI
 // Chỉ gọi sau khi hóa đơn đã thanh toán thành công.
 // Phải chạy trong cùng transaction thanh toán.
-// =====================================================
+// ==========================================
 
 async function ghiNhanLuotKhuyenMai(connection, invoice) {
   const hoaDonId = Number(invoice?.id);
   const khuyenMaiId = Number(invoice?.khuyen_mai_id);
 
+  // 4.1. Kiểm tra mã hóa đơn và mã khuyến mãi.
   if (!Number.isInteger(hoaDonId) || hoaDonId <= 0) {
     throw new Error(
       "Mã hóa đơn không hợp lệ khi ghi nhận khuyến mãi."
@@ -1275,7 +1304,10 @@ async function ghiNhanLuotKhuyenMai(connection, invoice) {
     return false;
   }
 
-  // Khóa hóa đơn và kiểm tra trạng thái hiện tại.
+  // ------------------------------------------
+  // 4.2. KHÓA HÓA ĐƠN VÀ KIỂM TRA TRẠNG THÁI
+  // ------------------------------------------
+
   const [invoiceRows] = await connection.query(
     `SELECT
         id,
@@ -1307,12 +1339,18 @@ async function ghiNhanLuotKhuyenMai(connection, invoice) {
     throw new Error("Khuyến mãi trên hóa đơn không khớp.");
   }
 
-  // Đã ghi nhận thì không cộng thêm.
+  // ------------------------------------------
+  // 4.3. KIỂM TRA HÓA ĐƠN ĐÃ ĐƯỢC TÍNH LƯỢT CHƯA
+  // ------------------------------------------
+
   if (Number(currentInvoice.khuyen_mai_da_tinh || 0) === 1) {
     return false;
   }
 
-  // Khóa chương trình khuyến mãi.
+  // ------------------------------------------
+  // 4.4. KHÓA VÀ KIỂM TRA CHƯƠNG TRÌNH KHUYẾN MÃI
+  // ------------------------------------------
+
   const [promoRows] = await connection.query(
     `SELECT id
      FROM khuyen_mai
@@ -1326,7 +1364,10 @@ async function ghiNhanLuotKhuyenMai(connection, invoice) {
     throw new Error("Không tìm thấy chương trình khuyến mãi.");
   }
 
-  // Đánh dấu hóa đơn đã tính lượt sử dụng.
+  // ------------------------------------------
+  // 4.5. ĐÁNH DẤU HÓA ĐƠN ĐÃ TÍNH LƯỢT SỬ DỤNG
+  // ------------------------------------------
+
   // COALESCE xử lý cả giá trị NULL.
   const [updateInvoice] = await connection.query(
     `UPDATE hoa_don
@@ -1341,7 +1382,10 @@ async function ghiNhanLuotKhuyenMai(connection, invoice) {
     return false;
   }
 
-  // Tăng lượt sử dụng đúng một lần.
+  // ------------------------------------------
+  // 4.6. TĂNG LƯỢT SỬ DỤNG KHUYẾN MÃI
+  // ------------------------------------------
+
   await connection.query(
     `UPDATE khuyen_mai
      SET da_su_dung = COALESCE(da_su_dung, 0) + 1
@@ -1352,9 +1396,9 @@ async function ghiNhanLuotKhuyenMai(connection, invoice) {
   return true;
 }
 
-// =====================================================
-// EXPORT
-// =====================================================
+// ==========================================
+// 5. XUẤT CÁC HÀM MODEL
+// ==========================================
 
 module.exports = {
   pay,

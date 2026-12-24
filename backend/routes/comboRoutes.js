@@ -1,24 +1,41 @@
-
 const express = require("express");
 const router = express.Router();
+
+// =====================================================
+// 1. IMPORT CONTROLLER
+// =====================================================
+
+// Controller xử lý các chức năng quản lý combo.
 const controller = require("../controllers/comboController");
 
-// Danh sách combo
+// =====================================================
+// 2. API LẤY DANH SÁCH VÀ THÔNG TIN COMBO
+// =====================================================
+
+// 2.1. Lấy danh sách tất cả combo.
 router.get("/", controller.getAll);
 
-// Danh sách món ăn đang bán để chọn vào combo
+// 2.2. Lấy danh sách món ăn đang bán để lựa chọn vào combo.
 router.get("/mon-an", controller.getAvailableDishes);
 
-// Chi tiết combo
+// 2.3. Lấy thông tin chi tiết combo theo ID.
 router.get("/:id", controller.getById);
 
-// Thêm combo
+// =====================================================
+// 3. API QUẢN LÝ COMBO
+// =====================================================
+
+// 3.1. Thêm combo mới.
 router.post("/", controller.create);
 
-// Cập nhật combo
+// 3.2. Cập nhật thông tin combo.
 router.put("/:id", controller.update);
 
-// Xóa combo
+// 3.3. Xóa combo.
 router.delete("/:id", controller.delete);
+
+// =====================================================
+// 4. EXPORT ROUTER
+// =====================================================
 
 module.exports = router;

@@ -318,7 +318,7 @@ const emptyDish = {
 const emptyCategory = {
   ten: "",
   mo_ta: "",
-  trang_thai: "dang_hoat_dong",
+  trang_thai: "hoat_dong",
 };
 
 export default function MonAn() {
@@ -768,7 +768,7 @@ export default function MonAn() {
     setCategoryForm({
       ten: category.ten || "",
       mo_ta: category.mo_ta || "",
-      trang_thai: category.trang_thai || "dang_hoat_dong",
+      trang_thai: category.trang_thai || "hoat_dong",
     });
   }
 
@@ -1729,7 +1729,7 @@ export default function MonAn() {
                     }))
                   }
                 >
-                  <option value="dang_hoat_dong">Đang hoạt động</option>
+                  <option value="hoat_dong">Đang hoạt động</option>
                   <option value="ngung_hoat_dong">Ngừng hoạt động</option>
                 </select>
               </Field>

@@ -1,12 +1,23 @@
+// ======================================================
+// 1. IMPORT MODEL
+// ======================================================
 
 const chatModel = require("../models/chatModel");
 
-// Lấy lịch sử chat
+// ======================================================
+// 2. QUẢN LÝ TIN NHẮN CHAT NỘI BỘ
+// ======================================================
+
+// ------------------------------------------------------
+// 2.1. LẤY LỊCH SỬ TIN NHẮN
+// ------------------------------------------------------
+
 exports.getTinNhan = async (req, res) => {
   try {
     const { beforeId } = req.query;
     const limit = req.query.limit || 50;
 
+    // Lấy danh sách tin nhắn theo giới hạn và ID phân trang
     const tinNhan = await chatModel.getTinNhan(
       limit,
       beforeId || null
@@ -26,12 +37,17 @@ exports.getTinNhan = async (req, res) => {
   }
 };
 
-// Gửi tin nhắn qua API
+// ------------------------------------------------------
+// 2.2. GỬI TIN NHẮN
+// ------------------------------------------------------
+
 exports.guiTinNhan = async (req, res) => {
   try {
+    // Lấy ID nhân viên đang đăng nhập
     const nhanVienId = Number(req.user?.nhan_vien_id);
     const { noi_dung } = req.body;
 
+    // Kiểm tra phiên đăng nhập
     if (!nhanVienId) {
       return res.status(401).json({
         success: false,
@@ -39,6 +55,7 @@ exports.guiTinNhan = async (req, res) => {
       });
     }
 
+    // Lưu tin nhắn vào cơ sở dữ liệu
     const tinNhan = await chatModel.guiTinNhan(
       nhanVienId,
       noi_dung
@@ -59,11 +76,20 @@ exports.guiTinNhan = async (req, res) => {
   }
 };
 
-// Đánh dấu đã đọc
+// ======================================================
+// 3. QUẢN LÝ TRẠNG THÁI ĐỌC TIN NHẮN
+// ======================================================
+
+// ------------------------------------------------------
+// 3.1. ĐÁNH DẤU TIN NHẮN ĐÃ ĐỌC
+// ------------------------------------------------------
+
 exports.danhDauDaDoc = async (req, res) => {
   try {
+    // Lấy ID nhân viên đang đăng nhập
     const nhanVienId = Number(req.user?.nhan_vien_id);
 
+    // Kiểm tra phiên đăng nhập
     if (!nhanVienId) {
       return res.status(401).json({
         success: false,
@@ -71,6 +97,7 @@ exports.danhDauDaDoc = async (req, res) => {
       });
     }
 
+    // Cập nhật trạng thái đã đọc
     await chatModel.danhDauDaDoc(nhanVienId);
 
     return res.json({
@@ -86,11 +113,17 @@ exports.danhDauDaDoc = async (req, res) => {
     });
   }
 };
-// Lấy số tin nhắn chưa đọc
+
+// ------------------------------------------------------
+// 3.2. ĐẾM SỐ TIN NHẮN CHƯA ĐỌC
+// ------------------------------------------------------
+
 exports.demTinNhanChuaDoc = async (req, res) => {
   try {
+    // Lấy ID nhân viên đang đăng nhập
     const nhanVienId = Number(req.user?.nhan_vien_id);
 
+    // Kiểm tra phiên đăng nhập
     if (!nhanVienId) {
       return res.status(401).json({
         success: false,
@@ -98,6 +131,7 @@ exports.demTinNhanChuaDoc = async (req, res) => {
       });
     }
 
+    // Đếm số lượng tin nhắn chưa đọc
     const soLuong =
       await chatModel.demTinNhanChuaDoc(nhanVienId);
 

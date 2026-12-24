@@ -1,8 +1,14 @@
-
 const db = require("../config/database");
 
+// ==========================================
+// 1. MODEL KHU VỰC
+// ==========================================
+
 const KhuVuc = {
-  // Lấy danh sách khu vực
+  // ==========================================
+  // 1.1. LẤY DANH SÁCH KHU VỰC
+  // ==========================================
+
   async getAll() {
     const [rows] = await db.execute(`
       SELECT id, ten, mo_ta, trang_thai
@@ -13,7 +19,10 @@ const KhuVuc = {
     return rows;
   },
 
-  // Lấy khu vực theo ID
+  // ==========================================
+  // 1.2. LẤY KHU VỰC THEO ID
+  // ==========================================
+
   async getById(id) {
     const [rows] = await db.execute(
       `SELECT id, ten, mo_ta, trang_thai
@@ -25,7 +34,10 @@ const KhuVuc = {
     return rows[0] || null;
   },
 
-  // Thêm khu vực
+  // ==========================================
+  // 1.3. THÊM KHU VỰC
+  // ==========================================
+
   async create(data) {
     const { ten, mo_ta } = data;
 
@@ -38,7 +50,10 @@ const KhuVuc = {
     return result.insertId;
   },
 
-  // Cập nhật khu vực
+  // ==========================================
+  // 1.4. CẬP NHẬT KHU VỰC
+  // ==========================================
+
   async update(id, data) {
     const { ten, mo_ta } = data;
 
@@ -52,7 +67,10 @@ const KhuVuc = {
     return result.affectedRows > 0;
   },
 
-  // Xóa khu vực
+  // ==========================================
+  // 1.5. XÓA KHU VỰC
+  // ==========================================
+
   async delete(id) {
     const [result] = await db.execute(
       `DELETE FROM khu_vuc WHERE id = ?`,
@@ -62,5 +80,9 @@ const KhuVuc = {
     return result.affectedRows > 0;
   },
 };
+
+// ==========================================
+// 2. XUẤT MODEL
+// ==========================================
 
 module.exports = KhuVuc;

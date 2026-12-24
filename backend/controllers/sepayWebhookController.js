@@ -1,3 +1,6 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN VÀ MODEL
+// ======================================================
 
 const crypto = require("crypto");
 
@@ -5,14 +8,22 @@ const datBanModel = require("../models/datBanModel");
 const thongBaoModel = require("../models/thongBaoModel");
 const thanhToanModel = require("../models/thanhToanModel");
 
-// =============================================
-// XÁC THỰC API KEY
-// =============================================
+// ======================================================
+// 2. XÁC THỰC API KEY TỪ SEPAY
+// ======================================================
 
 const apiKeyHopLe = (req) => {
+  // --------------------------------------------------
+  // 2.1. Lấy API Key được cấu hình trong môi trường
+  // --------------------------------------------------
+
   const apiKey = process.env.SEPAY_API_KEY || "";
 
   if (!apiKey) return false;
+
+  // --------------------------------------------------
+  // 2.2. Lấy API Key từ Authorization Header
+  // --------------------------------------------------
 
   const header = String(req.headers.authorization || "");
   const tienTo = "Apikey ";
@@ -22,18 +33,30 @@ const apiKeyHopLe = (req) => {
   const nhanDuoc = Buffer.from(header.slice(tienTo.length));
   const mongDoi = Buffer.from(apiKey);
 
+  // --------------------------------------------------
+  // 2.3. So sánh API Key an toàn
+  // --------------------------------------------------
+
   return (
     nhanDuoc.length === mongDoi.length &&
     crypto.timingSafeEqual(nhanDuoc, mongDoi)
   );
 };
 
-// =============================================
-// THÔNG BÁO TIỀN CỌC
-// =============================================
+// ======================================================
+// 3. GỬI THÔNG BÁO KẾT QUẢ THANH TOÁN TIỀN CỌC
+// ======================================================
 
 const guiThongBao = async (ketQua) => {
+  // --------------------------------------------------
+  // 3.1. Định dạng số tiền giao dịch
+  // --------------------------------------------------
+
   const tien = Number(ketQua.soTien).toLocaleString("vi-VN");
+
+  // --------------------------------------------------
+  // 3.2. Xây dựng nội dung theo kết quả đối soát
+  // --------------------------------------------------
 
   const noiDungTheoKetQua = {
     khop: `Đã nhận cọc ${tien} ₫ cho đơn ${ketQua.maDatBan}. Có thể xác nhận đặt bàn.`,
@@ -51,7 +74,12 @@ const guiThongBao = async (ketQua) => {
 
   const noiDung = noiDungTheoKetQua[ketQua.ketQua];
 
+  // Không gửi thông báo nếu không có nội dung tương ứng.
   if (!noiDung) return;
+
+  // --------------------------------------------------
+  // 3.3. Tạo thông báo trong hệ thống
+  // --------------------------------------------------
 
   try {
     await thongBaoModel.createIfEnabled({
@@ -74,19 +102,31 @@ const guiThongBao = async (ketQua) => {
   }
 };
 
-// =============================================
-// PHÂN LOẠI MÃ CHUYỂN KHOẢN
-// =============================================
+// ======================================================
+// 4. PHÂN LOẠI GIAO DỊCH THEO NỘI DUNG CHUYỂN KHOẢN
+// ======================================================
 
 const phanLoaiGiaoDich = (giaoDich) => {
+  // --------------------------------------------------
+  // 4.1. Chuẩn hóa nội dung và mã giao dịch
+  // --------------------------------------------------
+
   const noiDung = `${giaoDich.code || ""} ${
     giaoDich.content || ""
   }`
     .toUpperCase()
     .replace(/\s+/g, "");
 
+  // --------------------------------------------------
+  // 4.2. Tìm mã đặt bàn và mã hóa đơn
+  // --------------------------------------------------
+
   const maDatBan = noiDung.match(/DB\d{13}/);
   const maHoaDon = noiDung.match(/HD\d+/);
+
+  // --------------------------------------------------
+  // 4.3. Xác định loại giao dịch
+  // --------------------------------------------------
 
   if (maDatBan) {
     return {
@@ -102,17 +142,22 @@ const phanLoaiGiaoDich = (giaoDich) => {
     };
   }
 
+  // Không tìm thấy mã đặt bàn hoặc mã hóa đơn.
   return {
     loai: "khong_xac_dinh",
     ma: null,
   };
 };
 
-// =============================================
-// NHẬN WEBHOOK TỪ SEPAY
-// =============================================
+// ======================================================
+// 5. TIẾP NHẬN VÀ XỬ LÝ WEBHOOK TỪ SEPAY
+// ======================================================
 
 const nhanWebhookSepay = async (req, res) => {
+  // --------------------------------------------------
+  // 5.1. Ghi nhận thông tin cơ bản của webhook
+  // --------------------------------------------------
+
   console.log(
     "[SePay webhook] Nhận request:",
     JSON.stringify({
@@ -125,7 +170,10 @@ const nhanWebhookSepay = async (req, res) => {
     })
   );
 
-  // Kiểm tra cấu hình API Key.
+  // --------------------------------------------------
+  // 5.2. Kiểm tra cấu hình API Key
+  // --------------------------------------------------
+
   if (!process.env.SEPAY_API_KEY) {
     console.error("Thiếu SEPAY_API_KEY trong .env.");
 
@@ -135,7 +183,10 @@ const nhanWebhookSepay = async (req, res) => {
     });
   }
 
-  // Xác thực request.
+  // --------------------------------------------------
+  // 5.3. Xác thực request từ SePay
+  // --------------------------------------------------
+
   if (!apiKeyHopLe(req)) {
     console.error("[SePay webhook] API Key không hợp lệ.");
 
@@ -144,6 +195,10 @@ const nhanWebhookSepay = async (req, res) => {
       message: "Unauthorized",
     });
   }
+
+  // --------------------------------------------------
+  // 5.4. Lấy dữ liệu giao dịch
+  // --------------------------------------------------
 
   const giaoDich = req.body || {};
 
@@ -154,6 +209,10 @@ const nhanWebhookSepay = async (req, res) => {
       message: "Bỏ qua giao dịch không phải tiền vào.",
     });
   }
+
+  // --------------------------------------------------
+  // 5.5. Kiểm tra ID và số tiền giao dịch
+  // --------------------------------------------------
 
   const id = Number(giaoDich.id);
   const soTien = Number(giaoDich.transferAmount);
@@ -172,6 +231,10 @@ const nhanWebhookSepay = async (req, res) => {
   }
 
   try {
+    // --------------------------------------------------
+    // 5.6. Phân loại giao dịch theo mã chuyển khoản
+    // --------------------------------------------------
+
     const phanLoai = phanLoaiGiaoDich(giaoDich);
 
     console.log(
@@ -180,13 +243,17 @@ const nhanWebhookSepay = async (req, res) => {
       phanLoai.ma || ""
     );
 
-    // =========================================
-    // 1. THANH TOÁN TIỀN CỌC ĐẶT BÀN: DB...
-    // =========================================
+    // ==================================================
+    // 6. XỬ LÝ THANH TOÁN TIỀN CỌC ĐẶT BÀN
+    // ==================================================
 
     if (phanLoai.loai === "dat_ban") {
+      // 6.1. Ghi nhận và đối soát giao dịch tiền cọc.
+
       const ketQua =
         await datBanModel.ghiNhanThanhToanCoc(giaoDich);
+
+      // 6.2. Ghi log kết quả xử lý.
 
       console.log(
         "[SePay webhook] Kết quả đặt cọc:",
@@ -196,9 +263,13 @@ const nhanWebhookSepay = async (req, res) => {
         ketQua.maDatBan || ""
       );
 
+      // 6.3. Gửi thông báo nếu giao dịch chưa được xử lý trước đó.
+
       if (!ketQua.trung) {
         await guiThongBao(ketQua);
       }
+
+      // 6.4. Phản hồi SePay.
 
       return res.status(200).json({
         success: true,
@@ -206,15 +277,19 @@ const nhanWebhookSepay = async (req, res) => {
       });
     }
 
-    // =========================================
-    // 2. THANH TOÁN HÓA ĐƠN: HD...
-    // =========================================
+    // ==================================================
+    // 7. XỬ LÝ THANH TOÁN HÓA ĐƠN
+    // ==================================================
 
     if (phanLoai.loai === "hoa_don") {
+      // 7.1. Ghi nhận giao dịch thanh toán hóa đơn.
+
       const ketQua =
         await thanhToanModel.ghiNhanThanhToanSepay(
           giaoDich
         );
+
+      // 7.2. Ghi log kết quả xử lý.
 
       console.log(
         "[SePay webhook] Kết quả thanh toán hóa đơn:",
@@ -225,6 +300,8 @@ const nhanWebhookSepay = async (req, res) => {
         ketQua.sepayId || id
       );
 
+      // 7.3. Phản hồi SePay.
+
       return res.status(200).json({
         success: true,
         message: ketQua.trung
@@ -233,9 +310,11 @@ const nhanWebhookSepay = async (req, res) => {
       });
     }
 
-    // =========================================
-    // 3. KHÔNG CÓ MÃ ĐẶT BÀN / HÓA ĐƠN
-    // =========================================
+    // ==================================================
+    // 8. XỬ LÝ GIAO DỊCH KHÔNG XÁC ĐỊNH
+    // ==================================================
+
+    // Không tìm thấy mã đặt bàn hoặc mã hóa đơn.
 
     console.warn(
       "[SePay webhook] Không tìm thấy mã DB hoặc HD.",
@@ -249,23 +328,33 @@ const nhanWebhookSepay = async (req, res) => {
     // Không đưa giao dịch không xác định vào hàm xử lý cọc.
     // Trả 200 để tránh SePay gửi lại vô hạn.
     // Giao dịch này cần được kiểm tra thủ công.
+
     return res.status(200).json({
       success: true,
       message: "Giao dịch chưa xác định được hóa đơn hoặc đặt bàn.",
     });
   } catch (error) {
+    // ==================================================
+    // 9. XỬ LÝ LỖI TRONG QUÁ TRÌNH TIẾP NHẬN WEBHOOK
+    // ==================================================
+
     console.error(
       "[SePay webhook] Lỗi xử lý giao dịch:",
       error
     );
 
     // Trả 500 để SePay có thể gửi lại webhook.
+
     return res.status(500).json({
       success: false,
       message: "Lỗi xử lý giao dịch.",
     });
   }
 };
+
+// ======================================================
+// 10. EXPORT CONTROLLER
+// ======================================================
 
 module.exports = {
   nhanWebhookSepay,

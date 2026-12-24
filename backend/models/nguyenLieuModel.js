@@ -1,20 +1,27 @@
+const db = require("../config/database");
 
-const db = require('../config/database');
+// ==========================================
+// 1. LẤY DANH SÁCH NGUYÊN LIỆU
+// ==========================================
 
-// Lấy danh sách nguyên liệu
+// Lấy danh sách nguyên liệu đang hoạt động, có thể lọc nguyên liệu sắp hết.
 exports.all = async ({ sapHet } = {}) => {
   const [rows] = await db.query(
     `SELECT *
      FROM nguyen_lieu
      WHERE trang_thai = 'hoat_dong'
-     ${sapHet ? 'AND so_luong_ton <= ton_toi_thieu' : ''}
+     ${sapHet ? "AND so_luong_ton <= ton_toi_thieu" : ""}
      ORDER BY ten`
   );
 
   return rows;
 };
 
-// Lấy nguyên liệu theo ID
+// ==========================================
+// 2. LẤY CHI TIẾT NGUYÊN LIỆU
+// ==========================================
+
+// Lấy thông tin nguyên liệu theo ID.
 exports.get = async (id) => {
   const [rows] = await db.query(
     `SELECT *
@@ -26,7 +33,11 @@ exports.get = async (id) => {
   return rows[0];
 };
 
-// Thêm nguyên liệu
+// ==========================================
+// 3. THÊM NGUYÊN LIỆU
+// ==========================================
+
+// Tạo nguyên liệu mới với thông tin cơ bản và mức tồn tối thiểu.
 exports.create = async ({
   ten,
   don_vi,
@@ -48,8 +59,12 @@ exports.create = async ({
   return exports.get(result.insertId);
 };
 
-// Cập nhật nguyên liệu
+// ==========================================
+// 4. CẬP NHẬT NGUYÊN LIỆU
 // Không cho sửa số lượng tồn và giá nhập trực tiếp.
+// ==========================================
+
+// Cập nhật thông tin cơ bản của nguyên liệu.
 exports.update = async (id, {
   ten,
   don_vi,
@@ -73,6 +88,7 @@ exports.update = async (id, {
     ]
   );
 
+  // Kiểm tra nguyên liệu có tồn tại nếu không có bản ghi nào được cập nhật.
   if (result.affectedRows === 0) {
     const existing = await exports.get(id);
 
@@ -86,7 +102,11 @@ exports.update = async (id, {
   return exports.get(id);
 };
 
-// Ngừng sử dụng nguyên liệu
+// ==========================================
+// 5. NGỪNG SỬ DỤNG NGUYÊN LIỆU
+// ==========================================
+
+// Chuyển trạng thái nguyên liệu sang ngừng hoạt động.
 exports.deactivate = async (id) => {
   const [result] = await db.query(
     `UPDATE nguyen_lieu
@@ -98,7 +118,11 @@ exports.deactivate = async (id) => {
   return result.affectedRows > 0;
 };
 
-// Lấy tình trạng hạn sử dụng theo từng lô nhập kho
+// ==========================================
+// 6. THEO DÕI HẠN SỬ DỤNG NGUYÊN LIỆU
+// Theo dõi số lượng còn lại theo từng lô nhập kho.
+// ==========================================
+
 exports.getTinhTrangHanSuDung = async () => {
   const [rows] = await db.query(`
     SELECT
@@ -129,6 +153,11 @@ exports.getTinhTrangHanSuDung = async () => {
   return rows;
 };
 
+// ==========================================
+// 7. THỐNG KÊ TIÊU THỤ NGUYÊN LIỆU
+// Thống kê lượng xuất chế biến trong 7 và 30 ngày.
+// ==========================================
+
 /**
  * Thống kê lượng nguyên liệu xuất chế biến trong 7 và 30 ngày.
  *
@@ -142,6 +171,7 @@ exports.getTieuThuNguyenLieu = async ({
   tuNgay30,
   denNgay,
 }) => {
+  // Kiểm tra các mốc thời gian thống kê.
   if (!tuNgay7 || !tuNgay30 || !denNgay) {
     throw new Error("Thiếu khoảng ngày thống kê tiêu thụ nguyên liệu.");
   }
@@ -155,6 +185,7 @@ exports.getTieuThuNguyenLieu = async ({
         nl.so_luong_ton,
         nl.ton_toi_thieu,
 
+        -- Tổng lượng xuất chế biến trong 7 ngày.
         COALESCE(
           SUM(
             CASE
@@ -166,11 +197,13 @@ exports.getTieuThuNguyenLieu = async ({
           0
         ) AS xuat_7_ngay,
 
+        -- Tổng lượng xuất chế biến trong 30 ngày.
         COALESCE(
           SUM(ctx.so_luong),
           0
         ) AS xuat_30_ngay,
 
+        -- Số ngày có phát sinh xuất kho chế biến.
         COUNT(
           DISTINCT DATE(px.ngay_xuat)
         ) AS so_ngay_co_xuat

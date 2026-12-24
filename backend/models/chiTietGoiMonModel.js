@@ -1,12 +1,16 @@
-
+// =====================================================
+// 1. IMPORT
+// =====================================================
 const db = require("../config/database");
 const hoaDonModel = require("./hoaDonModel");
 const { genCode } = require("../utils/helpers");
 const thongBaoModel = require("./thongBaoModel");
 
 // =====================================================
-// THÊM MÓN VÀO ĐƠN
+// 2. THÊM, SỬA VÀ XÓA MÓN TRONG ĐƠN GỌI MÓN
 // =====================================================
+
+// 2.1. Thêm món ăn vào đơn
 async function addItem(orderId, data) {
   if (data?.chi_tiet_dat_ban_id) {
     return addPreorderDishToOrder(orderId, data);
@@ -52,9 +56,7 @@ async function addItem(orderId, data) {
   return result.insertId;
 }
 
-// =====================================================
-// CẬP NHẬT MÓN
-// =====================================================
+// 2.2. Cập nhật số lượng món trong đơn
 async function updateItem(id, data) {
   const [items] = await db.query(
     `SELECT ct.*, d.trang_thai AS trang_thai_don
@@ -97,9 +99,7 @@ async function updateItem(id, data) {
   return { id, so_luong };
 }
 
-// =====================================================
-// XÓA MÓN
-// =====================================================
+// 2.3. Xóa món chưa gửi bếp khỏi đơn
 async function deleteItem(id) {
   const [items] = await db.query(
     `SELECT ct.*, d.trang_thai AS trang_thai_don
@@ -130,8 +130,10 @@ async function deleteItem(id) {
 }
 
 // =====================================================
-// GỬI MÓN XUỐNG BẾP
+// 3. XỬ LÝ GỬI MÓN VÀ QUẢN LÝ CHẾ BIẾN TẠI BẾP
 // =====================================================
+
+// 3.1. Gửi các món mới xuống bếp
 async function sendToKitchen(orderId, nguoiLapId = null) {
   const [items] = await db.query(
     `SELECT ct.id
@@ -172,12 +174,7 @@ async function sendToKitchen(orderId, nguoiLapId = null) {
   return items.length;
 }
 
-// =====================================================
-// CẬP NHẬT TRẠNG THÁI MÓN BẾP
-// TỰ ĐỘNG TRỪ NGUYÊN LIỆU VÀ TẠO THÔNG BÁO
-// =====================================================
-
-
+// 3.2. Cập nhật trạng thái chế biến và tự động xuất nguyên liệu
 async function updateKitchenStatus(
   id,
   trang_thai,
@@ -201,6 +198,7 @@ async function updateKitchenStatus(
   try {
     await conn.beginTransaction();
 
+    // Lấy thông tin món và khóa dòng dữ liệu để xử lý đồng thời.
     const [items] = await conn.query(
       `SELECT
           ct.id,
@@ -235,6 +233,7 @@ async function updateKitchenStatus(
       return true;
     }
 
+    // Xác định thời điểm bắt đầu chế biến.
     const batDauCheBien =
       trang_thai === "dang_che_bien" &&
       (
@@ -246,6 +245,7 @@ async function updateKitchenStatus(
       );
 
     if (batDauCheBien) {
+      // Kiểm tra nhân viên bếp đang đăng nhập.
       if (
         !Number.isInteger(Number(nhan_vien_id)) ||
         Number(nhan_vien_id) < 1
@@ -277,6 +277,7 @@ async function updateKitchenStatus(
       );
 
       if (!existing.length) {
+        // Lấy định mức nguyên liệu của món ăn.
         const [dinhMuc] = await conn.query(
           `SELECT
               dm.nguyen_lieu_id,
@@ -302,7 +303,7 @@ async function updateKitchenStatus(
           throw new Error("Số lượng món không hợp lệ.");
         }
 
-        // Gộp nguyên liệu trùng nhau.
+        // Gộp các nguyên liệu trùng nhau trong định mức.
         const nguyenLieuMap = new Map();
 
         for (const dm of dinhMuc) {
@@ -342,13 +343,14 @@ async function updateKitchenStatus(
           }
         }
 
+        // Sắp xếp nguyên liệu theo ID để khóa theo thứ tự cố định.
         const nguyenLieuXuat = [...nguyenLieuMap.values()].sort(
           (a, b) => a.nguyen_lieu_id - b.nguyen_lieu_id
         );
 
         const tonKhoTruoc = new Map();
 
-        // Khóa nguyên liệu theo thứ tự ID để hạn chế deadlock.
+        // Kiểm tra và khóa từng nguyên liệu trước khi xuất kho.
         for (const nl of nguyenLieuXuat) {
           const [rows] = await conn.query(
             `SELECT
@@ -389,7 +391,7 @@ async function updateKitchenStatus(
           });
         }
 
-        // Tạo phiếu xuất chế biến.
+        // Tạo phiếu xuất kho phục vụ chế biến.
         const [header] = await conn.query(
           `INSERT INTO phieu_xuat_kho
            (
@@ -411,7 +413,7 @@ async function updateKitchenStatus(
         const phieuXuatId = header.insertId;
         const chiTietXuat = [];
 
-        // Phân bổ nguyên liệu theo FEFO.
+        // Phân bổ nguyên liệu theo FEFO: ưu tiên lô hết hạn trước.
         for (const nl of nguyenLieuXuat) {
           let canXuat = Number(nl.so_luong);
 
@@ -463,6 +465,7 @@ async function updateKitchenStatus(
           }
         }
 
+        // Ghi chi tiết phiếu xuất theo từng lô nhập.
         if (chiTietXuat.length) {
           await conn.query(
             `INSERT INTO chi_tiet_phieu_xuat
@@ -477,7 +480,7 @@ async function updateKitchenStatus(
           );
         }
 
-        // Kiểm tra tồn kho sau khi trigger cập nhật.
+        // Kiểm tra tồn kho sau khi trigger cập nhật số lượng.
         for (const nl of nguyenLieuXuat) {
           const [rows] = await conn.query(
             `SELECT
@@ -498,6 +501,7 @@ async function updateKitchenStatus(
           const tonSau = Number(sau.so_luong_ton);
           const tonToiThieu = Number(sau.ton_toi_thieu);
 
+          // Ghi nhận nguyên liệu vừa chạm ngưỡng tồn tối thiểu.
           if (
             truoc &&
             truoc.ton_truoc > tonToiThieu &&
@@ -515,7 +519,7 @@ async function updateKitchenStatus(
       }
     }
 
-    // Chỉ gán đầu bếp lần đầu bắt đầu chế biến.
+    // Cập nhật trạng thái và thông tin đầu bếp.
     if (batDauCheBien) {
       await conn.query(
         `UPDATE chi_tiet_goi_mon
@@ -551,6 +555,7 @@ async function updateKitchenStatus(
 
     await conn.commit();
 
+    // Tạo thông báo sau khi giao dịch xuất kho đã commit.
     for (const nl of danhSachCanhBao) {
       try {
         await thongBaoModel.createIfEnabled({
@@ -578,10 +583,11 @@ async function updateKitchenStatus(
   }
 }
 
+// =====================================================
+// 4. QUẢN LÝ COMBO TRONG ĐƠN GỌI MÓN
+// =====================================================
 
-// =====================================================
-// THÊM COMBO VÀO ĐƠN
-// =====================================================
+// 4.1. Thêm combo vào đơn
 async function addCombo(orderId, data) {
   if (data?.chi_tiet_dat_ban_id) {
     return addPreorderComboToOrder(orderId, data);
@@ -646,7 +652,7 @@ async function addCombo(orderId, data) {
       );
     }
 
-    // Dòng đầu mang giá combo, các dòng sau giá 0.
+    // Dòng đầu tiên mang giá combo, các dòng còn lại có giá 0.
     for (let i = 0; i < items.length; i++) {
       await conn.query(
         `INSERT INTO chi_tiet_goi_mon
@@ -683,9 +689,10 @@ async function addCombo(orderId, data) {
 }
 
 // =====================================================
-// LẤY DANH SÁCH MÓN CHO BẾP
+// 5. LẤY DANH SÁCH MÓN CHO MÀN HÌNH BẾP
 // =====================================================
 
+// 5.1. Lấy các món đang chờ, đang chế biến và đã hoàn thành
 async function getKitchenItems() {
   const [rows] = await db.query(`
     SELECT
@@ -761,9 +768,10 @@ async function getKitchenItems() {
 }
 
 // =====================================================
-// CẬP NHẬT GHI CHÚ ĐƠN HÀNG
-// GHI CHÚ ĐƯỢC LƯU TRONG BẢNG don_goi_mon
+// 6. CẬP NHẬT GHI CHÚ ĐƠN HÀNG
 // =====================================================
+
+// 6.1. Cập nhật ghi chú của đơn gọi món
 async function updateOrderNote(orderId, ghi_chu) {
   const [orders] = await db.query(
     `SELECT id, trang_thai
@@ -798,8 +806,9 @@ async function updateOrderNote(orderId, ghi_chu) {
 }
 
 // =====================================================
-// TRẠNG THÁI ĐẶT TRƯỚC
+// 7. HẰNG SỐ TRẠNG THÁI MÓN ĐẶT TRƯỚC
 // =====================================================
+
 const TRANG_THAI_DAT_TRUOC = {
   CHO: "cho_che_bien",
   DANG: "dang_che_bien",
@@ -810,8 +819,10 @@ const TRANG_THAI_DAT_TRUOC = {
 };
 
 // =====================================================
-// LẤY ĐỊNH MỨC NGUYÊN LIỆU CHO MÓN ĐẶT TRƯỚC
+// 8. XỬ LÝ ĐỊNH MỨC NGUYÊN LIỆU CHO MÓN ĐẶT TRƯỚC
 // =====================================================
+
+// 8.1. Lấy định mức nguyên liệu của món ăn hoặc combo
 async function layDinhMucDatTruoc(conn, item) {
   const soPhan = Number(item.so_luong);
 
@@ -821,6 +832,7 @@ async function layDinhMucDatTruoc(conn, item) {
 
   let rows = [];
 
+  // Trường hợp đặt trước món ăn riêng lẻ.
   if (item.mon_an_id) {
     const [recipe] = await conn.query(
       `SELECT
@@ -854,7 +866,10 @@ async function layDinhMucDatTruoc(conn, item) {
       ),
       nguyen_lieu_ten: r.nguyen_lieu_ten,
     }));
-  } else if (item.combo_id) {
+  }
+
+  // Trường hợp đặt trước combo.
+  else if (item.combo_id) {
     const [components] = await conn.query(
       `SELECT cc.mon_an_id, cc.so_luong, m.ten
        FROM chi_tiet_combo cc
@@ -869,6 +884,7 @@ async function layDinhMucDatTruoc(conn, item) {
       );
     }
 
+    // Kiểm tra các món thành phần đã có định mức nguyên liệu chưa.
     const [missing] = await conn.query(
       `SELECT m.ten
        FROM chi_tiet_combo cc
@@ -889,6 +905,7 @@ async function layDinhMucDatTruoc(conn, item) {
       );
     }
 
+    // Tổng hợp định mức nguyên liệu từ tất cả món trong combo.
     const [recipe] = await conn.query(
       `SELECT
           dm.nguyen_lieu_id,
@@ -927,7 +944,7 @@ async function layDinhMucDatTruoc(conn, item) {
     );
   }
 
-  // Chặn định mức 0/âm/không phải số.
+  // Kiểm tra định mức phải là số dương hợp lệ.
   for (const row of rows) {
     if (
       !Number.isFinite(row.so_luong) ||
@@ -939,7 +956,7 @@ async function layDinhMucDatTruoc(conn, item) {
     }
   }
 
-  // Gộp nguyên liệu trùng nhau.
+  // Gộp các nguyên liệu trùng nhau.
   const map = new Map();
 
   for (const row of rows) {
@@ -961,13 +978,11 @@ async function layDinhMucDatTruoc(conn, item) {
 }
 
 // =====================================================
-// TẠO PHIẾU XUẤT CHO MÓN ĐẶT TRƯỚC
-// =====================================================
-
-// =====================================================
-// TẠO PHIẾU XUẤT CHO MÓN ĐẶT TRƯỚC
+// 9. TẠO PHIẾU XUẤT KHO CHO MÓN ĐẶT TRƯỚC
 // TỰ ĐỘNG PHÂN BỔ LÔ THEO FEFO
 // =====================================================
+
+// 9.1. Tạo phiếu xuất và phân bổ nguyên liệu theo lô nhập
 async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
   if (
     !Number.isInteger(Number(nhanVienId)) ||
@@ -1000,7 +1015,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
   const tonTruoc = new Map();
   const loTheoNguyenLieu = new Map();
 
-  // 1. Khóa nguyên liệu và kiểm tra tồn kho.
+  // 9.1.1. Khóa nguyên liệu và kiểm tra tồn kho.
   for (const nl of nguyenLieuXuat) {
     const [rows] = await conn.query(
       `SELECT
@@ -1043,7 +1058,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
       min: Number(nguyenLieu.ton_toi_thieu),
     });
 
-    // 2. Lấy và khóa các lô còn hàng, ưu tiên hạn gần nhất.
+    // 9.1.2. Lấy và khóa các lô còn hàng, ưu tiên hạn gần nhất.
     const [lots] = await conn.query(
       `SELECT
           id,
@@ -1073,7 +1088,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
     );
   }
 
-  // 3. Tạo phiếu xuất.
+  // 9.1.3. Tạo phiếu xuất kho.
   const [header] = await conn.query(
     `INSERT INTO phieu_xuat_kho
       (
@@ -1094,7 +1109,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
 
   const phieuXuatId = header.insertId;
 
-  // 4. Phân bổ số lượng xuất vào từng lô.
+  // 9.1.4. Phân bổ số lượng xuất vào từng lô.
   // Mỗi dòng lưu chi_tiet_nhap_id để truy xuất mã lô.
   const chiTietXuat = [];
 
@@ -1134,7 +1149,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
     }
   }
 
-  // 5. Ghi chi tiết xuất kèm ID lô nhập.
+  // 9.1.5. Ghi chi tiết xuất kèm ID lô nhập.
   // Trigger trg_ct_xuat_sau_them tự trừ tồn kho và số lượng còn của lô.
   if (chiTietXuat.length) {
     await conn.query(
@@ -1150,7 +1165,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
     );
   }
 
-  // 6. Đọc tồn kho sau khi trigger đã cập nhật.
+  // 9.1.6. Đọc tồn kho sau khi trigger đã cập nhật.
   const warnings = [];
 
   for (const nl of nguyenLieuXuat) {
@@ -1173,6 +1188,7 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
     const stockAfter = Number(after.so_luong_ton);
     const minimum = Number(after.ton_toi_thieu);
 
+    // Ghi nhận nguyên liệu vừa chạm ngưỡng tồn tối thiểu.
     if (
       before &&
       before.ton > minimum &&
@@ -1191,10 +1207,11 @@ async function taoPhieuXuatDatTruoc(conn, item, nhanVienId) {
   return warnings;
 }
 
+// =====================================================
+// 10. LẤY DANH SÁCH MÓN ĐẶT TRƯỚC CHO MÀN HÌNH BẾP
+// =====================================================
 
-// =====================================================
-// LẤY DANH SÁCH MÓN ĐẶT TRƯỚC CHO BẾP
-// =====================================================
+// 10.1. Lấy danh sách đặt bàn và nhóm các món theo đơn
 async function getBookingKitchenItems() {
   const [rows] = await db.query(
     `SELECT
@@ -1246,6 +1263,7 @@ async function getBookingKitchenItems() {
      ORDER BY d.thoi_gian_dat ASC, ct.id ASC`
   );
 
+  // Nhóm các món theo mã đặt bàn.
   const map = new Map();
 
   for (const row of rows) {
@@ -1267,6 +1285,7 @@ async function getBookingKitchenItems() {
       });
     }
 
+    // Thêm món vào danh sách chi tiết của đơn đặt bàn.
     map.get(bookingId).chi_tiet.push({
       id: Number(row.chi_tiet_dat_ban_id),
       chi_tiet_dat_ban_id: Number(row.chi_tiet_dat_ban_id),
@@ -1285,9 +1304,10 @@ async function getBookingKitchenItems() {
 }
 
 // =====================================================
-// CẬP NHẬT TRẠNG THÁI MÓN ĐẶT TRƯỚC
+// 11. CẬP NHẬT TRẠNG THÁI MÓN ĐẶT TRƯỚC TẠI BẾP
 // =====================================================
 
+// 11.1. Cập nhật trạng thái và xử lý xuất nguyên liệu
 async function updateBookingKitchenStatus(
   id,
   trangThai,
@@ -1311,6 +1331,7 @@ async function updateBookingKitchenStatus(
   try {
     await conn.beginTransaction();
 
+    // Lấy thông tin món đặt trước và khóa dòng dữ liệu.
     const [rows] = await conn.query(
       `SELECT
           ct.*,
@@ -1328,6 +1349,7 @@ async function updateBookingKitchenStatus(
 
     const item = rows[0];
 
+    // Chỉ xử lý món thuộc đơn đặt bàn đã được xác nhận.
     if (
       !["da_xac_nhan", "hoan_thanh"].includes(
         item.trang_thai_dat_ban
@@ -1354,7 +1376,7 @@ async function updateBookingKitchenStatus(
       throw new Error("Món đặt trước đã bị hủy.");
     }
 
-    // BẮT ĐẦU CHẾ BIẾN
+    // 11.1.1. Bắt đầu chế biến món đặt trước.
     if (trangThai === TRANG_THAI_DAT_TRUOC.DANG) {
       const employeeId = Number(nhanVienId);
 
@@ -1393,7 +1415,7 @@ async function updateBookingKitchenStatus(
         );
       }
 
-      // Phiếu xuất kho chỉ được tạo một lần.
+      // Tạo phiếu xuất kho nếu chưa tồn tại.
       warnings = await taoPhieuXuatDatTruoc(
         conn,
         item,
@@ -1415,7 +1437,7 @@ async function updateBookingKitchenStatus(
       );
     }
 
-    // HOÀN THÀNH CHẾ BIẾN
+    // 11.1.2. Hoàn thành chế biến.
     else if (trangThai === TRANG_THAI_DAT_TRUOC.XONG) {
       if (
         item.trang_thai ===
@@ -1452,7 +1474,7 @@ async function updateBookingKitchenStatus(
       );
     }
 
-    // XÁC NHẬN ĐÃ PHỤC VỤ
+    // 11.1.3. Xác nhận món đã được phục vụ.
     else if (
       trangThai === TRANG_THAI_DAT_TRUOC.DA_PHUC_VU
     ) {
@@ -1488,7 +1510,7 @@ async function updateBookingKitchenStatus(
 
     await conn.commit();
 
-    // Thông báo được tạo sau commit.
+    // Tạo thông báo sau khi giao dịch đã commit.
     for (const nl of warnings) {
       try {
         await thongBaoModel.createIfEnabled({
@@ -1520,8 +1542,10 @@ async function updateBookingKitchenStatus(
 }
 
 // =====================================================
-// CHUẨN BỊ DỮ LIỆU MÓN ĐẶT TRƯỚC ĐỂ CHUYỂN VÀO ĐƠN
+// 12. CHUẨN BỊ DỮ LIỆU MÓN ĐẶT TRƯỚC ĐỂ CHUYỂN VÀO ĐƠN
 // =====================================================
+
+// 12.1. Kiểm tra và lấy thông tin nguồn đặt trước
 async function layNguonDatTruocDeChuyen(
   conn,
   orderId,
@@ -1561,6 +1585,7 @@ async function layNguonDatTruocDeChuyen(
 
   const source = items[0];
 
+  // Kiểm tra đơn gọi món có thuộc đúng đơn đặt bàn hay không.
   if (
     Number(orders[0].dat_ban_id) !==
     Number(source.dat_ban_id)
@@ -1570,6 +1595,7 @@ async function layNguonDatTruocDeChuyen(
     );
   }
 
+  // Kiểm tra trạng thái đơn đặt bàn.
   if (
     !["da_xac_nhan", "hoan_thanh"].includes(
       source.trang_thai_dat_ban
@@ -1580,6 +1606,7 @@ async function layNguonDatTruocDeChuyen(
     );
   }
 
+  // Không cho phép chuyển món đã hủy hoặc đã chuyển trước đó.
   if (
     [
       TRANG_THAI_DAT_TRUOC.DA_HUY,
@@ -1591,6 +1618,7 @@ async function layNguonDatTruocDeChuyen(
     );
   }
 
+  // Kiểm tra món đã được liên kết với đơn gọi món chưa.
   const [linked] = await conn.query(
     `SELECT id
      FROM chi_tiet_goi_mon
@@ -1605,6 +1633,7 @@ async function layNguonDatTruocDeChuyen(
     );
   }
 
+  // Kiểm tra phiếu xuất kho để xác định trạng thái cần chuyển.
   const [issues] = await conn.query(
     `SELECT id
      FROM phieu_xuat_kho
@@ -1644,8 +1673,10 @@ async function layNguonDatTruocDeChuyen(
 }
 
 // =====================================================
-// THÊM MÓN ĐẶT TRƯỚC VÀO ĐƠN GỌI MÓN
+// 13. CHUYỂN MÓN ĐẶT TRƯỚC VÀO ĐƠN GỌI MÓN
 // =====================================================
+
+// 13.1. Thêm món ăn đặt trước vào đơn gọi món
 async function addPreorderDishToOrder(orderId, data) {
   const conn = await db.getConnection();
 
@@ -1692,6 +1723,7 @@ async function addPreorderDishToOrder(orderId, data) {
       ]
     );
 
+    // Chuyển trạng thái món đặt trước sau khi thêm vào đơn gọi món.
     if (
       !String(source.trang_thai || "").trim() ||
       source.trang_thai === TRANG_THAI_DAT_TRUOC.CHO
@@ -1715,9 +1747,7 @@ async function addPreorderDishToOrder(orderId, data) {
   }
 }
 
-// =====================================================
-// THÊM COMBO ĐẶT TRƯỚC VÀO ĐƠN GỌI MÓN
-// =====================================================
+// 13.2. Thêm combo đặt trước vào đơn gọi món
 async function addPreorderComboToOrder(orderId, data) {
   const conn = await db.getConnection();
 
@@ -1741,6 +1771,7 @@ async function addPreorderComboToOrder(orderId, data) {
       );
     }
 
+    // Lấy danh sách món thành phần của combo.
     const [components] = await conn.query(
       `SELECT
           cc.mon_an_id,
@@ -1768,6 +1799,7 @@ async function addPreorderComboToOrder(orderId, data) {
       );
     }
 
+    // Tạo các dòng món thành phần tương ứng với số lượng combo.
     const soLuongCombo = Number(source.so_luong);
 
     const values = components.map(
@@ -1799,6 +1831,7 @@ async function addPreorderComboToOrder(orderId, data) {
       [values]
     );
 
+    // Đánh dấu món đặt trước đã được chuyển vào đơn gọi món.
     const currentStatus = String(
       source.trang_thai || ""
     ).trim();
@@ -1834,8 +1867,9 @@ async function addPreorderComboToOrder(orderId, data) {
 }
 
 // =====================================================
-// EXPORT
+// 14. EXPORT
 // =====================================================
+
 module.exports = {
   addItem,
   updateItem,

@@ -1,3 +1,6 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN VÀ COMPONENT
+// ======================================================
 
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
@@ -25,9 +28,9 @@ import logo from "../assets/images.jpg";
 import staffApi from "../services/staffApi";
 import { layDanhSachDatBan } from "../services/datBanService";
 
-// ==============================
-// MENU SIDEBAR
-// ==============================
+// ======================================================
+// 2. KHAI BÁO DANH SÁCH MENU SIDEBAR
+// ======================================================
 
 export const NAV_ITEMS = [
   {
@@ -111,9 +114,9 @@ export const NAV_ITEMS = [
   },
 ];
 
-// ==============================
-// KIỂM TRA NGÀY HIỆN TẠI
-// ==============================
+// ======================================================
+// 3. HÀM KIỂM TRA NGÀY HIỆN TẠI
+// ======================================================
 
 const isToday = (value) => {
   if (!value) return false;
@@ -131,9 +134,9 @@ const isToday = (value) => {
   );
 };
 
-// ==============================
-// SIDEBAR
-// ==============================
+// ======================================================
+// 4. COMPONENT SIDEBAR
+// ======================================================
 
 export default function Sidebar({
   restaurantName = "Cơm Việt",
@@ -142,59 +145,73 @@ export default function Sidebar({
   drawerOpen = false,
   onClose,
 }) {
+  // ----------------------------------------------------
+  // 4.1. Khởi tạo điều hướng
+  // ----------------------------------------------------
+
   const location = useLocation();
   const navigate = useNavigate();
 
-  // ==============================
-  // SỐ ĐƠN HÀNG CHƯA XEM
-  // ==============================
+  // ====================================================
+  // 5. QUẢN LÝ SỐ ĐƠN HÀNG CHƯA XEM
+  // ====================================================
 
+  // Số đơn hàng được tạo trong ngày nhưng chưa xem
   const [todayOrderCount, setTodayOrderCount] = useState(0);
 
+  // ID đơn hàng cuối cùng đã xem
   const [lastSeenOrderId, setLastSeenOrderId] = useState(() => {
     return Number(localStorage.getItem("lastSeenOrderId") || 0);
   });
 
+  // ID đơn hàng mới nhất trong ngày
   const [latestTodayOrderId, setLatestTodayOrderId] = useState(0);
 
-  // ==============================
-  // SỐ ĐẶT BÀN CHƯA XEM
-  // ==============================
+  // ====================================================
+  // 6. QUẢN LÝ SỐ LƯỢNG ĐẶT BÀN CHƯA XEM
+  // ====================================================
 
+  // Số lượt đặt bàn trong ngày nhưng chưa xem
   const [todayBookingCount, setTodayBookingCount] = useState(0);
 
+  // ID đặt bàn cuối cùng đã xem
   const [lastSeenBookingId, setLastSeenBookingId] = useState(() => {
     return Number(localStorage.getItem("lastSeenBookingId") || 0);
   });
 
+  // ID đặt bàn mới nhất trong ngày
   const [latestTodayBookingId, setLatestTodayBookingId] = useState(0);
 
-  // ==============================
-  // TỰ MỞ NHÓM KHO KHI Ở TRANG CON
-  // ==============================
+  // ====================================================
+  // 7. QUẢN LÝ TRẠNG THÁI NHÓM MENU KHO
+  // ====================================================
 
+  // Tự động mở nhóm kho nếu đang ở một trong các trang con
   const [openKho, setOpenKho] = useState(() =>
     location.pathname.startsWith("/admin/features/khonguyenlieu") ||
     location.pathname.startsWith("/admin/features/nhapkho") ||
     location.pathname.startsWith("/admin/features/xuatkho")
   );
 
-  // ==============================
-  // LẤY ĐƠN HÀNG HÔM NAY
-  // ==============================
+  // ====================================================
+  // 8. TẢI DANH SÁCH ĐƠN HÀNG HÔM NAY
+  // ====================================================
 
   const loadTodayOrders = useCallback(async () => {
     try {
+      // Lấy danh sách đơn hàng từ API nhân viên
       const response = await staffApi.getOrders();
 
       const orders = Array.isArray(response.data?.data)
         ? response.data.data
         : [];
 
+      // Lọc các đơn hàng được tạo trong ngày
       const todayOrders = orders.filter((order) =>
         isToday(order.gio_mo)
       );
 
+      // Xác định ID đơn hàng mới nhất trong ngày
       const latestId = todayOrders.reduce(
         (max, order) => Math.max(max, Number(order.id) || 0),
         0
@@ -202,6 +219,7 @@ export default function Sidebar({
 
       setLatestTodayOrderId(latestId);
 
+      // Lọc các đơn hàng có ID lớn hơn ID đã xem
       const unseenOrders = todayOrders.filter(
         (order) => Number(order.id) > lastSeenOrderId
       );
@@ -215,14 +233,16 @@ export default function Sidebar({
     }
   }, [lastSeenOrderId]);
 
-  // ==============================
-  // LẤY ĐẶT BÀN HÔM NAY
-  // ==============================
+  // ====================================================
+  // 9. TẢI DANH SÁCH ĐẶT BÀN HÔM NAY
+  // ====================================================
 
   const loadTodayBookings = useCallback(async () => {
     try {
+      // Lấy danh sách đặt bàn từ API
       const bookings = await layDanhSachDatBan();
 
+      // Lọc các lượt đặt bàn được tạo trong ngày
       const todayBookings = bookings.filter((booking) =>
         isToday(
           booking.ngay_dat ||
@@ -231,6 +251,7 @@ export default function Sidebar({
         )
       );
 
+      // Xác định ID đặt bàn mới nhất trong ngày
       const latestId = todayBookings.reduce(
         (max, booking) =>
           Math.max(max, Number(booking.id) || 0),
@@ -239,6 +260,7 @@ export default function Sidebar({
 
       setLatestTodayBookingId(latestId);
 
+      // Lọc các lượt đặt bàn chưa được xem
       const unseenBookings = todayBookings.filter(
         (booking) => Number(booking.id) > lastSeenBookingId
       );
@@ -252,17 +274,19 @@ export default function Sidebar({
     }
   }, [lastSeenBookingId]);
 
-  // ==============================
-  // ĐÁNH DẤU ĐƠN HÀNG ĐÃ XEM
-  // ==============================
+  // ====================================================
+  // 10. ĐÁNH DẤU ĐƠN HÀNG ĐÃ XEM
+  // ====================================================
 
   const markOrdersAsSeen = () => {
     if (latestTodayOrderId > 0) {
+      // Lấy ID lớn nhất giữa đơn hàng đã xem và đơn mới nhất
       const newLastSeenId = Math.max(
         lastSeenOrderId,
         latestTodayOrderId
       );
 
+      // Lưu ID đơn hàng đã xem vào localStorage
       localStorage.setItem(
         "lastSeenOrderId",
         String(newLastSeenId)
@@ -273,17 +297,19 @@ export default function Sidebar({
     }
   };
 
-  // ==============================
-  // ĐÁNH DẤU ĐẶT BÀN ĐÃ XEM
-  // ==============================
+  // ====================================================
+  // 11. ĐÁNH DẤU ĐẶT BÀN ĐÃ XEM
+  // ====================================================
 
   const markBookingsAsSeen = () => {
     if (latestTodayBookingId > 0) {
+      // Lấy ID lớn nhất giữa đặt bàn đã xem và đặt bàn mới nhất
       const newLastSeenId = Math.max(
         lastSeenBookingId,
         latestTodayBookingId
       );
 
+      // Lưu ID đặt bàn đã xem vào localStorage
       localStorage.setItem(
         "lastSeenBookingId",
         String(newLastSeenId)
@@ -294,14 +320,16 @@ export default function Sidebar({
     }
   };
 
-  // ==============================
-  // TỰ ĐỘNG CẬP NHẬT MỖI 30 GIÂY
-  // ==============================
+  // ====================================================
+  // 12. TỰ ĐỘNG CẬP NHẬT SỐ LƯỢNG MỖI 30 GIÂY
+  // ====================================================
 
   useEffect(() => {
+    // Tải dữ liệu ngay khi Sidebar được khởi tạo
     loadTodayOrders();
     loadTodayBookings();
 
+    // Tự động tải lại dữ liệu sau mỗi 30 giây
     const interval = setInterval(() => {
       loadTodayOrders();
       loadTodayBookings();
@@ -310,9 +338,9 @@ export default function Sidebar({
     return () => clearInterval(interval);
   }, [loadTodayOrders, loadTodayBookings]);
 
-  // ==============================
-  // ĐÁNH DẤU ĐÃ XEM KHI VÀO TRANG ĐƠN HÀNG
-  // ==============================
+  // ====================================================
+  // 13. TỰ ĐỘNG ĐÁNH DẤU ĐƠN HÀNG ĐÃ XEM
+  // ====================================================
 
   useEffect(() => {
     if (location.pathname.startsWith("/admin/features/donhang")) {
@@ -320,9 +348,9 @@ export default function Sidebar({
     }
   }, [location.pathname, latestTodayOrderId]);
 
-  // ==============================
-  // ĐÁNH DẤU ĐÃ XEM KHI VÀO TRANG ĐẶT BÀN
-  // ==============================
+  // ====================================================
+  // 14. TỰ ĐỘNG ĐÁNH DẤU ĐẶT BÀN ĐÃ XEM
+  // ====================================================
 
   useEffect(() => {
     if (location.pathname.startsWith("/admin/features/datban")) {
@@ -330,9 +358,9 @@ export default function Sidebar({
     }
   }, [location.pathname, latestTodayBookingId]);
 
-  // ==============================
-  // TỰ MỞ NHÓM KHO
-  // ==============================
+  // ====================================================
+  // 15. TỰ ĐỘNG MỞ NHÓM KHO KHI VÀO TRANG CON
+  // ====================================================
 
   useEffect(() => {
     const isKhoPage =
@@ -345,11 +373,12 @@ export default function Sidebar({
     }
   }, [location.pathname]);
 
-  // ==============================
-  // ĐĂNG XUẤT
-  // ==============================
+  // ====================================================
+  // 16. XỬ LÝ ĐĂNG XUẤT
+  // ====================================================
 
   const handleLogout = () => {
+    // Xác nhận trước khi đăng xuất
     const confirmed = window.confirm(
       "Bạn có chắc chắn muốn đăng xuất khỏi hệ thống?"
     );
@@ -370,9 +399,9 @@ export default function Sidebar({
     });
   };
 
-  // ==============================
-  // CLASS MENU
-  // ==============================
+  // ====================================================
+  // 17. CẤU HÌNH CLASS CHO MENU
+  // ====================================================
 
   const getLinkClass = ({ isActive }) => `
     group flex items-center gap-3
@@ -385,13 +414,15 @@ export default function Sidebar({
     }
   `;
 
-  // ==============================
-  // RENDER
-  // ==============================
+  // ====================================================
+  // 18. GIAO DIỆN SIDEBAR
+  // ====================================================
 
   return (
     <>
-      {/* LỚP NỀN MOBILE */}
+      {/* ==================================================
+          18.1. LỚP NỀN MOBILE
+      ================================================== */}
 
       {drawerOpen && (
         <div
@@ -399,6 +430,10 @@ export default function Sidebar({
           onClick={onClose}
         />
       )}
+
+      {/* ==================================================
+          18.2. KHUNG SIDEBAR
+      ================================================== */}
 
       <aside
         className={`
@@ -416,7 +451,9 @@ export default function Sidebar({
           }
         `}
       >
-        {/* LOGO */}
+        {/* ==================================================
+            18.2.1. LOGO VÀ TÊN NHÀ HÀNG
+        ================================================== */}
 
         <div className="flex h-[82px] items-center justify-between border-b border-[#eadfce] px-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -439,6 +476,7 @@ export default function Sidebar({
             )}
           </div>
 
+          {/* Nút đóng Sidebar trên thiết bị di động */}
           <button
             type="button"
             onClick={onClose}
@@ -449,11 +487,14 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* THÔNG TIN ADMIN */}
+        {/* ==================================================
+            18.2.2. THÔNG TIN TÀI KHOẢN QUẢN TRỊ
+        ================================================== */}
 
         {!collapsed && (
           <div className="mx-3 mt-4 rounded-xl border border-[#eadfce] bg-[#f8f1e7] p-3">
             <div className="flex items-center gap-3">
+              {/* Chữ cái đầu của tên nhân viên */}
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#5c4033] font-bold text-white">
                 {(
                   user?.ho_ten ||
@@ -464,6 +505,7 @@ export default function Sidebar({
                   .toUpperCase()}
               </div>
 
+              {/* Tên và vai trò */}
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-[#5c4033]">
                   {user?.ho_ten ||
@@ -479,7 +521,9 @@ export default function Sidebar({
           </div>
         )}
 
-        {/* DANH SÁCH MENU */}
+        {/* ==================================================
+            18.2.3. DANH SÁCH MENU ĐIỀU HƯỚNG
+        ================================================== */}
 
         <nav className="mt-4 flex-1 space-y-1 overflow-y-auto pb-4">
           {!collapsed && (
@@ -488,12 +532,16 @@ export default function Sidebar({
             </p>
           )}
 
+          {/* Duyệt danh sách menu */}
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
 
-            // NHÓM QUẢN LÝ KHO
+            // ==================================================
+            // 18.2.3.1. NHÓM MENU QUẢN LÝ KHO
+            // ==================================================
 
             if (item.children) {
+              // Kiểm tra trang con thuộc nhóm kho đang hoạt động
               const isKhoActive = item.children.some(
                 (child) =>
                   location.pathname === child.to ||
@@ -502,6 +550,7 @@ export default function Sidebar({
 
               return (
                 <div key={item.label}>
+                  {/* Nút mở hoặc đóng nhóm kho */}
                   <button
                     type="button"
                     onClick={() => {
@@ -531,6 +580,7 @@ export default function Sidebar({
                           {item.label}
                         </span>
 
+                        {/* Biểu tượng trạng thái mở rộng */}
                         <FiChevronDown
                           size={16}
                           className={`transition-transform duration-200 ${
@@ -541,8 +591,7 @@ export default function Sidebar({
                     )}
                   </button>
 
-                  {/* MENU CON */}
-
+                  {/* Danh sách menu con của nhóm kho */}
                   {!collapsed && openKho && (
                     <div className="ml-7 mt-1 space-y-1 border-l-2 border-[#e8dccb] pl-3">
                       {item.children.map((child) => {
@@ -565,6 +614,7 @@ export default function Sidebar({
                             `}
                           >
                             <ChildIcon size={16} />
+
                             <span>{child.label}</span>
                           </NavLink>
                         );
@@ -575,7 +625,9 @@ export default function Sidebar({
               );
             }
 
-            // MENU THÔNG THƯỜNG
+            // ==================================================
+            // 18.2.3.2. XÁC ĐỊNH SỐ LƯỢNG CHƯA XEM
+            // ==================================================
 
             const badgeCount = item.badge
               ? todayOrderCount
@@ -583,11 +635,16 @@ export default function Sidebar({
                 ? todayBookingCount
                 : 0;
 
+            // Xác định hàm đánh dấu đã xem tương ứng
             const markAsSeen = item.badge
               ? markOrdersAsSeen
               : item.bookingBadge
                 ? markBookingsAsSeen
                 : null;
+
+            // ==================================================
+            // 18.2.3.3. MENU ĐIỀU HƯỚNG THÔNG THƯỜNG
+            // ==================================================
 
             return (
               <NavLink
@@ -595,8 +652,10 @@ export default function Sidebar({
                 to={item.to}
                 end={item.end || false}
                 onClick={() => {
+                  // Đánh dấu đã xem khi truy cập trang
                   markAsSeen?.();
 
+                  // Đóng Sidebar trên thiết bị di động
                   if (drawerOpen) {
                     onClose?.();
                   }
@@ -604,6 +663,7 @@ export default function Sidebar({
                 className={getLinkClass}
                 title={collapsed ? item.label : ""}
               >
+                {/* Icon và badge khi Sidebar thu gọn */}
                 <span className="relative shrink-0">
                   <Icon size={19} />
 
@@ -614,6 +674,7 @@ export default function Sidebar({
                   )}
                 </span>
 
+                {/* Tên menu và badge khi Sidebar mở rộng */}
                 {!collapsed && (
                   <>
                     <span className="flex-1 truncate text-sm font-medium">
@@ -640,7 +701,9 @@ export default function Sidebar({
           })}
         </nav>
 
-        {/* ĐĂNG XUẤT */}
+        {/* ==================================================
+            18.2.4. NÚT ĐĂNG XUẤT
+        ================================================== */}
 
         <div className="border-t border-[#eadfce] p-3">
           <button

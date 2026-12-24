@@ -1,3 +1,6 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN
+// ======================================================
 
 import {
   FiSearch,
@@ -12,10 +15,16 @@ import {
   STATUS_CHIPS,
 } from "./bepUtils";
 
+// ======================================================
+// 2. THANH CÔNG CỤ TÌM KIẾM VÀ LỌC ĐƠN BẾP
+// ======================================================
+
 export default function BepToolbar({
+  // Tìm kiếm
   tuKhoa,
   onTuKhoa,
 
+  // Lọc theo ngày
   datePreset,
   onPreset,
   dateFrom,
@@ -23,22 +32,29 @@ export default function BepToolbar({
   onFrom,
   onTo,
 
+  // Lọc theo trạng thái
   boLoc,
   onBoLoc,
   statusCounts = {},
 
+  // Sắp xếp đơn hàng
   sortDir,
   onSort,
 
+  // Trạng thái bộ lọc
   dangLoc,
   onReset,
 }) {
   return (
     <section className="space-y-4 rounded-2xl border border-[#e9dfd2] bg-white p-4 shadow-sm">
 
-      {/* HÀNG 1: TÌM KIẾM + SẮP XẾP */}
+      {/* ==================================================
+          3. HÀNG 1: TÌM KIẾM VÀ SẮP XẾP ĐƠN HÀNG
+      ================================================== */}
+
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
 
+        {/* Ô tìm kiếm đơn hàng */}
         <div className="relative flex-1">
           <FiSearch
             size={18}
@@ -53,6 +69,7 @@ export default function BepToolbar({
             className="h-11 w-full rounded-xl border border-[#e7ded1] bg-[#fffdf9] pl-10 pr-10 text-sm outline-none transition placeholder:text-stone-400 focus:border-[#b9956a] focus:ring-4 focus:ring-[#c8a97e]/15"
           />
 
+          {/* Nút xóa nội dung tìm kiếm */}
           {tuKhoa && (
             <button
               type="button"
@@ -65,6 +82,7 @@ export default function BepToolbar({
           )}
         </div>
 
+        {/* Nút thay đổi thứ tự sắp xếp */}
         <button
           type="button"
           onClick={() =>
@@ -84,13 +102,18 @@ export default function BepToolbar({
         </button>
       </div>
 
-      {/* HÀNG 2: LỌC NGÀY */}
+      {/* ==================================================
+          4. HÀNG 2: LỌC ĐƠN HÀNG THEO NGÀY
+      ================================================== */}
+
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
 
+        {/* Tiêu đề bộ lọc ngày */}
         <span className="text-sm font-semibold text-[#5c4033] lg:w-20">
           Ngày
         </span>
 
+        {/* Danh sách các mốc thời gian có sẵn */}
         <div className="flex flex-wrap gap-2">
           {DATE_PRESETS.map((p) => {
             const active = datePreset === p.key;
@@ -113,9 +136,11 @@ export default function BepToolbar({
           })}
         </div>
 
+        {/* Chọn khoảng thời gian tùy chỉnh */}
         {datePreset === "custom" && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-stone-600">
 
+            {/* Ngày bắt đầu */}
             <label className="flex items-center gap-2">
               Từ
 
@@ -128,6 +153,7 @@ export default function BepToolbar({
               />
             </label>
 
+            {/* Ngày kết thúc */}
             <label className="flex items-center gap-2">
               đến
 
@@ -143,17 +169,24 @@ export default function BepToolbar({
         )}
       </div>
 
-      {/* HÀNG 3: LỌC TRẠNG THÁI */}
+      {/* ==================================================
+          5. HÀNG 3: LỌC ĐƠN HÀNG THEO TRẠNG THÁI
+      ================================================== */}
+
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
 
+        {/* Tiêu đề bộ lọc trạng thái */}
         <span className="text-sm font-semibold text-[#5c4033] lg:w-20">
           Trạng thái
         </span>
 
+        {/* Danh sách trạng thái và số lượng đơn tương ứng */}
         <div className="flex flex-wrap gap-2">
           {STATUS_CHIPS.map((c) => {
+            // Kiểm tra trạng thái đang được chọn
             const active = boLoc === c.key;
 
+            // Lấy số lượng đơn theo trạng thái
             const count = Number(
               statusCounts?.[c.key] ?? 0
             );
@@ -170,14 +203,17 @@ export default function BepToolbar({
                     : "border-[#e3d6c6] bg-white text-[#79563d] hover:bg-[#f8f1e7]"
                 }`}
               >
+                {/* Dấu chấm biểu thị màu trạng thái */}
                 {c.dot && (
                   <span
                     className={`h-2 w-2 rounded-full ${c.dot}`}
                   />
                 )}
 
+                {/* Tên trạng thái */}
                 {c.label}
 
+                {/* Số lượng đơn thuộc trạng thái */}
                 <span
                   className={`rounded-full px-1.5 text-xs font-bold ${
                     active
@@ -192,6 +228,7 @@ export default function BepToolbar({
           })}
         </div>
 
+        {/* Nút xóa toàn bộ bộ lọc đang áp dụng */}
         {dangLoc && (
           <button
             type="button"

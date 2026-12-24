@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import {
   FiUsers,
@@ -17,19 +16,23 @@ import {
 } from "react-icons/fi";
 
 // ======================================================
-// CẤU HÌNH API
+// 1. CẤU HÌNH API VÀ XỬ LÝ REQUEST
 // ======================================================
 
+// Chuẩn hóa địa chỉ máy chủ API
 const SERVER_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
+// Xác định đường dẫn API quản lý khách hàng
 const API_URL = SERVER_URL.endsWith("/api")
   ? `${SERVER_URL}/khach-hang/quan-ly`
   : `${SERVER_URL}/api/khach-hang/quan-ly`;
 
+// Lấy token đăng nhập nhân viên
 const layToken = () => sessionStorage.getItem("token");
 
+// Gửi yêu cầu GET đến máy chủ
 async function apiRequest(url) {
   const token = layToken();
 
@@ -55,15 +58,17 @@ async function apiRequest(url) {
 }
 
 // ======================================================
-// HÀM ĐỊNH DẠNG
+// 2. CÁC HÀM ĐỊNH DẠNG DỮ LIỆU
 // ======================================================
 
+// Định dạng số tiền theo đơn vị VND
 const dinhDangTien = (value) =>
   Number(value || 0).toLocaleString("vi-VN", {
     style: "currency",
     currency: "VND",
   });
 
+// Định dạng ngày tháng
 const dinhDangNgay = (value) => {
   if (!value) return "Chưa có thông tin";
 
@@ -74,6 +79,7 @@ const dinhDangNgay = (value) => {
   return date.toLocaleDateString("vi-VN");
 };
 
+// Định dạng ngày và giờ
 const dinhDangNgayGio = (value) => {
   if (!value) return "—";
 
@@ -85,52 +91,66 @@ const dinhDangNgayGio = (value) => {
 };
 
 // ======================================================
-// COMPONENT CHÍNH
+// 3. COMPONENT QUẢN LÝ KHÁCH HÀNG
 // ======================================================
 
 export default function QuanLyKhachHang() {
+  // ----------------------------------------------------
+  // 3.1. QUẢN LÝ STATE
+  // ----------------------------------------------------
+
+  // Danh sách khách hàng
   const [danhSach, setDanhSach] = useState([]);
 
+  // Thống kê tổng số khách hàng và doanh thu
   const [thongKe, setThongKe] = useState({
     tong_khach_hang: 0,
     tong_doanh_thu: 0,
   });
 
+  // Từ khóa tìm kiếm
   const [tuKhoa, setTuKhoa] = useState("");
   const [tuKhoaTimKiem, setTuKhoaTimKiem] = useState("");
 
+  // Phân trang
   const [trang, setTrang] = useState(1);
   const [gioiHan] = useState(10);
   const [tongTrang, setTongTrang] = useState(1);
 
+  // Trạng thái tải dữ liệu và lỗi
   const [dangTai, setDangTai] = useState(true);
   const [dangTaiChiTiet, setDangTaiChiTiet] = useState(false);
   const [loi, setLoi] = useState("");
 
+  // Dữ liệu khách hàng đang được xem chi tiết
   const [khachHangChon, setKhachHangChon] = useState(null);
   const [chiTiet, setChiTiet] = useState(null);
 
-  // ====================================================
-  // TẢI DANH SÁCH KHÁCH HÀNG
-  // ====================================================
+  // ----------------------------------------------------
+  // 3.2. TẢI DANH SÁCH KHÁCH HÀNG
+  // ----------------------------------------------------
 
   const taiDanhSach = useCallback(async () => {
     try {
       setDangTai(true);
       setLoi("");
 
+      // Tạo tham số tìm kiếm và phân trang
       const params = new URLSearchParams({
         tu_khoa: tuKhoaTimKiem,
         trang: String(trang),
         gioi_han: String(gioiHan),
       });
 
+      // Gọi API lấy danh sách khách hàng
       const result = await apiRequest(
         `${API_URL}?${params.toString()}`
       );
 
+      // Cập nhật danh sách khách hàng
       setDanhSach(Array.isArray(result.data) ? result.data : []);
 
+      // Cập nhật thống kê
       setThongKe({
         tong_khach_hang: Number(
           result.pagination?.tong_khach_hang || 0
@@ -140,6 +160,7 @@ export default function QuanLyKhachHang() {
         ),
       });
 
+      // Cập nhật tổng số trang
       setTongTrang(
         Math.max(1, Number(result.pagination?.tong_trang || 1))
       );
@@ -151,33 +172,39 @@ export default function QuanLyKhachHang() {
     }
   }, [tuKhoaTimKiem, trang, gioiHan]);
 
+  // Tải danh sách khi component được khởi tạo
+  // hoặc khi từ khóa tìm kiếm, trang thay đổi
   useEffect(() => {
     taiDanhSach();
   }, [taiDanhSach]);
 
-  // ====================================================
-  // TÌM KIẾM
-  // ====================================================
+  // ----------------------------------------------------
+  // 3.3. XỬ LÝ TÌM KIẾM KHÁCH HÀNG
+  // ----------------------------------------------------
 
   useEffect(() => {
+    // Chờ 350ms trước khi gửi yêu cầu tìm kiếm
     const timer = setTimeout(() => {
       setTrang(1);
       setTuKhoaTimKiem(tuKhoa.trim());
     }, 350);
 
+    // Hủy bộ đếm cũ khi người dùng tiếp tục nhập
     return () => clearTimeout(timer);
   }, [tuKhoa]);
 
-  // ====================================================
-  // XEM CHI TIẾT KHÁCH HÀNG
-  // ====================================================
+  // ----------------------------------------------------
+  // 3.4. XEM CHI TIẾT KHÁCH HÀNG
+  // ----------------------------------------------------
 
   const xemChiTiet = async (khachHang) => {
     try {
+      // Thiết lập khách hàng đang được chọn
       setKhachHangChon(khachHang);
       setChiTiet(null);
       setDangTaiChiTiet(true);
 
+      // Gọi API lấy thông tin chi tiết khách hàng
       const result = await apiRequest(
         `${API_URL}/${khachHang.id}`
       );
@@ -191,20 +218,23 @@ export default function QuanLyKhachHang() {
     }
   };
 
+  // Đóng cửa sổ chi tiết khách hàng
   const dongChiTiet = () => {
     setKhachHangChon(null);
     setChiTiet(null);
   };
 
-  // ====================================================
-  // GIAO DIỆN
-  // ====================================================
+  // ======================================================
+  // 4. GIAO DIỆN CHÍNH
+  // ======================================================
 
   return (
     <div className="min-h-screen bg-[#f8f5ef] p-4 md:p-6">
       <div className="mx-auto max-w-[1500px] space-y-6">
 
-        {/* HEADER */}
+        {/* ------------------------------------------------
+            4.1. TIÊU ĐỀ VÀ THANH CÔNG CỤ
+        ------------------------------------------------ */}
 
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
@@ -224,6 +254,7 @@ export default function QuanLyKhachHang() {
             </p>
           </div>
 
+          {/* Nút tải lại danh sách */}
           <button
             onClick={taiDanhSach}
             disabled={dangTai}
@@ -234,12 +265,13 @@ export default function QuanLyKhachHang() {
           </button>
         </div>
 
-        {/* THỐNG KÊ */}
+        {/* ------------------------------------------------
+            4.2. THẺ THỐNG KÊ KHÁCH HÀNG
+        ------------------------------------------------ */}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
-          {/* TỔNG KHÁCH HÀNG */}
-
+          {/* Tổng số khách hàng */}
           <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
@@ -262,8 +294,7 @@ export default function QuanLyKhachHang() {
             </div>
           </div>
 
-          {/* TỔNG DOANH THU */}
-
+          {/* Tổng doanh thu từ khách hàng */}
           <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>
@@ -287,12 +318,13 @@ export default function QuanLyKhachHang() {
           </div>
         </div>
 
-        {/* DANH SÁCH KHÁCH HÀNG */}
+        {/* ------------------------------------------------
+            4.3. DANH SÁCH KHÁCH HÀNG
+        ------------------------------------------------ */}
 
         <div className="overflow-hidden rounded-2xl border border-[#eadfce] bg-white shadow-sm">
 
-          {/* THANH TÌM KIẾM */}
-
+          {/* Thanh tiêu đề và tìm kiếm */}
           <div className="flex flex-col justify-between gap-4 border-b border-[#eadfce] p-5 md:flex-row md:items-center">
             <div>
               <h2 className="text-lg font-bold text-[#5c4033]">
@@ -304,6 +336,7 @@ export default function QuanLyKhachHang() {
               </p>
             </div>
 
+            {/* Ô tìm kiếm theo tên, số điện thoại hoặc email */}
             <div className="relative w-full md:max-w-sm">
               <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-[#a67c52]" />
 
@@ -317,8 +350,7 @@ export default function QuanLyKhachHang() {
             </div>
           </div>
 
-          {/* THÔNG BÁO LỖI */}
-
+          {/* Thông báo lỗi khi tải dữ liệu */}
           {loi && (
             <div className="m-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               <FiAlertCircle className="mt-0.5 shrink-0" />
@@ -334,8 +366,7 @@ export default function QuanLyKhachHang() {
             </div>
           )}
 
-          {/* BẢNG KHÁCH HÀNG */}
-
+          {/* Bảng hiển thị danh sách khách hàng */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left">
               <thead>
@@ -363,6 +394,8 @@ export default function QuanLyKhachHang() {
               </thead>
 
               <tbody className="divide-y divide-[#eee5d9]">
+
+                {/* Trạng thái đang tải dữ liệu */}
                 {dangTai ? (
                   <tr>
                     <td colSpan="5" className="px-5 py-16 text-center">
@@ -373,7 +406,10 @@ export default function QuanLyKhachHang() {
                       </p>
                     </td>
                   </tr>
+
                 ) : danhSach.length === 0 ? (
+
+                  /* Trạng thái danh sách trống */
                   <tr>
                     <td colSpan="5" className="px-5 py-16 text-center">
                       <FiUsers className="mx-auto text-4xl text-[#c8a97e]" />
@@ -387,12 +423,16 @@ export default function QuanLyKhachHang() {
                       </p>
                     </td>
                   </tr>
+
                 ) : (
+
+                  /* Hiển thị từng khách hàng */
                   danhSach.map((kh) => (
                     <tr
                       key={kh.id}
                       className="transition hover:bg-[#fffdf9]"
                     >
+                      {/* Thông tin và mã khách hàng */}
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f1e6d7] font-bold text-[#5c4033]">
@@ -411,20 +451,24 @@ export default function QuanLyKhachHang() {
                         </div>
                       </td>
 
+                      {/* Số điện thoại */}
                       <td className="px-5 py-4 text-sm text-[#765943]">
                         {kh.so_dien_thoai || "—"}
                       </td>
 
+                      {/* Email */}
                       <td className="px-5 py-4 text-sm text-[#765943]">
                         {kh.email || "—"}
                       </td>
 
+                      {/* Tổng chi tiêu */}
                       <td className="px-5 py-4 text-right">
                         <span className="font-bold text-[#5c4033]">
                           {dinhDangTien(kh.tong_tien)}
                         </span>
                       </td>
 
+                      {/* Nút xem chi tiết */}
                       <td className="px-5 py-4 text-center">
                         <button
                           onClick={() => xemChiTiet(kh)}
@@ -441,7 +485,9 @@ export default function QuanLyKhachHang() {
             </table>
           </div>
 
-          {/* PHÂN TRANG */}
+          {/* ------------------------------------------------
+              4.4. ĐIỀU HƯỚNG PHÂN TRANG
+          ------------------------------------------------ */}
 
           <div className="flex flex-col items-center justify-between gap-3 border-t border-[#eadfce] px-5 py-4 sm:flex-row">
             <p className="text-sm text-[#9b806b]">
@@ -454,6 +500,8 @@ export default function QuanLyKhachHang() {
             </p>
 
             <div className="flex items-center gap-2">
+
+              {/* Trang trước */}
               <button
                 disabled={trang <= 1 || dangTai}
                 onClick={() => setTrang((prev) => Math.max(1, prev - 1))}
@@ -462,10 +510,12 @@ export default function QuanLyKhachHang() {
                 <FiChevronLeft />
               </button>
 
+              {/* Trang hiện tại */}
               <span className="min-w-10 text-center text-sm font-semibold text-[#5c4033]">
                 {trang}
               </span>
 
+              {/* Trang tiếp theo */}
               <button
                 disabled={trang >= tongTrang || dangTai}
                 onClick={() =>
@@ -480,9 +530,9 @@ export default function QuanLyKhachHang() {
         </div>
       </div>
 
-      {/* =================================================
-          MODAL CHI TIẾT KHÁCH HÀNG
-      ================================================= */}
+      {/* ==================================================
+          5. MODAL CHI TIẾT KHÁCH HÀNG
+      ================================================== */}
 
       {khachHangChon && (
         <div
@@ -493,7 +543,9 @@ export default function QuanLyKhachHang() {
         >
           <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#eadfce] bg-[#fffaf3] shadow-2xl">
 
-            {/* HEADER MODAL */}
+            {/* ------------------------------------------------
+                5.1. HEADER MODAL
+            ------------------------------------------------ */}
 
             <div className="flex items-center justify-between border-b border-[#eadfce] bg-[#f8f1e7] px-5 py-4 md:px-6">
               <div>
@@ -506,6 +558,7 @@ export default function QuanLyKhachHang() {
                 </p>
               </div>
 
+              {/* Nút đóng modal */}
               <button
                 onClick={dongChiTiet}
                 className="flex h-9 w-9 items-center justify-center rounded-full text-[#765943] transition hover:bg-[#eadfce]"
@@ -514,9 +567,13 @@ export default function QuanLyKhachHang() {
               </button>
             </div>
 
-            {/* NỘI DUNG MODAL */}
+            {/* ------------------------------------------------
+                5.2. NỘI DUNG CHI TIẾT KHÁCH HÀNG
+            ------------------------------------------------ */}
 
             <div className="overflow-y-auto p-5 md:p-6">
+
+              {/* Trạng thái đang tải chi tiết */}
               {dangTaiChiTiet ? (
                 <div className="py-16 text-center">
                   <FiRefreshCw className="mx-auto animate-spin text-3xl text-[#a67c52]" />
@@ -525,13 +582,18 @@ export default function QuanLyKhachHang() {
                     Đang tải thông tin khách hàng...
                   </p>
                 </div>
+
               ) : chiTiet ? (
+
                 <div className="space-y-6">
 
-                  {/* THÔNG TIN CÁ NHÂN */}
+                  {/* ------------------------------------------------
+                      5.3. THÔNG TIN CÁ NHÂN
+                  ------------------------------------------------ */}
 
                   <div className="rounded-2xl border border-[#eadfce] bg-white p-5">
                     <div className="mb-5 flex items-center gap-4">
+                      {/* Ảnh đại diện dạng chữ cái */}
                       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#f1e6d7] text-2xl font-bold text-[#5c4033]">
                         {chiTiet.khach_hang?.ho_ten?.charAt(0)?.toUpperCase() || "K"}
                       </div>
@@ -547,7 +609,10 @@ export default function QuanLyKhachHang() {
                       </div>
                     </div>
 
+                    {/* Các thông tin liên hệ */}
                     <div className="grid gap-4 sm:grid-cols-2">
+
+                      {/* Số điện thoại */}
                       <div className="flex items-center gap-3">
                         <FiPhone className="text-[#a67c52]" />
 
@@ -562,6 +627,7 @@ export default function QuanLyKhachHang() {
                         </div>
                       </div>
 
+                      {/* Email */}
                       <div className="flex items-center gap-3">
                         <FiMail className="text-[#a67c52]" />
 
@@ -576,6 +642,7 @@ export default function QuanLyKhachHang() {
                         </div>
                       </div>
 
+                      {/* Ngày đăng ký */}
                       <div className="flex items-center gap-3">
                         <FiCalendar className="text-[#a67c52]" />
 
@@ -592,9 +659,13 @@ export default function QuanLyKhachHang() {
                     </div>
                   </div>
 
-                  {/* THỐNG KÊ KHÁCH HÀNG */}
+                  {/* ------------------------------------------------
+                      5.4. THỐNG KÊ CHI TIÊU KHÁCH HÀNG
+                  ------------------------------------------------ */}
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+                    {/* Số hóa đơn đã thanh toán */}
                     <div className="rounded-xl border border-[#eadfce] bg-[#f8f5ef] p-4">
                       <p className="text-sm text-[#9b806b]">
                         Tổng hóa đơn đã thanh toán
@@ -607,6 +678,7 @@ export default function QuanLyKhachHang() {
                       </p>
                     </div>
 
+                    {/* Tổng số tiền đã chi tiêu */}
                     <div className="rounded-xl border border-[#eadfce] bg-[#f8f5ef] p-4">
                       <p className="text-sm text-[#9b806b]">
                         Tổng chi tiêu
@@ -620,7 +692,9 @@ export default function QuanLyKhachHang() {
                     </div>
                   </div>
 
-                  {/* LỊCH SỬ HÓA ĐƠN */}
+                  {/* ------------------------------------------------
+                      5.5. LỊCH SỬ HÓA ĐƠN
+                  ------------------------------------------------ */}
 
                   <div>
                     <div className="mb-4 flex items-center gap-2">
@@ -630,11 +704,13 @@ export default function QuanLyKhachHang() {
                         Lịch sử hóa đơn
                       </h3>
 
+                      {/* Tổng số hóa đơn */}
                       <span className="rounded-full bg-[#f1e6d7] px-2 py-1 text-xs font-semibold text-[#5c4033]">
                         {chiTiet.hoa_don?.length || 0}
                       </span>
                     </div>
 
+                    {/* Bảng lịch sử hóa đơn */}
                     <div className="overflow-x-auto rounded-xl border border-[#eadfce]">
                       <table className="w-full min-w-[650px] text-left">
                         <thead>
@@ -658,6 +734,8 @@ export default function QuanLyKhachHang() {
                         </thead>
 
                         <tbody className="divide-y divide-[#eee5d9]">
+
+                          {/* Chưa có hóa đơn */}
                           {!chiTiet.hoa_don?.length ? (
                             <tr>
                               <td
@@ -668,23 +746,29 @@ export default function QuanLyKhachHang() {
                               </td>
                             </tr>
                           ) : (
+
+                            /* Hiển thị danh sách hóa đơn */
                             chiTiet.hoa_don.map((hd) => (
                               <tr
                                 key={hd.id}
                                 className="bg-white transition hover:bg-[#fffdf9]"
                               >
+                                {/* Mã hóa đơn */}
                                 <td className="px-4 py-3 text-sm font-semibold text-[#5c4033]">
                                   {hd.ma_hoa_don}
                                 </td>
 
+                                {/* Ngày lập hóa đơn */}
                                 <td className="px-4 py-3 text-sm text-[#765943]">
                                   {dinhDangNgayGio(hd.ngay_lap)}
                                 </td>
 
+                                {/* Tổng tiền hóa đơn */}
                                 <td className="px-4 py-3 text-right text-sm font-bold text-[#5c4033]">
                                   {dinhDangTien(hd.tong_tien)}
                                 </td>
 
+                                {/* Trạng thái thanh toán */}
                                 <td className="px-4 py-3 text-center">
                                   <span className="inline-flex rounded-full bg-[#e8f2e7] px-3 py-1 text-xs font-semibold text-[#477448]">
                                     Đã thanh toán
@@ -698,14 +782,19 @@ export default function QuanLyKhachHang() {
                     </div>
                   </div>
                 </div>
+
               ) : (
+
+                /* Không tải được dữ liệu chi tiết */
                 <p className="py-10 text-center text-sm text-[#9b806b]">
                   Không thể tải dữ liệu khách hàng.
                 </p>
               )}
             </div>
 
-            {/* FOOTER MODAL */}
+            {/* ------------------------------------------------
+                5.6. FOOTER MODAL
+            ------------------------------------------------ */}
 
             <div className="flex justify-end border-t border-[#eadfce] bg-white px-5 py-4">
               <button

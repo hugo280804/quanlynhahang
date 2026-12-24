@@ -1,3 +1,6 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN VÀ COMPONENT
+// ======================================================
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -27,9 +30,15 @@ import {
 
 import qrApi from "../../services/qrApi";
 
+// ======================================================
+// 2. HÀM HỖ TRỢ VÀ CẤU HÌNH TRẠNG THÁI
+// ======================================================
+
+// Định dạng số tiền theo đơn vị Việt Nam Đồng
 const formatMoney = (value) =>
   Number(value || 0).toLocaleString("vi-VN") + " ₫";
 
+// Cấu hình hiển thị trạng thái chế biến của từng món
 const TRANG_THAI_MON = {
   cho_che_bien: {
     label: "Chờ chế biến",
@@ -53,11 +62,24 @@ const TRANG_THAI_MON = {
   },
 };
 
+// ======================================================
+// 3. COMPONENT CHÍNH - GỌI MÓN BẰNG MÃ QR
+// ======================================================
+
 export default function QrGoiMon() {
+  // Lấy token bàn ăn từ URL
   const { token } = useParams();
+
+  // ------------------------------------------------------
+  // 3.1. STATE QUẢN LÝ TRẠNG THÁI TẢI VÀ GỬI DỮ LIỆU
+  // ------------------------------------------------------
 
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+
+  // ------------------------------------------------------
+  // 3.2. STATE THÔNG TIN BÀN ĂN VÀ THỰC ĐƠN
+  // ------------------------------------------------------
 
   const [ban, setBan] = useState(null);
   const [coDonDangMo, setCoDonDangMo] = useState(false);
@@ -65,14 +87,26 @@ export default function QrGoiMon() {
   const [monAn, setMonAn] = useState([]);
   const [combo, setCombo] = useState([]);
 
+  // ------------------------------------------------------
+  // 3.3. STATE QUẢN LÝ ĐƠN GỌI MÓN HIỆN TẠI
+  // ------------------------------------------------------
+
   const [donHang, setDonHang] = useState(null);
   const [chiTietDon, setChiTietDon] = useState([]);
   const [tongTienDaGoi, setTongTienDaGoi] = useState(0);
   const [loadingDonHang, setLoadingDonHang] = useState(false);
   const [lanCapNhat, setLanCapNhat] = useState(null);
 
+  // ------------------------------------------------------
+  // 3.4. STATE TÌM KIẾM VÀ LỌC THỰC ĐƠN
+  // ------------------------------------------------------
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Tất cả");
+
+  // ------------------------------------------------------
+  // 3.5. STATE QUẢN LÝ GIỎ HÀNG
+  // ------------------------------------------------------
 
   const [cart, setCart] = useState({});
   const [showCart, setShowCart] = useState(false);
@@ -80,15 +114,22 @@ export default function QrGoiMon() {
   // Mặc định thu gọn phần món đã gọi
   const [showOrder, setShowOrder] = useState(false);
 
+  // Lưu thông báo thành công, cảnh báo hoặc lỗi
   const [message, setMessage] = useState(null);
 
-  // =========================================
-  // LẤY ĐƠN HÀNG
-  // =========================================
+  // ======================================================
+  // 4. QUẢN LÝ VÀ CẬP NHẬT ĐƠN HÀNG
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 4.1. LẤY THÔNG TIN ĐƠN HÀNG
+  // ------------------------------------------------------
+
   const fetchOrder = async (silent = false) => {
     if (!token) return;
 
     try {
+      // Chỉ hiển thị trạng thái tải khi người dùng chủ động cập nhật
       if (!silent) setLoadingDonHang(true);
 
       const response = await qrApi.getOrder(token);
@@ -100,12 +141,16 @@ export default function QrGoiMon() {
 
       const data = result.data || {};
 
+      // Cập nhật thông tin đơn hàng và danh sách món đã gọi
       setDonHang(data.don_hang || null);
       setChiTietDon(Array.isArray(data.chi_tiet) ? data.chi_tiet : []);
       setTongTienDaGoi(Number(data.tong_tien || 0));
       setCoDonDangMo(Boolean(data.co_don_dang_mo));
+
+      // Lưu thời điểm cập nhật gần nhất
       setLanCapNhat(new Date());
     } catch (error) {
+      // Chỉ hiển thị lỗi khi không phải cập nhật ngầm
       if (!silent) {
         setMessage({
           type: "error",
@@ -120,9 +165,14 @@ export default function QrGoiMon() {
     }
   };
 
-  // =========================================
-  // TẢI THỰC ĐƠN
-  // =========================================
+  // ======================================================
+  // 5. TẢI DỮ LIỆU BAN ĐẦU VÀ TỰ ĐỘNG ĐỒNG BỘ ĐƠN HÀNG
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 5.1. TẢI THÔNG TIN BÀN VÀ THỰC ĐƠN
+  // ------------------------------------------------------
+
   useEffect(() => {
     let mounted = true;
 
@@ -131,6 +181,7 @@ export default function QrGoiMon() {
         setLoading(true);
         setMessage(null);
 
+        // Lấy thông tin bàn, món ăn và combo theo token QR
         const response = await qrApi.getMenu(token);
         const result = response.data;
 
@@ -138,6 +189,7 @@ export default function QrGoiMon() {
           throw new Error(result.message || "Không thể tải thực đơn.");
         }
 
+        // Kiểm tra component còn tồn tại trước khi cập nhật state
         if (!mounted) return;
 
         setBan(result.ban);
@@ -145,6 +197,7 @@ export default function QrGoiMon() {
         setMonAn(result.data?.mon_an || []);
         setCombo(result.data?.combo || []);
 
+        // Nếu bàn đang có đơn mở thì tải thêm thông tin đơn hàng
         if (result.co_don_dang_mo) {
           const orderResponse = await qrApi.getOrder(token);
 
@@ -164,6 +217,7 @@ export default function QrGoiMon() {
       } catch (error) {
         if (!mounted) return;
 
+        // Lưu thông báo lỗi khi không thể tải dữ liệu bàn
         setMessage({
           type: "error",
           text:
@@ -178,27 +232,36 @@ export default function QrGoiMon() {
 
     fetchData();
 
+    // Hủy cập nhật state khi component bị gỡ khỏi giao diện
     return () => {
       mounted = false;
     };
   }, [token]);
 
-  // =========================================
-  // TỰ ĐỘNG CẬP NHẬT ĐƠN HÀNG
-  // =========================================
+  // ------------------------------------------------------
+  // 5.2. TỰ ĐỘNG CẬP NHẬT ĐƠN HÀNG MỖI 15 GIÂY
+  // ------------------------------------------------------
+
   useEffect(() => {
+    // Chỉ cập nhật khi có token và bàn đang có đơn mở
     if (!token || !coDonDangMo) return;
 
     const interval = setInterval(() => {
       fetchOrder(true);
     }, 15000);
 
+    // Xóa bộ đếm khi component bị gỡ hoặc điều kiện thay đổi
     return () => clearInterval(interval);
   }, [token, coDonDangMo]);
 
-  // =========================================
-  // DANH MỤC
-  // =========================================
+  // ======================================================
+  // 6. XỬ LÝ TÌM KIẾM VÀ LỌC THỰC ĐƠN
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 6.1. TẠO DANH SÁCH DANH MỤC
+  // ------------------------------------------------------
+
   const categories = useMemo(() => {
     const names = [
       ...new Set(
@@ -209,18 +272,21 @@ export default function QrGoiMon() {
     return ["Tất cả", "Combo", ...names];
   }, [monAn]);
 
-  // =========================================
-  // LỌC MÓN ĂN
-  // =========================================
+  // ------------------------------------------------------
+  // 6.2. LỌC DANH SÁCH MÓN ĂN
+  // ------------------------------------------------------
+
   const filteredDishes = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
     return monAn.filter((item) => {
+      // Kiểm tra món ăn có thuộc danh mục đang chọn hay không
       const matchCategory =
         category === "Tất cả" ||
         category === "Combo" ||
         item.ten_danh_muc === category;
 
+      // Kiểm tra từ khóa trong tên món và mô tả
       const matchSearch =
         !keyword ||
         item.ten?.toLowerCase().includes(keyword) ||
@@ -230,10 +296,12 @@ export default function QrGoiMon() {
     });
   }, [monAn, category, search]);
 
-  // =========================================
-  // LỌC COMBO
-  // =========================================
+  // ------------------------------------------------------
+  // 6.3. LỌC DANH SÁCH COMBO
+  // ------------------------------------------------------
+
   const filteredCombos = useMemo(() => {
+    // Chỉ hiển thị combo khi chọn Tất cả hoặc Combo
     if (category !== "Tất cả" && category !== "Combo") {
       return [];
     }
@@ -248,47 +316,66 @@ export default function QrGoiMon() {
     );
   }, [combo, category, search]);
 
-  // =========================================
-  // GIỎ HÀNG
-  // =========================================
+  // ======================================================
+  // 7. TÍNH TOÁN DỮ LIỆU GIỎ HÀNG VÀ ĐƠN HÀNG
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 7.1. THỐNG KÊ GIỎ HÀNG
+  // ------------------------------------------------------
+
+  // Chuyển dữ liệu giỏ hàng từ object sang array để xử lý
   const cartItems = Object.values(cart);
 
+  // Tổng số lượng sản phẩm đang chọn
   const totalQuantity = cartItems.reduce(
     (sum, item) => sum + item.so_luong,
     0
   );
 
+  // Tổng tiền các món chưa gửi đến bếp
   const totalPrice = cartItems.reduce(
     (sum, item) => sum + item.so_luong * item.gia,
     0
   );
 
-  // =========================================
-  // THỐNG KÊ ĐƠN HÀNG
-  // =========================================
+  // ------------------------------------------------------
+  // 7.2. THỐNG KÊ TÌNH TRẠNG MÓN ĐÃ GỌI
+  // ------------------------------------------------------
+
+  // Tổng số phần món ăn đã được gọi
   const soLuongDaGoi = chiTietDon.reduce(
     (sum, item) => sum + Number(item.so_luong || 0),
     0
   );
 
+  // Số dòng món đang chờ chế biến
   const soMonChoCheBien = chiTietDon.filter(
     (item) => item.trang_thai === "cho_che_bien"
   ).length;
 
+  // Số dòng món đang được chế biến
   const soMonDangCheBien = chiTietDon.filter(
     (item) => item.trang_thai === "dang_che_bien"
   ).length;
 
+  // Số dòng món đã hoàn thành hoặc đã phục vụ
   const soMonHoanThanh = chiTietDon.filter(
     (item) =>
       item.trang_thai === "hoan_thanh" ||
       item.trang_thai === "da_phuc_vu"
   ).length;
 
-  // =========================================
-  // THÊM MÓN VÀO GIỎ
-  // =========================================
+  // ======================================================
+  // 8. CÁC HÀM XỬ LÝ GIỎ HÀNG
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 8.1. THÊM MÓN ĂN HOẶC COMBO VÀO GIỎ
+  // ------------------------------------------------------
+
   const addToCart = (item, type) => {
+    // Tạo khóa riêng dựa trên loại sản phẩm và ID
     const key = `${type}-${item.id}`;
 
     setCart((prev) => {
@@ -303,16 +390,21 @@ export default function QrGoiMon() {
           ten: item.ten,
           gia: Number(item.gia || 0),
           hinh_anh: item.hinh_anh,
+
+          // Nếu món đã tồn tại thì tăng số lượng, ngược lại mặc định là 1
           so_luong: current ? current.so_luong + 1 : 1,
+
+          // Giữ nguyên ghi chú cũ nếu sản phẩm đã có trong giỏ
           ghi_chu: current?.ghi_chu || "",
         },
       };
     });
   };
 
-  // =========================================
-  // CẬP NHẬT SỐ LƯỢNG
-  // =========================================
+  // ------------------------------------------------------
+  // 8.2. TĂNG HOẶC GIẢM SỐ LƯỢNG SẢN PHẨM
+  // ------------------------------------------------------
+
   const updateQuantity = (key, amount) => {
     setCart((prev) => {
       const current = prev[key];
@@ -321,12 +413,14 @@ export default function QrGoiMon() {
 
       const nextQuantity = current.so_luong + amount;
 
+      // Xóa sản phẩm nếu số lượng sau khi cập nhật không lớn hơn 0
       if (nextQuantity <= 0) {
         const next = { ...prev };
         delete next[key];
         return next;
       }
 
+      // Cập nhật số lượng mới của sản phẩm
       return {
         ...prev,
         [key]: {
@@ -337,9 +431,10 @@ export default function QrGoiMon() {
     });
   };
 
-  // =========================================
-  // CẬP NHẬT GHI CHÚ
-  // =========================================
+  // ------------------------------------------------------
+  // 8.3. CẬP NHẬT GHI CHÚ CHO SẢN PHẨM
+  // ------------------------------------------------------
+
   const updateNote = (key, value) => {
     setCart((prev) => ({
       ...prev,
@@ -350,36 +445,44 @@ export default function QrGoiMon() {
     }));
   };
 
-  // =========================================
-  // XÓA MÓN
-  // =========================================
+  // ------------------------------------------------------
+  // 8.4. XÓA SẢN PHẨM KHỎI GIỎ HÀNG
+  // ------------------------------------------------------
+
   const removeItem = (key) => {
     setCart((prev) => {
       const next = { ...prev };
+
       delete next[key];
+
       return next;
     });
   };
 
-  // =========================================
-  // GỬI MÓN ĐẾN BẾP
-  // =========================================
+  // ======================================================
+  // 9. GỬI MÓN ĐẾN NHÀ BẾP
+  // ======================================================
+
   const handleSubmit = async () => {
+    // Kiểm tra bàn đã được nhân viên mở đơn hay chưa
     if (!coDonDangMo) {
       setMessage({
         type: "warning",
         text:
           "Bàn chưa có đơn gọi món. Vui lòng liên hệ nhân viên để mở bàn.",
       });
+
       setShowCart(false);
       return;
     }
 
+    // Kiểm tra giỏ hàng có sản phẩm hay không
     if (cartItems.length === 0) {
       setMessage({
         type: "warning",
         text: "Vui lòng chọn ít nhất một món.",
       });
+
       return;
     }
 
@@ -387,6 +490,7 @@ export default function QrGoiMon() {
       setSending(true);
       setMessage(null);
 
+      // Chuẩn hóa dữ liệu món ăn và combo trước khi gửi API
       const payload = {
         mon_an: cartItems
           .filter((item) => item.type === "mon")
@@ -405,6 +509,7 @@ export default function QrGoiMon() {
           })),
       };
 
+      // Gửi danh sách món khách đã chọn đến hệ thống
       const response = await qrApi.addItems(token, payload);
 
       if (!response.data.success) {
@@ -413,11 +518,14 @@ export default function QrGoiMon() {
         );
       }
 
+      // Xóa giỏ hàng và đóng cửa sổ sau khi gửi thành công
       setCart({});
       setShowCart(false);
 
+      // Tải lại thông tin đơn hàng để cập nhật món vừa gửi
       await fetchOrder(true);
 
+      // Hiển thị thông báo gửi món thành công
       setMessage({
         type: "success",
         text:
@@ -425,6 +533,7 @@ export default function QrGoiMon() {
           "Đã gửi món đến bếp thành công!",
       });
     } catch (error) {
+      // Hiển thị thông báo nếu quá trình gửi món gặp lỗi
       setMessage({
         type: "error",
         text:
@@ -437,10 +546,12 @@ export default function QrGoiMon() {
     }
   };
 
-  // =========================================
-  // HIỂN THỊ TRẠNG THÁI MÓN
-  // =========================================
+  // ======================================================
+  // 10. HÀM HIỂN THỊ TRẠNG THÁI CHẾ BIẾN MÓN
+  // ======================================================
+
   const renderStatus = (status) => {
+    // Sử dụng cấu hình mặc định nếu trạng thái không tồn tại
     const config = TRANG_THAI_MON[status] || {
       label: status || "Chưa xác định",
       className: "bg-gray-50 text-gray-600 border-gray-200",
@@ -459,9 +570,14 @@ export default function QrGoiMon() {
     );
   };
 
-  // =========================================
-  // LOADING
-  // =========================================
+  // ======================================================
+  // 11. GIAO DIỆN TRẠNG THÁI TẢI VÀ LỖI DỮ LIỆU
+  // ======================================================
+
+  // ------------------------------------------------------
+  // 11.1. GIAO DIỆN ĐANG TẢI DỮ LIỆU
+  // ------------------------------------------------------
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#f7f3ed] flex flex-col items-center justify-center">
@@ -480,9 +596,10 @@ export default function QrGoiMon() {
     );
   }
 
-  // =========================================
-  // KHÔNG TÌM THẤY BÀN
-  // =========================================
+  // ------------------------------------------------------
+  // 11.2. GIAO DIỆN KHÔNG TÌM THẤY BÀN
+  // ------------------------------------------------------
+
   if (!ban) {
     return (
       <div className="min-h-screen bg-[#f7f3ed] flex items-center justify-center p-5">
@@ -504,14 +621,16 @@ export default function QrGoiMon() {
     );
   }
 
-  // =========================================
-  // CARD MÓN ĂN
-  // =========================================
+  // ======================================================
+  // 12. COMPONENT HIỂN THỊ THẺ MÓN ĂN VÀ COMBO
+  // ======================================================
+
   const renderFoodCard = (item, type) => (
     <article
       key={`${type}-${item.id}`}
       className="group bg-white rounded-3xl overflow-hidden border border-[#eee5da] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
     >
+      {/* Hình ảnh món ăn hoặc hình ảnh mặc định */}
       <div className="relative h-52 sm:h-56 bg-[#eee5da] overflow-hidden">
         {item.hinh_anh ? (
           <img
@@ -527,20 +646,24 @@ export default function QrGoiMon() {
           </div>
         )}
 
+        {/* Lớp phủ giúp nội dung trên hình ảnh dễ nhìn hơn */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
 
+        {/* Nhãn danh mục hoặc loại combo */}
         <span className="absolute top-4 left-4 bg-white/95 text-[#76513b] text-xs font-bold px-3 py-2 rounded-full shadow">
           {type === "combo"
             ? "✦ Combo tiết kiệm"
             : item.ten_danh_muc || "Món ăn"}
         </span>
 
+        {/* Hiển thị số lượng nếu sản phẩm đã được thêm vào giỏ */}
         {cart[`${type}-${item.id}`] && (
           <span className="absolute top-4 right-4 bg-[#5c4033] text-white min-w-8 h-8 px-2 rounded-full flex items-center justify-center text-sm font-bold shadow-lg">
             {cart[`${type}-${item.id}`].so_luong}
           </span>
         )}
 
+        {/* Thông tin thương hiệu trên hình ảnh */}
         <div className="absolute bottom-4 left-4 text-white">
           <p className="text-xs font-medium text-white/80">
             CƠM VIỆT
@@ -549,6 +672,7 @@ export default function QrGoiMon() {
         </div>
       </div>
 
+      {/* Thông tin và thao tác chọn sản phẩm */}
       <div className="p-5">
         <h3 className="font-extrabold text-[#50372b] text-lg line-clamp-1">
           {item.ten}
@@ -559,6 +683,7 @@ export default function QrGoiMon() {
             "Hương vị thơm ngon, chuẩn vị bữa cơm Việt."}
         </p>
 
+        {/* Danh sách món ăn thành phần của combo */}
         {type === "combo" && item.mon_an?.length > 0 && (
           <div className="mt-4 p-3 rounded-2xl bg-[#faf6ef] border border-[#eee5da]">
             <p className="text-xs font-extrabold text-[#9b7957] mb-2 flex items-center gap-2">
@@ -577,6 +702,7 @@ export default function QrGoiMon() {
                 </p>
               ))}
 
+              {/* Thông báo số món còn lại nếu combo có hơn 3 món */}
               {item.mon_an.length > 3 && (
                 <p className="text-xs text-[#a67c52] pl-5">
                   Và {item.mon_an.length - 3} món khác
@@ -586,6 +712,7 @@ export default function QrGoiMon() {
           </div>
         )}
 
+        {/* Giá bán và nút thêm vào giỏ hàng */}
         <div className="flex items-center justify-between gap-3 mt-5 pt-4 border-t border-dashed border-[#eadfd2]">
           <div>
             <p className="text-xs text-[#a99a8b]">
@@ -609,11 +736,16 @@ export default function QrGoiMon() {
     </article>
   );
 
+  // ======================================================
+  // 13. GIAO DIỆN CHÍNH CỦA TRANG GỌI MÓN QR
+  // ======================================================
+
   return (
     <div className="min-h-screen bg-[#f8f5ef] pb-28">
       {/* ================================= */}
-      {/* HEADER */}
+      {/* 13.1. HEADER THƯƠNG HIỆU VÀ THÔNG TIN BÀN */}
       {/* ================================= */}
+
       <header className="relative bg-[#493126] text-white overflow-hidden">
         <div className="absolute -right-20 -top-32 w-96 h-96 rounded-full border border-white/10" />
         <div className="absolute -right-5 -top-20 w-72 h-72 rounded-full border border-white/10" />
@@ -636,6 +768,7 @@ export default function QrGoiMon() {
               </p>
             </div>
 
+            {/* Mã bàn đang truy cập bằng QR */}
             <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border border-[#c8a97e]/50 bg-white/10 backdrop-blur-sm flex flex-col items-center justify-center shrink-0 shadow-xl">
               <span className="text-[10px] tracking-[0.25em] text-[#e4cda9] font-bold">
                 BÀN
@@ -649,6 +782,7 @@ export default function QrGoiMon() {
             </div>
           </div>
 
+          {/* Khu vực và sức chứa của bàn */}
           <div className="flex flex-wrap gap-3 mt-7">
             <span className="flex items-center gap-2 bg-white/10 border border-white/10 rounded-full px-4 py-2 text-sm text-[#f0e5d8]">
               <FiMapPin className="text-[#d8b98d]" />
@@ -665,8 +799,9 @@ export default function QrGoiMon() {
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-7">
         {/* ================================= */}
-        {/* TRẠNG THÁI BÀN */}
+        {/* 13.2. THÔNG BÁO TRẠNG THÁI BÀN */}
         {/* ================================= */}
+
         <div
           className={`rounded-2xl p-4 sm:p-5 flex items-start gap-4 mb-5 border shadow-sm ${
             coDonDangMo
@@ -708,8 +843,9 @@ export default function QrGoiMon() {
         </div>
 
         {/* ================================= */}
-        {/* THÔNG BÁO */}
+        {/* 13.3. HIỂN THỊ THÔNG BÁO HỆ THỐNG */}
         {/* ================================= */}
+
         {message && (
           <div
             className={`rounded-2xl p-4 mb-5 flex items-start gap-3 border shadow-sm ${
@@ -730,6 +866,7 @@ export default function QrGoiMon() {
               {message.text}
             </p>
 
+            {/* Đóng thông báo */}
             <button
               onClick={() => setMessage(null)}
               className="opacity-60 hover:opacity-100"
@@ -740,11 +877,12 @@ export default function QrGoiMon() {
         )}
 
         {/* ================================= */}
-        {/* MÓN ĐÃ GỌI - NÚT THU GỌN */}
+        {/* 13.4. DANH SÁCH MÓN ĐÃ GỌI */}
         {/* ================================= */}
+
         {coDonDangMo && (
           <section className="mb-7 bg-white rounded-2xl border border-[#eee5da] shadow-sm overflow-hidden">
-            {/* NÚT MỞ / ĐÓNG */}
+            {/* Nút mở rộng hoặc thu gọn thông tin đơn hàng */}
             <button
               type="button"
               onClick={() => setShowOrder((prev) => !prev)}
@@ -779,10 +917,10 @@ export default function QrGoiMon() {
               </div>
             </button>
 
-            {/* NỘI DUNG MÓN ĐÃ GỌI */}
+            {/* Nội dung chi tiết đơn hàng khi được mở rộng */}
             {showOrder && (
               <div className="border-t border-[#eee5da]">
-                {/* THÔNG TIN ĐƠN */}
+                {/* Thông tin mã đơn và thời gian cập nhật */}
                 <div className="px-4 py-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold text-[#806b59]">
@@ -799,6 +937,7 @@ export default function QrGoiMon() {
                     )}
                   </div>
 
+                  {/* Nút tải lại trạng thái đơn hàng */}
                   <button
                     type="button"
                     onClick={() => fetchOrder(false)}
@@ -814,7 +953,7 @@ export default function QrGoiMon() {
                   </button>
                 </div>
 
-                {/* THỐNG KÊ */}
+                {/* Thống kê số món theo trạng thái chế biến */}
                 <div className="grid grid-cols-3 gap-2 px-4 pb-4">
                   <div className="rounded-xl bg-amber-50 border border-amber-100 p-3 text-center">
                     <p className="text-xl font-black text-amber-700">
@@ -844,9 +983,10 @@ export default function QrGoiMon() {
                   </div>
                 </div>
 
-                {/* DANH SÁCH MÓN */}
+                {/* Danh sách chi tiết các món đã gọi */}
                 <div className="px-4 pb-4 space-y-3">
                   {loadingDonHang && chiTietDon.length === 0 ? (
+                    // Trạng thái đang tải danh sách món
                     <div className="py-6 text-center text-[#a18f7c]">
                       <FiLoader className="animate-spin text-xl mx-auto mb-2" />
                       <p className="text-xs">
@@ -854,6 +994,7 @@ export default function QrGoiMon() {
                       </p>
                     </div>
                   ) : chiTietDon.length === 0 ? (
+                    // Hiển thị khi đơn hàng chưa có món
                     <div className="py-6 text-center bg-[#faf7f2] rounded-xl">
                       <FiShoppingBag className="text-2xl text-[#b49a7e] mx-auto mb-2" />
 
@@ -866,6 +1007,7 @@ export default function QrGoiMon() {
                       </p>
                     </div>
                   ) : (
+                    // Hiển thị từng món trong đơn hàng
                     chiTietDon.map((item) => (
                       <div
                         key={item.id}
@@ -879,6 +1021,7 @@ export default function QrGoiMon() {
                                 "Món ăn"}
                             </h3>
 
+                            {/* Đánh dấu sản phẩm thuộc loại combo */}
                             {item.combo_id && (
                               <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-[#f5eee5] text-[#9b7957]">
                                 COMBO
@@ -891,23 +1034,27 @@ export default function QrGoiMon() {
                             {formatMoney(item.don_gia)}
                           </p>
 
+                          {/* Tên combo chứa món ăn nếu có */}
                           {item.ten_combo && (
                             <p className="text-xs text-[#a67c52] mt-1 font-semibold">
                               Thuộc {item.ten_combo}
                             </p>
                           )}
 
+                          {/* Ghi chú của món đã gọi */}
                           {item.ghi_chu && (
                             <p className="text-xs text-[#8f8173] mt-2 italic">
                               Ghi chú: {item.ghi_chu}
                             </p>
                           )}
 
+                          {/* Trạng thái chế biến hiện tại */}
                           <div className="mt-3">
                             {renderStatus(item.trang_thai)}
                           </div>
                         </div>
 
+                        {/* Thành tiền của từng món */}
                         <div className="text-right shrink-0">
                           <p className="text-[10px] text-[#a18f7c]">
                             Thành tiền
@@ -922,7 +1069,7 @@ export default function QrGoiMon() {
                   )}
                 </div>
 
-                {/* TỔNG TIỀN */}
+                {/* Tổng tiền các món đã được gọi */}
                 <div className="bg-[#faf6ef] border-t border-[#eee5da] px-4 py-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -951,8 +1098,9 @@ export default function QrGoiMon() {
         )}
 
         {/* ================================= */}
-        {/* TIÊU ĐỀ THỰC ĐƠN */}
+        {/* 13.5. TIÊU ĐỀ THỰC ĐƠN */}
         {/* ================================= */}
+
         <div className="mb-6">
           <p className="text-xs tracking-[0.25em] font-extrabold text-[#a67c52]">
             KHÁM PHÁ HƯƠNG VỊ
@@ -968,8 +1116,9 @@ export default function QrGoiMon() {
         </div>
 
         {/* ================================= */}
-        {/* TÌM KIẾM */}
+        {/* 13.6. Ô TÌM KIẾM MÓN ĂN VÀ COMBO */}
         {/* ================================= */}
+
         <div className="relative mb-5">
           <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-[#a99785] text-lg" />
 
@@ -982,8 +1131,9 @@ export default function QrGoiMon() {
         </div>
 
         {/* ================================= */}
-        {/* DANH MỤC */}
+        {/* 13.7. DANH SÁCH DANH MỤC THỰC ĐƠN */}
         {/* ================================= */}
+
         <div className="flex gap-2 overflow-x-auto pb-3 mb-7 scrollbar-hide">
           {categories.map((item) => (
             <button
@@ -1001,8 +1151,9 @@ export default function QrGoiMon() {
         </div>
 
         {/* ================================= */}
-        {/* COMBO */}
+        {/* 13.8. DANH SÁCH COMBO */}
         {/* ================================= */}
+
         {filteredCombos.length > 0 && (
           <section className="mb-10">
             <div className="flex items-end justify-between mb-5">
@@ -1022,6 +1173,7 @@ export default function QrGoiMon() {
               </span>
             </div>
 
+            {/* Hiển thị các combo theo dạng lưới */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredCombos.map((item) =>
                 renderFoodCard(item, "combo")
@@ -1031,8 +1183,9 @@ export default function QrGoiMon() {
         )}
 
         {/* ================================= */}
-        {/* MÓN ĂN */}
+        {/* 13.9. DANH SÁCH MÓN ĂN */}
         {/* ================================= */}
+
         {filteredDishes.length > 0 && (
           <section>
             <div className="flex items-end justify-between mb-5">
@@ -1052,6 +1205,7 @@ export default function QrGoiMon() {
               </span>
             </div>
 
+            {/* Hiển thị các món ăn theo dạng lưới */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredDishes.map((item) =>
                 renderFoodCard(item, "mon")
@@ -1061,8 +1215,9 @@ export default function QrGoiMon() {
         )}
 
         {/* ================================= */}
-        {/* KHÔNG CÓ KẾT QUẢ */}
+        {/* 13.10. THÔNG BÁO KHÔNG CÓ KẾT QUẢ TÌM KIẾM */}
         {/* ================================= */}
+
         {filteredDishes.length === 0 &&
           filteredCombos.length === 0 && (
             <div className="bg-white rounded-3xl border border-[#eee5da] p-10 text-center shadow-sm">
@@ -1078,6 +1233,7 @@ export default function QrGoiMon() {
                 Hãy thử từ khóa hoặc danh mục khác nhé.
               </p>
 
+              {/* Xóa bộ lọc để hiển thị lại toàn bộ thực đơn */}
               <button
                 onClick={() => {
                   setSearch("");
@@ -1092,10 +1248,12 @@ export default function QrGoiMon() {
       </main>
 
       {/* ================================= */}
-      {/* THANH GIỎ HÀNG */}
+      {/* 13.11. THANH TÓM TẮT GIỎ HÀNG CỐ ĐỊNH */}
       {/* ================================= */}
+
       <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-[#e9dfd3] shadow-[0_-5px_25px_rgba(70,45,25,0.08)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          {/* Tổng tiền và số lượng sản phẩm đang chọn */}
           <div className="min-w-0">
             <p className="text-xs text-[#a18f7c]">
               Tạm tính món chưa gửi
@@ -1110,6 +1268,7 @@ export default function QrGoiMon() {
             </p>
           </div>
 
+          {/* Nút mở cửa sổ giỏ hàng */}
           <button
             onClick={() => setShowCart(true)}
             className="relative flex items-center justify-center gap-2 bg-[#5c4033] hover:bg-[#765442] active:scale-95 text-white rounded-2xl px-5 py-3.5 font-bold text-sm transition shadow-lg shadow-[#5c4033]/15"
@@ -1117,6 +1276,7 @@ export default function QrGoiMon() {
             <FiShoppingBag className="text-lg" />
             Xem giỏ hàng
 
+            {/* Hiển thị số lượng sản phẩm đã chọn */}
             {totalQuantity > 0 && (
               <span className="bg-[#d8b98d] text-[#50372b] rounded-full min-w-6 h-6 px-1 flex items-center justify-center text-xs font-black">
                 {totalQuantity}
@@ -1127,10 +1287,12 @@ export default function QrGoiMon() {
       </div>
 
       {/* ================================= */}
-      {/* GIỎ HÀNG */}
+      {/* 13.12. CỬA SỔ GIỎ HÀNG */}
       {/* ================================= */}
+
       {showCart && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center sm:p-5">
+          {/* Lớp nền mờ, nhấn vào để đóng giỏ hàng */}
           <button
             aria-label="Đóng giỏ hàng"
             className="absolute inset-0 bg-[#24170f]/60 backdrop-blur-sm"
@@ -1138,7 +1300,10 @@ export default function QrGoiMon() {
           />
 
           <div className="relative bg-[#fffdf9] w-full sm:max-w-xl max-h-[94vh] sm:max-h-[88vh] rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl animate-in slide-in-from-bottom duration-300">
+            {/* ---------------------------------- */}
             {/* HEADER GIỎ HÀNG */}
+            {/* ---------------------------------- */}
+
             <div className="bg-[#51382c] text-white px-5 py-5">
               <div className="flex items-center justify-between">
                 <div>
@@ -1155,6 +1320,7 @@ export default function QrGoiMon() {
                   </p>
                 </div>
 
+                {/* Nút đóng cửa sổ giỏ hàng */}
                 <button
                   onClick={() => setShowCart(false)}
                   className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition"
@@ -1164,9 +1330,13 @@ export default function QrGoiMon() {
               </div>
             </div>
 
-            {/* DANH SÁCH GIỎ HÀNG */}
+            {/* ---------------------------------- */}
+            {/* DANH SÁCH SẢN PHẨM TRONG GIỎ HÀNG */}
+            {/* ---------------------------------- */}
+
             <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               {cartItems.length === 0 ? (
+                // Giao diện khi giỏ hàng chưa có sản phẩm
                 <div className="text-center py-12">
                   <div className="w-20 h-20 bg-[#f5eee5] rounded-3xl flex items-center justify-center mx-auto mb-4">
                     <FiShoppingBag className="text-3xl text-[#b49a7e]" />
@@ -1188,6 +1358,7 @@ export default function QrGoiMon() {
                   </button>
                 </div>
               ) : (
+                // Hiển thị thông tin từng sản phẩm trong giỏ
                 <div className="space-y-4">
                   {cartItems.map((item) => (
                     <div
@@ -1195,6 +1366,7 @@ export default function QrGoiMon() {
                       className="bg-white border border-[#eee5da] rounded-2xl p-3 sm:p-4 shadow-sm"
                     >
                       <div className="flex gap-3">
+                        {/* Hình ảnh sản phẩm */}
                         <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#f1e9df] shrink-0">
                           {item.hinh_anh ? (
                             <img
@@ -1209,9 +1381,11 @@ export default function QrGoiMon() {
                           )}
                         </div>
 
+                        {/* Thông tin và thao tác sản phẩm */}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
+                              {/* Phân biệt món ăn và combo */}
                               <span className="text-[10px] font-bold tracking-wider text-[#a67c52]">
                                 {item.type === "combo"
                                   ? "COMBO"
@@ -1223,6 +1397,7 @@ export default function QrGoiMon() {
                               </h3>
                             </div>
 
+                            {/* Xóa sản phẩm khỏi giỏ hàng */}
                             <button
                               onClick={() => removeItem(item.key)}
                               className="text-[#b3a394] hover:text-red-500 p-1"
@@ -1232,10 +1407,12 @@ export default function QrGoiMon() {
                             </button>
                           </div>
 
+                          {/* Đơn giá sản phẩm */}
                           <p className="font-black text-[#a66b32] mt-2 text-sm">
                             {formatMoney(item.gia)}
                           </p>
 
+                          {/* Điều chỉnh số lượng sản phẩm */}
                           <div className="flex items-center gap-3 mt-3">
                             <button
                               onClick={() =>
@@ -1262,6 +1439,7 @@ export default function QrGoiMon() {
                         </div>
                       </div>
 
+                      {/* Nhập ghi chú riêng cho từng sản phẩm */}
                       <input
                         value={item.ghi_chu}
                         onChange={(e) =>
@@ -1271,6 +1449,7 @@ export default function QrGoiMon() {
                         className="w-full mt-4 bg-[#faf7f2] border border-[#eee5da] rounded-xl px-3 py-3 text-xs sm:text-sm outline-none focus:border-[#b18a61] transition"
                       />
 
+                      {/* Thành tiền theo số lượng đã chọn */}
                       <div className="flex justify-between items-center mt-3 pt-3 border-t border-dashed border-[#eee5da]">
                         <span className="text-xs text-[#a18f7c]">
                           Thành tiền
@@ -1286,8 +1465,12 @@ export default function QrGoiMon() {
               )}
             </div>
 
-            {/* FOOTER GIỎ HÀNG */}
+            {/* ---------------------------------- */}
+            {/* FOOTER GIỎ HÀNG VÀ GỬI MÓN */}
+            {/* ---------------------------------- */}
+
             <div className="bg-white border-t border-[#eee5da] p-4 sm:p-5">
+              {/* Tổng tiền và số lượng sản phẩm */}
               <div className="flex justify-between items-center mb-4">
                 <div>
                   <p className="text-sm font-bold text-[#8f8173]">
@@ -1304,6 +1487,7 @@ export default function QrGoiMon() {
                 </strong>
               </div>
 
+              {/* Cảnh báo khi bàn chưa được nhân viên mở đơn */}
               {!coDonDangMo && (
                 <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-xs mb-3 flex gap-2">
                   <FiAlertCircle className="shrink-0 mt-0.5" />
@@ -1312,6 +1496,7 @@ export default function QrGoiMon() {
                 </div>
               )}
 
+              {/* Nút gửi danh sách món đến nhà bếp */}
               <button
                 onClick={handleSubmit}
                 disabled={
@@ -1322,11 +1507,13 @@ export default function QrGoiMon() {
                 className="w-full rounded-2xl py-4 font-extrabold text-white bg-[#5c4033] hover:bg-[#765442] disabled:bg-[#c9c2bb] disabled:cursor-not-allowed flex items-center justify-center gap-2 transition shadow-lg shadow-[#5c4033]/10"
               >
                 {sending ? (
+                  // Hiển thị trạng thái khi đang gửi dữ liệu
                   <>
                     <FiLoader className="animate-spin" />
                     Đang gửi món...
                   </>
                 ) : (
+                  // Hiển thị nút gửi món khi hệ thống sẵn sàng
                   <>
                     <FiShoppingBag />
                     Gửi món đến bếp

@@ -3,6 +3,11 @@ const { HttpError, genCode } = require("../utils/helpers");
 const thongBaoModel = require("./thongBaoModel");
 const MonAnModel = require("./monAnModel");
 
+// ==========================================
+// 1. CẤU HÌNH LÝ DO XUẤT KHO
+// ==========================================
+
+// Các lý do được phép sử dụng khi tạo phiếu xuất.
 const LY_DO = [
   "che_bien",
   "hu_hong",
@@ -11,12 +16,17 @@ const LY_DO = [
   "khac",
 ];
 
-// Chỉ hai lý do này được phép xuất lô đã hết hạn
+// Chỉ hai lý do này được phép xuất các lô đã hết hạn.
 const LY_DO_XUAT_HET_HAN = ["het_han", "hu_hong"];
 
+// Làm tròn số lượng đến 3 chữ số thập phân.
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
-// Gắn chi tiết nguyên liệu (kèm lô nhập) vào phiếu xuất
+// ==========================================
+// 2. GẮN CHI TIẾT NGUYÊN LIỆU VÀO PHIẾU XUẤT
+// ==========================================
+
+// Lấy chi tiết nguyên liệu kèm thông tin lô nhập cho từng phiếu xuất.
 async function attachItems(headers) {
   if (!headers.length) return headers;
 
@@ -47,7 +57,11 @@ async function attachItems(headers) {
   }));
 }
 
-// Tạo thông báo nguyên liệu sắp hết
+// ==========================================
+// 3. TẠO THÔNG BÁO NGUYÊN LIỆU SẮP HẾT
+// ==========================================
+
+// Tạo thông báo khi số lượng nguyên liệu chạm hoặc xuống dưới mức tồn tối thiểu.
 async function taoThongBaoNguyenLieuSapHet(nguyenLieu) {
   try {
     await thongBaoModel.createIfEnabled({
@@ -67,7 +81,11 @@ async function taoThongBaoNguyenLieuSapHet(nguyenLieu) {
   }
 }
 
-// Danh sách phiếu xuất
+// ==========================================
+// 4. LẤY DANH SÁCH PHIẾU XUẤT
+// ==========================================
+
+// Lấy tối đa 100 phiếu xuất gần nhất, kèm chi tiết nguyên liệu.
 exports.list = async () => {
   const [rows] = await db.query(
     `SELECT *
@@ -79,7 +97,11 @@ exports.list = async () => {
   return attachItems(rows);
 };
 
-// Chi tiết phiếu xuất
+// ==========================================
+// 5. LẤY CHI TIẾT PHIẾU XUẤT
+// ==========================================
+
+// Lấy thông tin phiếu xuất theo ID, kèm danh sách nguyên liệu.
 exports.get = async (id) => {
   const [rows] = await db.query(
     `SELECT *
@@ -93,18 +115,29 @@ exports.get = async (id) => {
     : null;
 };
 
-// Tạo phiếu xuất kho
-// items: [{ nguyen_lieu_id, so_luong, chi_tiet_nhap_id? }]
-// - Có chi_tiet_nhap_id: trừ đúng lô đó.
-// - Không có: tự chọn lô hạn gần nhất (FEFO), tách thành nhiều dòng nếu cần.
-// Tồn kho (so_luong_ton) và số còn của lô (so_luong_con) do trigger
-// trg_ct_xuat_sau_them cập nhật, KHÔNG cập nhật lại ở đây để tránh trừ hai lần.
+// ==========================================
+// 6. TẠO PHIẾU XUẤT KHO
+// ==========================================
+
+// Dữ liệu items:
+// [{ nguyen_lieu_id, so_luong, chi_tiet_nhap_id? }]
+//
+// - Có chi_tiet_nhap_id: trừ đúng lô được chọn.
+// - Không có: tự chọn lô có hạn sử dụng gần nhất (FEFO),
+//   tự động tách thành nhiều dòng nếu cần.
+//
+// LƯU Ý:
+// Tồn kho (so_luong_ton) và số lượng còn của lô (so_luong_con)
+// do trigger trg_ct_xuat_sau_them cập nhật.
+// Không cập nhật lại ở đây để tránh trừ tồn kho hai lần.
+
 exports.create = async ({
   nhan_vien_id,
   ly_do,
   ghi_chu,
   items,
 }) => {
+  // 6.1. Kiểm tra lý do và danh sách nguyên liệu xuất.
   if (!LY_DO.includes(ly_do)) {
     throw new HttpError(400, "Lý do xuất không hợp lệ");
   }
@@ -116,13 +149,17 @@ exports.create = async ({
     );
   }
 
+  // Xác định lý do có được phép xuất lô hết hạn hay không.
   const choPhepHetHan = LY_DO_XUAT_HET_HAN.includes(ly_do);
   const conn = await db.getConnection();
 
   try {
     await conn.beginTransaction();
 
-    // 1. Chuẩn hóa dữ liệu xuất
+    // ------------------------------------------
+    // 6.2. CHUẨN HÓA DỮ LIỆU XUẤT
+    // ------------------------------------------
+
     const dongXuat = [];
 
     for (const item of items) {
@@ -133,6 +170,7 @@ exports.create = async ({
           ? null
           : Number(item.chi_tiet_nhap_id);
 
+      // Kiểm tra ID nguyên liệu và số lượng xuất.
       if (
         !Number.isInteger(nguyenLieuId) ||
         nguyenLieuId <= 0 ||
@@ -145,6 +183,7 @@ exports.create = async ({
         );
       }
 
+      // Kiểm tra ID lô nhập nếu người dùng có chọn lô cụ thể.
       if (loId !== null && (!Number.isInteger(loId) || loId <= 0)) {
         throw new HttpError(400, "Lô nhập không hợp lệ");
       }
@@ -156,7 +195,10 @@ exports.create = async ({
       });
     }
 
-    // 2. Gộp số lượng theo nguyên liệu
+    // ------------------------------------------
+    // 6.3. GỘP SỐ LƯỢNG THEO NGUYÊN LIỆU
+    // ------------------------------------------
+
     const tongTheoNguyenLieu = new Map();
 
     for (const d of dongXuat) {
@@ -172,8 +214,12 @@ exports.create = async ({
     const tonKhoTruoc = [];
     const loTheoNguyenLieu = new Map();
 
-    // 3. Khóa và kiểm tra tồn kho, đồng thời khóa các lô còn hàng
+    // ------------------------------------------
+    // 6.4. KIỂM TRA VÀ KHÓA TỒN KHO, CÁC LÔ NHẬP
+    // ------------------------------------------
+
     for (const [nguyenLieuId, tongXuat] of tongTheoNguyenLieu) {
+      // Khóa dòng nguyên liệu để tránh cập nhật tồn kho đồng thời.
       const [rows] = await conn.query(
         `SELECT
             id,
@@ -197,6 +243,7 @@ exports.create = async ({
 
       const nguyenLieu = rows[0];
 
+      // Kiểm tra tổng số lượng xuất không vượt quá tồn kho.
       if (Number(nguyenLieu.so_luong_ton) < tongXuat) {
         throw new HttpError(
           400,
@@ -207,7 +254,7 @@ exports.create = async ({
 
       tonKhoTruoc.push(nguyenLieu);
 
-      // Các lô còn hàng, hạn gần nhất trước
+      // Lấy các lô còn hàng, ưu tiên lô có hạn sử dụng gần nhất.
       const [lots] = await conn.query(
         `SELECT
             id,
@@ -221,6 +268,7 @@ exports.create = async ({
         [nguyenLieuId]
       );
 
+      // Lưu danh sách lô và số lượng còn lại để phân bổ xuất kho.
       loTheoNguyenLieu.set(
         nguyenLieuId,
         lots.map((l) => ({
@@ -231,14 +279,18 @@ exports.create = async ({
       );
     }
 
+    // Hàm lấy tên nguyên liệu phục vụ hiển thị thông báo lỗi.
     const tenNguyenLieu = (id) =>
       tonKhoTruoc.find((n) => Number(n.id) === Number(id))?.ten ||
       "nguyên liệu";
 
-    // 4. Phân bổ vào từng lô
+    // ------------------------------------------
+    // 6.5. PHÂN BỔ SỐ LƯỢNG XUẤT VÀO TỪNG LÔ
+    // ------------------------------------------
+
     const chiTiet = [];
 
-    // 4a. Dòng đã chọn lô cụ thể
+    // 6.5.1. Xử lý các dòng đã chọn lô nhập cụ thể.
     for (const d of dongXuat.filter((x) => x.loId !== null)) {
       const lot = (loTheoNguyenLieu.get(d.nguyenLieuId) || []).find(
         (l) => l.id === d.loId
@@ -251,6 +303,7 @@ exports.create = async ({
         );
       }
 
+      // Không cho phép xuất lô hết hạn nếu lý do không phù hợp.
       if (lot.hetHan && !choPhepHetHan) {
         throw new HttpError(
           400,
@@ -259,6 +312,7 @@ exports.create = async ({
         );
       }
 
+      // Kiểm tra số lượng còn lại trong lô được chọn.
       if (lot.con < d.soLuong) {
         throw new HttpError(
           400,
@@ -266,11 +320,13 @@ exports.create = async ({
         );
       }
 
+      // Cập nhật số lượng còn trong dữ liệu phân bổ tạm thời.
       lot.con = round3(lot.con - d.soLuong);
       chiTiet.push([d.nguyenLieuId, lot.id, d.soLuong]);
     }
 
-    // 4b. Dòng tự động: lô hạn gần nhất trước (bỏ lô hết hạn nếu lý do không cho phép)
+    // 6.5.2. Xử lý các dòng tự động chọn lô theo nguyên tắc FEFO.
+    // Ưu tiên lô gần hết hạn, bỏ qua lô hết hạn nếu lý do không cho phép.
     for (const d of dongXuat.filter((x) => x.loId === null)) {
       let canXuat = d.soLuong;
       const lots = loTheoNguyenLieu.get(d.nguyenLieuId) || [];
@@ -286,6 +342,7 @@ exports.create = async ({
         chiTiet.push([d.nguyenLieuId, lot.id, lay]);
       }
 
+      // Báo lỗi nếu các lô đủ điều kiện không đáp ứng số lượng cần xuất.
       if (canXuat > 0) {
         throw new HttpError(
           400,
@@ -295,7 +352,10 @@ exports.create = async ({
       }
     }
 
-    // 5. Tạo phiếu xuất
+    // ------------------------------------------
+    // 6.6. TẠO PHIẾU XUẤT
+    // ------------------------------------------
+
     const [header] = await conn.query(
       `INSERT INTO phieu_xuat_kho
         (ma_phieu, nhan_vien_id, ly_do, ghi_chu)
@@ -308,7 +368,11 @@ exports.create = async ({
       ]
     );
 
-    // 6. Thêm chi tiết phiếu xuất (trigger tự trừ tồn kho và số còn của lô)
+    // ------------------------------------------
+    // 6.7. THÊM CHI TIẾT PHIẾU XUẤT
+    // Trigger tự trừ tồn kho và số lượng còn của từng lô.
+    // ------------------------------------------
+
     await conn.query(
       `INSERT INTO chi_tiet_phieu_xuat
         (phieu_xuat_id, nguyen_lieu_id, chi_tiet_nhap_id, so_luong)
@@ -323,7 +387,10 @@ exports.create = async ({
       ]
     );
 
-    // 7. Lấy tồn kho sau khi xuất
+    // ------------------------------------------
+    // 6.8. LẤY TỒN KHO SAU KHI XUẤT
+    // ------------------------------------------
+
     const [tonKhoSau] = await conn.query(
       `SELECT
           id,
@@ -338,6 +405,7 @@ exports.create = async ({
 
     const danhSachCanhBao = [];
 
+    // So sánh tồn kho trước và sau khi xuất để xác định nguyên liệu cần cảnh báo.
     for (const truoc of tonKhoTruoc) {
       const sau = tonKhoSau.find(
         (item) => Number(item.id) === Number(truoc.id)
@@ -349,7 +417,7 @@ exports.create = async ({
       const tonSau = Number(sau.so_luong_ton);
       const mucToiThieu = Number(sau.ton_toi_thieu);
 
-      // Chỉ cảnh báo khi tồn kho vừa chạm hoặc xuống dưới mức tối thiểu
+      // Chỉ cảnh báo khi tồn kho vừa chạm hoặc xuống dưới mức tối thiểu.
       if (
         tonTruoc > Number(truoc.ton_toi_thieu) &&
         tonSau <= mucToiThieu
@@ -358,31 +426,37 @@ exports.create = async ({
       }
     }
 
-    // 8. Hoàn tất giao dịch
-    // 8. Hoàn tất giao dịch
-      await conn.commit();
+    // ------------------------------------------
+    // 6.9. HOÀN TẤT GIAO DỊCH
+    // ------------------------------------------
 
-      // 9. Đồng bộ trạng thái món ăn sau khi xuất kho
-      await MonAnModel.capNhatTrangThaiTheoKho();
+    await conn.commit();
 
-      // 10. Tạo thông báo sau khi xuất kho thành công
-      for (const nguyenLieu of danhSachCanhBao) {
-        await taoThongBaoNguyenLieuSapHet(nguyenLieu);
-      }
+    // ------------------------------------------
+    // 6.10. ĐỒNG BỘ TRẠNG THÁI MÓN ĂN
+    // ------------------------------------------
 
-      return exports.get(header.insertId);
+    // Cập nhật trạng thái món ăn dựa trên số lượng nguyên liệu sau xuất kho.
+    await MonAnModel.capNhatTrangThaiTheoKho();
 
-    // 9. Tạo thông báo sau khi xuất kho thành công
+    // ------------------------------------------
+    // 6.11. TẠO THÔNG BÁO NGUYÊN LIỆU SẮP HẾT
+    // ------------------------------------------
+
+    // Gửi thông báo cho các nguyên liệu vừa chạm hoặc xuống dưới mức tồn tối thiểu.
     for (const nguyenLieu of danhSachCanhBao) {
       await taoThongBaoNguyenLieuSapHet(nguyenLieu);
     }
 
+    // Trả về phiếu xuất vừa tạo, kèm chi tiết nguyên liệu.
     return exports.get(header.insertId);
 
   } catch (error) {
+    // Hoàn tác giao dịch nếu xảy ra lỗi trước khi hoàn tất.
     await conn.rollback();
     throw error;
   } finally {
+    // Giải phóng kết nối sau khi xử lý.
     conn.release();
   }
 };

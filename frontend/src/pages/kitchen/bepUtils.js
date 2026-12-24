@@ -1,3 +1,6 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN
+// ======================================================
 
 import {
   FiClock,
@@ -6,26 +9,30 @@ import {
 } from "react-icons/fi";
 
 // ======================================================
-// CẤU HÌNH TRẠNG THÁI
+// 2. CẤU HÌNH TRẠNG THÁI VÀ BỘ LỌC
 // ======================================================
 
+// Các trạng thái đơn đặt bàn được xem là đang hoạt động.
 export const BOOKING_ACTIVE = [
   "da_xac_nhan",
   "hoan_thanh",
 ];
 
+// Danh sách trạng thái chế biến món ăn.
 export const TRANG_THAI = {
   CHO: "cho_che_bien",
   DANG_LAM: "dang_che_bien",
   HOAN_THANH: "hoan_thanh",
 };
 
+// Các trạng thái chế biến hợp lệ trong hệ thống.
 export const TRANG_THAI_HOP_LE = [
   TRANG_THAI.CHO,
   TRANG_THAI.DANG_LAM,
   TRANG_THAI.HOAN_THANH,
 ];
 
+// Cấu hình các cột hiển thị trên màn hình bếp.
 export const API_COLUMNS = [
   {
     key: TRANG_THAI.CHO,
@@ -50,6 +57,7 @@ export const API_COLUMNS = [
   },
 ];
 
+// Cấu hình các nút lọc trạng thái trên thanh công cụ.
 export const STATUS_CHIPS = [
   {
     key: "all",
@@ -72,6 +80,7 @@ export const STATUS_CHIPS = [
   },
 ];
 
+// Cấu hình các mốc thời gian dùng để lọc đơn hàng.
 export const DATE_PRESETS = [
   {
     key: "today",
@@ -96,9 +105,10 @@ export const DATE_PRESETS = [
 ];
 
 // ======================================================
-// HỖ TRỢ ĐỌC RESPONSE API
+// 3. HỖ TRỢ ĐỌC DỮ LIỆU RESPONSE API
 // ======================================================
 
+// Lấy danh sách dữ liệu từ nhiều cấu trúc response API khác nhau.
 export const unwrapArray = (response) => {
   if (Array.isArray(response)) {
     return response;
@@ -128,10 +138,7 @@ export const unwrapArray = (response) => {
   return [];
 };
 
-// ======================================================
-// LẤY GIÁ TRỊ THEO NHIỀU TÊN CỘT
-// ======================================================
-
+// Lấy giá trị đầu tiên hợp lệ trong danh sách tên cột.
 export const getValue = (
   object,
   keys,
@@ -150,9 +157,10 @@ export const getValue = (
 };
 
 // ======================================================
-// NGÀY THÁNG
+// 4. XỬ LÝ VÀ CHUYỂN ĐỔI NGÀY THÁNG
 // ======================================================
 
+// Chuyển giá trị đầu vào thành đối tượng Date hợp lệ.
 export const parseDate = (value) => {
   if (!value) return null;
 
@@ -171,6 +179,7 @@ export const parseDate = (value) => {
     : date;
 };
 
+// Đưa thời gian về đầu ngày (00:00:00).
 export const startOfDay = (date) =>
   new Date(
     date.getFullYear(),
@@ -178,6 +187,7 @@ export const startOfDay = (date) =>
     date.getDate()
   );
 
+// Chuyển ngày thành chuỗi YYYY-MM-DD để sử dụng trong input date.
 export const toInputDate = (date) => {
   const mm = String(
     date.getMonth() + 1
@@ -190,6 +200,7 @@ export const toInputDate = (date) => {
   return `${date.getFullYear()}-${mm}-${dd}`;
 };
 
+// Tính khoảng thời gian dựa trên bộ lọc ngày được chọn.
 export const getDateRange = (
   preset,
   from,
@@ -197,6 +208,7 @@ export const getDateRange = (
 ) => {
   const today = startOfDay(new Date());
 
+  // Cộng hoặc trừ số ngày so với ngày được cung cấp.
   const addDays = (date, amount) =>
     new Date(
       date.getFullYear(),
@@ -204,6 +216,7 @@ export const getDateRange = (
       date.getDate() + amount
     );
 
+  // Lọc dữ liệu trong ngày hiện tại.
   if (preset === "today") {
     return {
       start: today,
@@ -211,6 +224,7 @@ export const getDateRange = (
     };
   }
 
+  // Lọc dữ liệu trong ngày hôm qua.
   if (preset === "yesterday") {
     return {
       start: addDays(today, -1),
@@ -218,6 +232,7 @@ export const getDateRange = (
     };
   }
 
+  // Lọc dữ liệu trong 7 ngày gần nhất, bao gồm hôm nay.
   if (preset === "7days") {
     return {
       start: addDays(today, -6),
@@ -225,6 +240,7 @@ export const getDateRange = (
     };
   }
 
+  // Lọc theo khoảng ngày do người dùng tự chọn.
   if (preset === "custom") {
     const start = from
       ? parseDate(`${from}T00:00:00`)
@@ -241,6 +257,7 @@ export const getDateRange = (
     const s = start || endBase;
     const e = endBase || start;
 
+    // Đảm bảo ngày bắt đầu không lớn hơn ngày kết thúc.
     const [a, b] =
       s <= e ? [s, e] : [e, s];
 
@@ -253,6 +270,7 @@ export const getDateRange = (
   return null;
 };
 
+// Kiểm tra ngày của dữ liệu có nằm trong khoảng lọc hay không.
 export const inDateRange = (
   value,
   range
@@ -271,9 +289,10 @@ export const inDateRange = (
 };
 
 // ======================================================
-// ĐỊNH DẠNG NGÀY GIỜ
+// 5. ĐỊNH DẠNG NGÀY GIỜ HIỂN THỊ
 // ======================================================
 
+// Định dạng thời gian theo giờ và phút.
 export const formatTime = (value) => {
   if (!value) return "--:--";
 
@@ -290,6 +309,7 @@ export const formatTime = (value) => {
   );
 };
 
+// Lấy ngày hiện tại theo định dạng tiếng Việt.
 export const formatDate = () =>
   new Date().toLocaleDateString(
     "vi-VN",
@@ -301,6 +321,7 @@ export const formatDate = () =>
     }
   );
 
+// Định dạng ngày đặt bàn.
 export const formatBookingDate = (
   value
 ) => {
@@ -319,6 +340,7 @@ export const formatBookingDate = (
     : "Chưa có ngày";
 };
 
+// Định dạng thời gian và ngày đặt bàn.
 export const formatBookingDateTime = (
   value
 ) => {
@@ -337,6 +359,7 @@ export const formatBookingDateTime = (
     : "Chưa có thời gian";
 };
 
+// Tính khoảng thời gian đã trôi qua kể từ lúc gọi món.
 export const formatElapsed = (value) => {
   const date = parseDate(value);
 
@@ -364,15 +387,16 @@ export const formatElapsed = (value) => {
 };
 
 // ======================================================
-// CHUẨN HÓA TRẠNG THÁI MÓN
+// 6. CHUẨN HÓA TRẠNG THÁI MÓN ĂN
 // ======================================================
 
-
+// Chuyển các cách biểu diễn trạng thái khác nhau về trạng thái chuẩn.
 export const normalizeStatus = (status) => {
   const value = String(status ?? "")
     .toLowerCase()
     .trim();
 
+  // Các trạng thái tương ứng với đang chế biến.
   if (
     [
       "dang_che_bien",
@@ -386,6 +410,7 @@ export const normalizeStatus = (status) => {
     return TRANG_THAI.DANG_LAM;
   }
 
+  // Các trạng thái tương ứng với đã hoàn thành.
   if (
     [
       "hoan_thanh",
@@ -399,6 +424,7 @@ export const normalizeStatus = (status) => {
     return TRANG_THAI.HOAN_THANH;
   }
 
+  // Các trạng thái tương ứng với chờ chế biến.
   if (
     [
       "cho_che_bien",
@@ -415,11 +441,7 @@ export const normalizeStatus = (status) => {
   return value;
 };
 
-
-// ======================================================
-// TÊN CÁC TRƯỜNG TRẠNG THÁI
-// ======================================================
-
+// Các tên trường trạng thái có thể nhận được từ API.
 const STATUS_KEYS = [
   "trang_thai",
   "trang_thai_mon",
@@ -432,11 +454,13 @@ const STATUS_KEYS = [
 ];
 
 // ======================================================
-// CHUẨN HÓA MỘT MÓN
+// 7. CHUẨN HÓA THÔNG TIN MỘT MÓN ĂN
 // ======================================================
 
-
+// Chuyển dữ liệu món ăn và đơn hàng về cấu trúc thống nhất.
 const normalizeDish = (item, order = {}) => {
+
+  // Lấy mã chi tiết món ăn.
   const id = getValue(item, [
     "chi_tiet_id",
     "id_chi_tiet",
@@ -448,6 +472,7 @@ const normalizeDish = (item, order = {}) => {
     "id",
   ]);
 
+  // Lấy trạng thái từ món ăn hoặc đơn hàng.
   const rawStatus = getValue(
     item,
     STATUS_KEYS,
@@ -456,6 +481,7 @@ const normalizeDish = (item, order = {}) => {
 
   const status = normalizeStatus(rawStatus);
 
+  // Lấy mã định danh đơn gọi món.
   const orderId = getValue(
     item,
     [
@@ -477,12 +503,14 @@ const normalizeDish = (item, order = {}) => {
     )
   );
 
+  // Lấy mã đơn hàng.
   const orderCode = getValue(
     item,
     ["ma_don", "ma_don_hang", "ma_phieu"],
     getValue(order, ["ma_don", "ma_don_hang", "ma_phieu"])
   );
 
+  // Lấy tên món ăn hoặc tên combo.
   const dishName = getValue(
     item,
     [
@@ -495,6 +523,7 @@ const normalizeDish = (item, order = {}) => {
     "Món ăn"
   );
 
+  // Lấy thời gian gọi món hoặc thời gian tạo đơn.
   const dishTime = getValue(
     item,
     [
@@ -519,7 +548,7 @@ const normalizeDish = (item, order = {}) => {
     )
   );
 
-  // Thông tin đầu bếp
+  // Lấy thông tin đầu bếp phụ trách món.
   const dauBepId = getValue(
     item,
     ["dau_bep_id", "nhan_vien_bep_id"],
@@ -545,6 +574,7 @@ const normalizeDish = (item, order = {}) => {
     )
   );
 
+  // Trả về dữ liệu món ăn đã chuẩn hóa.
   return {
     ...item,
 
@@ -557,6 +587,7 @@ const normalizeDish = (item, order = {}) => {
       getValue(item, ["so_luong", "sl", "quantity"], 1)
     ),
 
+    // Ghi chú chung của đơn hàng hoặc ghi chú món.
     _ghiChuDon: getValue(
       order,
       [
@@ -584,6 +615,7 @@ const normalizeDish = (item, order = {}) => {
     _dauBepId: dauBepId,
     _tenDauBep: tenDauBep,
 
+    // Thông tin bàn phục vụ.
     _ban: getValue(
       item,
       ["ten_ban", "so_ban", "ma_ban", "ban"],
@@ -594,12 +626,14 @@ const normalizeDish = (item, order = {}) => {
       )
     ),
 
+    // Thông tin khu vực bàn.
     _khuVuc: getValue(
       item,
       ["ten_khu_vuc", "khu_vuc", "ten_khu"],
       getValue(order, ["ten_khu_vuc", "khu_vuc", "ten_khu"])
     ),
 
+    // Số lượng khách trong đơn.
     _soKhach: getValue(
       item,
       ["so_khach", "so_nguoi"],
@@ -610,11 +644,11 @@ const normalizeDish = (item, order = {}) => {
   };
 };
 
-
 // ======================================================
-// CHUẨN HÓA DANH SÁCH MÓN
+// 8. CHUẨN HÓA DANH SÁCH MÓN TỪ RESPONSE API
 // ======================================================
 
+// Xử lý danh sách đơn hàng có thể chứa nhiều món bên trong.
 export const normalizeResponse = (
   response
 ) => {
@@ -623,6 +657,8 @@ export const normalizeResponse = (
   const result = [];
 
   raw.forEach((item) => {
+
+    // Tìm danh sách món ăn được lồng trong đơn hàng.
     const nested = getValue(
       item,
       [
@@ -638,6 +674,7 @@ export const normalizeResponse = (
       null
     );
 
+    // Nếu có danh sách món, chuẩn hóa từng món riêng biệt.
     if (Array.isArray(nested)) {
       nested.forEach((dish) => {
         result.push(
@@ -645,6 +682,7 @@ export const normalizeResponse = (
         );
       });
     } else {
+      // Nếu dữ liệu đã là một món, chuẩn hóa trực tiếp.
       result.push(
         normalizeDish(item, item)
       );
@@ -655,9 +693,10 @@ export const normalizeResponse = (
 };
 
 // ======================================================
-// NHÓM ĐƠN GỌI MÓN
+// 9. NHÓM CÁC MÓN THEO ĐƠN GỌI MÓN
 // ======================================================
 
+// Tạo khóa nhận diện đơn hàng.
 export const getOrderKey = (dish) =>
   String(
     dish?._idDon ||
@@ -667,6 +706,7 @@ export const getOrderKey = (dish) =>
       }`
   );
 
+// Gom các món ăn có cùng đơn hàng thành một nhóm.
 export const groupOrders = (
   dishes,
   direction = "asc"
@@ -676,6 +716,7 @@ export const groupOrders = (
   dishes.forEach((dish) => {
     const key = getOrderKey(dish);
 
+    // Khởi tạo nhóm đơn hàng nếu chưa tồn tại.
     if (!groups.has(key)) {
       groups.set(key, {
         key,
@@ -690,12 +731,15 @@ export const groupOrders = (
       });
     }
 
+    // Thêm món ăn vào nhóm đơn tương ứng.
     groups.get(key).items.push(dish);
   });
 
+  // Xác định chiều sắp xếp theo thời gian.
   const sign =
     direction === "desc" ? -1 : 1;
 
+  // Chuyển Map thành mảng và sắp xếp các đơn hàng.
   return Array.from(
     groups.values()
   ).sort(
@@ -711,9 +755,10 @@ export const groupOrders = (
 };
 
 // ======================================================
-// ĐƠN ĐẶT BÀN CÓ MÓN ĐẶT TRƯỚC
+// 10. LẤY THÔNG TIN MÓN ĐẶT TRƯỚC CỦA ĐƠN ĐẶT BÀN
 // ======================================================
 
+// Lấy danh sách món ăn được đặt trước trong đơn đặt bàn.
 export const getBookingItems = (
   booking
 ) => {
@@ -729,6 +774,7 @@ export const getBookingItems = (
     : [];
 };
 
+// Lấy tên món ăn hoặc combo trong đơn đặt bàn.
 export const getBookingItemName = (
   item
 ) =>
@@ -737,6 +783,7 @@ export const getBookingItemName = (
   item?.ten ||
   "Món đặt trước";
 
+// Lấy mã định danh chi tiết món đặt trước.
 export const getBookingItemId = (
   item
 ) =>
@@ -746,9 +793,10 @@ export const getBookingItemId = (
   item?.chi_tiet_id;
 
 // ======================================================
-// TRẠNG THÁI BẾP CỦA ĐƠN ĐẶT BÀN
+// 11. XÁC ĐỊNH TRẠNG THÁI BẾP CỦA ĐƠN ĐẶT BÀN
 // ======================================================
 
+// Tổng hợp trạng thái chế biến từ danh sách món đặt trước.
 export const getBookingKitchenStatus = (
   booking
 ) => {
@@ -768,10 +816,12 @@ export const getBookingKitchenStatus = (
       TRANG_THAI_HOP_LE.includes(status)
     );
 
+  // Không có trạng thái hợp lệ thì mặc định chờ chế biến.
   if (statuses.length === 0) {
     return TRANG_THAI.CHO;
   }
 
+  // Tất cả món đã hoàn thành.
   if (
     statuses.every(
       (status) =>
@@ -781,6 +831,7 @@ export const getBookingKitchenStatus = (
     return TRANG_THAI.HOAN_THANH;
   }
 
+  // Có ít nhất một món đang làm hoặc đã hoàn thành.
   if (
     statuses.some(
       (status) =>
@@ -791,13 +842,15 @@ export const getBookingKitchenStatus = (
     return TRANG_THAI.DANG_LAM;
   }
 
+  // Các món còn lại đều đang chờ chế biến.
   return TRANG_THAI.CHO;
 };
 
 // ======================================================
-// LỌC TRẠNG THÁI
+// 12. KIỂM TRA ĐIỀU KIỆN LỌC TRẠNG THÁI
 // ======================================================
 
+// Kiểm tra món ăn có khớp với trạng thái đang được lọc hay không.
 export const matchesStatus = (
   dish,
   filter

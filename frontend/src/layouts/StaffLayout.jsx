@@ -1,4 +1,8 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN VÀ COMPONENT
+// ======================================================
 
+// React Hooks
 import {
   useCallback,
   useEffect,
@@ -6,6 +10,7 @@ import {
   useState,
 } from "react";
 
+// React Router
 import {
   NavLink,
   Outlet,
@@ -13,6 +18,7 @@ import {
   useLocation,
 } from "react-router-dom";
 
+// Icons
 import {
   FiLogOut,
   FiBell,
@@ -28,16 +34,20 @@ import {
   FiMessageCircle,
 } from "react-icons/fi";
 
+// Components, services và hooks
 import { logout } from "../utils/auth";
 import StaffProfile from "../components/StaffProfile";
 import staffApi from "../services/staffApi";
-import logo from "../assets/images.jpg";
 import ChatNoiBo from "../pages/chat/ChatNoiBo";
 import useChatUnread from "../hooks/useChatUnread";
 
+// Assets
+import logo from "../assets/images.jpg";
+
 // ======================================================
-// MENU NHÂN VIÊN
+// 2. MENU ĐIỀU HƯỚNG NHÂN VIÊN
 // ======================================================
+
 const menuItems = [
   {
     to: "/staff/goimon",
@@ -66,8 +76,17 @@ const menuItems = [
 ];
 
 // ======================================================
-// LẤY DỮ LIỆU ĐƠN HÀNG
+// 3. CẤU HÌNH NÚT CHAT NỔI
 // ======================================================
+
+const CHAT_BUTTON_SIZE = 64;
+const CHAT_POSITION_KEY = "staff_chat_button_position";
+
+// ======================================================
+// 4. XỬ LÝ VÀ TRÍCH XUẤT DỮ LIỆU ĐƠN HÀNG
+// ======================================================
+
+// 4.1. Chuẩn hóa dữ liệu đơn hàng từ nhiều dạng response API.
 const extractOrders = (response) => {
   const body = response?.data;
 
@@ -80,9 +99,7 @@ const extractOrders = (response) => {
   return [];
 };
 
-// ======================================================
-// LẤY DANH SÁCH MÓN CỦA ĐƠN
-// ======================================================
+// 4.2. Lấy danh sách món ăn trong đơn hàng.
 const getOrderItems = (order) => [
   ...(Array.isArray(order?.chi_tiet) ? order.chi_tiet : []),
   ...(Array.isArray(order?.mon_dat_truoc)
@@ -90,9 +107,7 @@ const getOrderItems = (order) => [
     : []),
 ];
 
-// ======================================================
-// KIỂM TRA ĐƠN ĐÃ HOÀN THÀNH
-// ======================================================
+// 4.3. Kiểm tra toàn bộ món trong đơn đã hoàn thành hay chưa.
 const isOrderCompleted = (order) => {
   const items = getOrderItems(order).filter(
     (item) => item.trang_thai !== "da_huy"
@@ -107,8 +122,9 @@ const isOrderCompleted = (order) => {
 };
 
 // ======================================================
-// ĐỊNH DẠNG THỜI GIAN
+// 5. ĐỊNH DẠNG THỜI GIAN THÔNG BÁO
 // ======================================================
+
 const formatNotificationTime = (date) => {
   if (!date) return "";
 
@@ -123,9 +139,14 @@ const formatNotificationTime = (date) => {
 };
 
 // ======================================================
-// STAFF LAYOUT
+// 6. COMPONENT STAFF LAYOUT
 // ======================================================
+
 export default function StaffLayout() {
+  // ----------------------------------------------------
+  // 6.1. Khởi tạo điều hướng
+  // ----------------------------------------------------
+
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -134,17 +155,228 @@ export default function StaffLayout() {
       location.pathname.startsWith(item.to)
     ) || menuItems[0];
 
-  // ====================================================
-  // STATE CHAT NỘI BỘ
-  // ====================================================
+  // ----------------------------------------------------
+  // 6.2. Trạng thái chat nội bộ
+  // ----------------------------------------------------
+
   const [chatOpen, setChatOpen] = useState(false);
-const {
-  soTinChuaDoc,
-  taiSoTinChuaDoc,
-} = useChatUnread();
-  // ====================================================
-  // STATE THÔNG BÁO
-  // ====================================================
+
+  const {
+    soTinChuaDoc,
+    taiSoTinChuaDoc,
+  } = useChatUnread();
+
+  // ----------------------------------------------------
+  // 6.3. Vị trí và trạng thái kéo thả nút chat
+  // ----------------------------------------------------
+
+  const [chatPosition, setChatPosition] = useState({
+    x: 0,
+    y: 0,
+  });
+
+  // Chỉ hiển thị nút sau khi đã đọc vị trí lưu trước đó.
+  const [chatPositionReady, setChatPositionReady] = useState(false);
+
+  // Lưu thông tin lần kéo hiện tại.
+  const dragRef = useRef(null);
+
+  // Ngăn sự kiện click sau khi vừa kéo nút.
+  const suppressClickRef = useRef(false);
+
+  // ----------------------------------------------------
+  // 6.4. Giới hạn vị trí nút chat trong màn hình
+  // ----------------------------------------------------
+
+  const clampChatPosition = useCallback((x, y) => {
+    const maxX = Math.max(
+      8,
+      window.innerWidth - CHAT_BUTTON_SIZE - 8
+    );
+
+    const maxY = Math.max(
+      8,
+      window.innerHeight - CHAT_BUTTON_SIZE - 8
+    );
+
+    return {
+      x: Math.max(8, Math.min(x, maxX)),
+      y: Math.max(8, Math.min(y, maxY)),
+    };
+  }, []);
+
+  // ----------------------------------------------------
+  // 6.5. Khôi phục vị trí nút chat đã lưu
+  // ----------------------------------------------------
+
+  useEffect(() => {
+    let initialPosition = null;
+
+    try {
+      const savedPosition = localStorage.getItem(
+        CHAT_POSITION_KEY
+      );
+
+      if (savedPosition) {
+        const parsed = JSON.parse(savedPosition);
+
+        if (
+          Number.isFinite(parsed.x) &&
+          Number.isFinite(parsed.y)
+        ) {
+          initialPosition = clampChatPosition(
+            parsed.x,
+            parsed.y
+          );
+        }
+      }
+    } catch (error) {
+      console.error(
+        "Không thể khôi phục vị trí nút chat:",
+        error
+      );
+    }
+
+    // Nếu chưa có vị trí đã lưu, đặt nút ở góc dưới bên phải.
+    if (!initialPosition) {
+      initialPosition = clampChatPosition(
+        window.innerWidth - CHAT_BUTTON_SIZE - 24,
+        window.innerHeight - CHAT_BUTTON_SIZE - 24
+      );
+    }
+
+    setChatPosition(initialPosition);
+    setChatPositionReady(true);
+  }, [clampChatPosition]);
+
+  // ----------------------------------------------------
+  // 6.6. Lưu vị trí nút chat sau khi di chuyển
+  // ----------------------------------------------------
+
+  useEffect(() => {
+    // Tránh lưu vị trí mặc định trước khi đọc localStorage.
+    if (!chatPositionReady) return;
+
+    try {
+      localStorage.setItem(
+        CHAT_POSITION_KEY,
+        JSON.stringify(chatPosition)
+      );
+    } catch (error) {
+      console.error(
+        "Không thể lưu vị trí nút chat:",
+        error
+      );
+    }
+  }, [chatPosition, chatPositionReady]);
+
+  // ----------------------------------------------------
+  // 6.7. Điều chỉnh vị trí khi thay đổi kích thước màn hình
+  // ----------------------------------------------------
+
+  useEffect(() => {
+    const handleResize = () => {
+      setChatPosition((current) =>
+        clampChatPosition(current.x, current.y)
+      );
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [clampChatPosition]);
+
+  // ----------------------------------------------------
+  // 6.8. Bắt đầu kéo nút chat
+  // ----------------------------------------------------
+
+  const handleChatPointerDown = (event) => {
+    // Chỉ xử lý nút chuột chính.
+    if (event.button !== 0) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+
+    suppressClickRef.current = false;
+
+    // Giữ pointer để tiếp tục nhận sự kiện khi kéo ra ngoài nút.
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  // ----------------------------------------------------
+  // 6.9. Di chuyển nút chat
+  // ----------------------------------------------------
+
+  const handleChatPointerMove = (event) => {
+    const drag = dragRef.current;
+
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+
+    // Bỏ qua chuyển động nhỏ để tránh nhầm với thao tác nhấn.
+    if (
+      !drag.moved &&
+      Math.abs(deltaX) + Math.abs(deltaY) < 6
+    ) {
+      return;
+    }
+
+    drag.moved = true;
+
+    setChatPosition(
+      clampChatPosition(
+        drag.originX + deltaX,
+        drag.originY + deltaY
+      )
+    );
+  };
+
+  // ----------------------------------------------------
+  // 6.10. Kết thúc kéo nút chat
+  // ----------------------------------------------------
+
+  const handleChatPointerUp = (event) => {
+    const drag = dragRef.current;
+
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    suppressClickRef.current = drag.moved;
+    dragRef.current = null;
+  };
+
+  // ----------------------------------------------------
+  // 6.11. Mở chat và phân biệt thao tác kéo
+  // ----------------------------------------------------
+
+  const handleOpenChat = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+
+    setChatOpen(true);
+  };
+
+  // ----------------------------------------------------
+  // 6.12. Trạng thái thông báo đơn hàng
+  // ----------------------------------------------------
+
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [hasNewNotification, setHasNewNotification] = useState(false);
@@ -156,11 +388,13 @@ const {
     (item) => !item.read
   ).length;
 
-  // ====================================================
-  // CẤU HÌNH ÂM THANH
-  // ====================================================
+  // ----------------------------------------------------
+  // 6.13. Cấu hình âm thanh thông báo
+  // ----------------------------------------------------
+
   const [soundEnabled, setSoundEnabled] = useState(
-    () => localStorage.getItem("staff_notification_sound") === "true"
+    () =>
+      localStorage.getItem("staff_notification_sound") === "true"
   );
 
   const soundEnabledRef = useRef(
@@ -170,8 +404,9 @@ const {
   const audioContextRef = useRef(null);
 
   // ====================================================
-  // PHÍM ESCAPE ĐÓNG CHAT
+  // 7. XỬ LÝ PHÍM ESCAPE ĐÓNG CHAT
   // ====================================================
+
   useEffect(() => {
     if (!chatOpen) return;
 
@@ -189,14 +424,17 @@ const {
   }, [chatOpen]);
 
   // ====================================================
-  // PHÁT ÂM THANH THÔNG BÁO
+  // 8. PHÁT ÂM THANH THÔNG BÁO
   // ====================================================
+
   const playNotificationSound = useCallback(() => {
     if (!soundEnabledRef.current) return;
 
     const audioContext = audioContextRef.current;
 
-    if (!audioContext || audioContext.state !== "running") return;
+    if (!audioContext || audioContext.state !== "running") {
+      return;
+    }
 
     try {
       const now = audioContext.currentTime;
@@ -213,16 +451,22 @@ const {
         const gain = audioContext.createGain();
 
         oscillator.type = "triangle";
+
         oscillator.frequency.setValueAtTime(
           frequency,
           now + start
         );
 
-        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.setValueAtTime(
+          0.0001,
+          now + start
+        );
+
         gain.gain.exponentialRampToValueAtTime(
           0.5,
           now + start + 0.02
         );
+
         gain.gain.exponentialRampToValueAtTime(
           0.0001,
           now + start + 0.28
@@ -235,13 +479,17 @@ const {
         oscillator.stop(now + start + 0.3);
       });
     } catch (error) {
-      console.error("Lỗi phát âm thanh thông báo:", error);
+      console.error(
+        "Lỗi phát âm thanh thông báo:",
+        error
+      );
     }
   }, []);
 
   // ====================================================
-  // BẬT / TẮT ÂM THANH
+  // 9. BẬT / TẮT ÂM THANH THÔNG BÁO
   // ====================================================
+
   const toggleSound = async () => {
     const nextValue = !soundEnabledRef.current;
 
@@ -260,7 +508,9 @@ const {
         window.AudioContext || window.webkitAudioContext;
 
       if (!AudioContextClass) {
-        console.warn("Trình duyệt không hỗ trợ âm thanh.");
+        console.warn(
+          "Trình duyệt không hỗ trợ âm thanh."
+        );
         return;
       }
 
@@ -274,19 +524,23 @@ const {
 
       playNotificationSound();
     } catch (error) {
-      console.error("Không thể bật âm thanh:", error);
+      console.error(
+        "Không thể bật âm thanh:",
+        error
+      );
     }
   };
 
   // ====================================================
-  // KIỂM TRA ĐƠN HÀNG
+  // 10. TẢI VÀ KIỂM TRA THÔNG BÁO ĐƠN HÀNG
   // ====================================================
+
   const loadOrderNotifications = useCallback(async () => {
     try {
       const response = await staffApi.getOrders();
       const orders = extractOrders(response);
 
-      // Lần đầu tải dữ liệu: không thông báo đơn cũ.
+      // Lần đầu tải dữ liệu: ghi nhận trạng thái hiện tại.
       if (previousOrders.current === null) {
         previousOrders.current = new Map(
           orders.map((order) => [
@@ -307,7 +561,6 @@ const {
         const completed = isOrderCompleted(order);
         const wasCompleted = previous.get(id);
 
-        // Đơn vừa chuyển từ chưa hoàn thành sang hoàn thành.
         if (
           completed &&
           wasCompleted === false &&
@@ -327,7 +580,6 @@ const {
         }
       });
 
-      // Cập nhật trạng thái mới nhất.
       previousOrders.current = new Map(
         orders.map((order) => [
           String(order.id),
@@ -335,7 +587,6 @@ const {
         ])
       );
 
-      // Thêm thông báo mới và phát âm thanh.
       if (newNotifications.length > 0) {
         setNotifications((current) => [
           ...newNotifications.reverse(),
@@ -354,8 +605,9 @@ const {
   }, [playNotificationSound]);
 
   // ====================================================
-  // TỰ ĐỘNG KIỂM TRA MỖI 5 GIÂY
+  // 11. TỰ ĐỘNG KIỂM TRA ĐƠN HÀNG MỖI 5 GIÂY
   // ====================================================
+
   useEffect(() => {
     loadOrderNotifications();
 
@@ -367,8 +619,9 @@ const {
   }, [loadOrderNotifications]);
 
   // ====================================================
-  // GIẢI PHÓNG AUDIO KHI RỜI TRANG
+  // 12. GIẢI PHÓNG AUDIO KHI RỜI TRANG
   // ====================================================
+
   useEffect(() => {
     return () => {
       if (audioContextRef.current) {
@@ -379,8 +632,9 @@ const {
   }, []);
 
   // ====================================================
-  // ĐÁNH DẤU MỘT THÔNG BÁO ĐÃ ĐỌC
+  // 13. QUẢN LÝ TRẠNG THÁI ĐỌC THÔNG BÁO
   // ====================================================
+
   const markAsRead = (id) => {
     setNotifications((current) =>
       current.map((item) =>
@@ -391,9 +645,6 @@ const {
     );
   };
 
-  // ====================================================
-  // ĐÁNH DẤU TẤT CẢ ĐÃ ĐỌC
-  // ====================================================
   const markAllAsRead = () => {
     setNotifications((current) =>
       current.map((item) => ({
@@ -406,16 +657,14 @@ const {
   };
 
   // ====================================================
-  // MỞ / ĐÓNG THÔNG BÁO
+  // 14. ĐIỀU KHIỂN BẢNG THÔNG BÁO
   // ====================================================
+
   const toggleNotifications = () => {
     setShowNotifications((current) => !current);
     setHasNewNotification(false);
   };
 
-  // ====================================================
-  // NHẤN VÀO THÔNG BÁO
-  // ====================================================
   const handleOpenNotification = (item) => {
     markAsRead(item.id);
     setShowNotifications(false);
@@ -428,8 +677,9 @@ const {
   };
 
   // ====================================================
-  // ĐĂNG XUẤT
+  // 15. XỬ LÝ ĐĂNG XUẤT
   // ====================================================
+
   const handleLogout = () => {
     const confirmed = window.confirm(
       "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản nhân viên?"
@@ -441,16 +691,21 @@ const {
     navigate("/login", { replace: true });
   };
 
+  // ====================================================
+  // 16. GIAO DIỆN CHÍNH STAFF LAYOUT
+  // ====================================================
+
   return (
     <div className="min-h-screen bg-[#f5f1ea] text-[#46352b]">
       <div className="flex min-h-screen flex-col md:flex-row">
 
         {/* =================================================
-            SIDEBAR
+            16.1. SIDEBAR - THANH ĐIỀU HƯỚNG
         ================================================= */}
+
         <aside className="z-20 flex w-full shrink-0 flex-col border-b border-[#e7dccd] bg-[#fffaf3] md:sticky md:top-0 md:h-screen md:w-[270px] md:border-b-0 md:border-r">
 
-          {/* LOGO */}
+          {/* LOGO NHÀ HÀNG */}
           <div className="border-b border-[#eee4d7] px-5 py-5 md:px-5 md:py-6">
             <div className="flex items-center gap-3">
               <div className="relative h-14 w-14 shrink-0 rounded-full border-2 border-[#c8a97e] bg-[#fffaf3] p-1 shadow-[0_3px_10px_rgba(92,64,51,0.12)] transition duration-300 hover:scale-105 sm:h-16 sm:w-16">
@@ -483,7 +738,7 @@ const {
               </div>
             </div>
 
-            {/* TÀI KHOẢN */}
+            {/* THÔNG TIN KHU VỰC NHÂN VIÊN */}
             <div className="mt-5 flex items-center gap-3 rounded-xl border border-[#eee2d2] bg-[#f8f1e7] p-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-xl shadow-sm">
                 👨🏻‍🍳
@@ -502,7 +757,7 @@ const {
             </div>
           </div>
 
-          {/* MENU */}
+          {/* MENU ĐIỀU HƯỚNG */}
           <nav className="flex-1 overflow-y-auto px-3 py-4 md:px-4 md:py-5">
             <p className="mb-3 hidden px-3 text-[10px] font-bold uppercase tracking-[1.8px] text-[#b09a84] md:block">
               Không gian làm việc
@@ -561,7 +816,7 @@ const {
               ))}
             </div>
 
-            {/* GỢI Ý */}
+            {/* THÔNG ĐIỆP GỢI Ý */}
             <div className="mt-6 hidden rounded-2xl border border-[#eadcc8] bg-gradient-to-br from-[#f7eddf] to-[#fffaf3] p-4 md:block">
               <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-lg shadow-sm">
                 ✨
@@ -578,7 +833,7 @@ const {
             </div>
           </nav>
 
-          {/* TÀI KHOẢN VÀ ĐĂNG XUẤT */}
+          {/* THÔNG TIN TÀI KHOẢN VÀ ĐĂNG XUẤT */}
           <div className="border-t border-[#eee4d7] p-3 md:p-4">
             <p className="mb-3 px-1 text-[10px] font-bold uppercase tracking-[1.5px] text-[#b09a84]">
               Tài khoản của tôi
@@ -615,20 +870,22 @@ const {
         </aside>
 
         {/* =================================================
-            MAIN
+            16.2. KHU VỰC NỘI DUNG CHÍNH
         ================================================= */}
+
         <div className="flex min-h-screen min-w-0 flex-1 flex-col">
 
           {/* HEADER */}
           <header className="sticky top-0 z-20 border-b border-[#e7dccd] bg-[#fffaf3]/95 backdrop-blur-md">
             <div className="flex min-h-[76px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
 
-              {/* TIÊU ĐỀ */}
+              {/* TIÊU ĐỀ VÀ ĐƯỜNG DẪN */}
               <div className="min-w-0">
                 <div className="mb-1.5 flex items-center gap-2 text-xs text-[#a18b77]">
                   <span>🏠</span>
                   <span>Nhân viên</span>
                   <span>/</span>
+
                   <span className="font-medium text-[#8a6248]">
                     {currentItem.label}
                   </span>
@@ -639,10 +896,10 @@ const {
                 </h2>
               </div>
 
-              {/* HEADER ACTIONS */}
+              {/* CÁC NÚT CHỨC NĂNG HEADER */}
               <div className="flex shrink-0 items-center gap-3">
 
-                {/* TRẠNG THÁI */}
+                {/* TRẠNG THÁI HOẠT ĐỘNG */}
                 <div className="hidden items-center gap-2 rounded-full border border-[#e5d8c6] bg-white px-3 py-2 sm:flex">
                   <span className="relative flex h-2.5 w-2.5">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-50" />
@@ -654,7 +911,7 @@ const {
                   </span>
                 </div>
 
-                {/* NÚT ÂM THANH */}
+                {/* NÚT BẬT / TẮT ÂM THANH */}
                 <button
                   type="button"
                   onClick={toggleSound}
@@ -678,10 +935,13 @@ const {
                   )}
                 </button>
 
-                {/* THÔNG BÁO */}
+                {/* =================================================
+                    16.2.1. KHU VỰC THÔNG BÁO
+                ================================================= */}
+
                 <div className="relative">
 
-                  {/* NÚT CHUÔNG */}
+                  {/* NÚT CHUÔNG THÔNG BÁO */}
                   <button
                     type="button"
                     onClick={toggleNotifications}
@@ -713,7 +973,7 @@ const {
                     )}
                   </button>
 
-                  {/* DROPDOWN */}
+                  {/* DROPDOWN DANH SÁCH THÔNG BÁO */}
                   {showNotifications && (
                     <>
                       <button
@@ -779,7 +1039,7 @@ const {
                           </div>
                         </div>
 
-                        {/* DANH SÁCH */}
+                        {/* DANH SÁCH THÔNG BÁO */}
                         <div className="max-h-[390px] overflow-y-auto">
                           {notifications.length === 0 ? (
                             <div className="px-6 py-12 text-center">
@@ -811,7 +1071,6 @@ const {
                                       : "border-transparent bg-white hover:border-[#eee2d2] hover:bg-[#fffaf3]"
                                   }`}
                                 >
-                                  {/* ICON */}
                                   <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-600">
                                     <FiCheckCircle size={22} />
 
@@ -820,7 +1079,6 @@ const {
                                     )}
                                   </div>
 
-                                  {/* NỘI DUNG */}
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-start justify-between gap-2">
                                       <p className="text-[13px] font-bold leading-5 text-[#5c4033]">
@@ -893,14 +1151,20 @@ const {
             </div>
           </header>
 
-          {/* NỘI DUNG TRANG */}
+          {/* =================================================
+              16.2.2. NỘI DUNG TRANG CON
+          ================================================= */}
+
           <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
             <div className="mx-auto w-full max-w-[1600px]">
               <Outlet />
             </div>
           </main>
 
-          {/* FOOTER */}
+          {/* =================================================
+              16.2.3. FOOTER
+          ================================================= */}
+
           <footer className="border-t border-[#e7dccd] bg-[#fffaf3]/70 px-5 py-4 sm:px-8">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#a18b77]">
               <p>
@@ -917,116 +1181,94 @@ const {
       </div>
 
       {/* =================================================
-          NÚT CHAT NỘI BỘ
+          17. NÚT CHAT NỘI BỘ - XANH MESSENGER
       ================================================= */}
-      <button
-        type="button"
-        onClick={() => setChatOpen((prev) => !prev)}
-        aria-label={chatOpen ? "Đóng chat nội bộ" : "Mở chat nội bộ"}
-        aria-expanded={chatOpen}
-        className="fixed bottom-5 right-5 z-[90] flex items-center gap-2 rounded-full bg-[#5c4033] px-5 py-3.5 text-sm font-bold text-white shadow-[0_8px_25px_rgba(92,64,51,0.3)] transition hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-lg"
-      >
-        {chatOpen ? (
-          <FiX size={19} />
-        ) : (
-          <FiMessageCircle size={19} />
-        )}
 
-        {chatOpen ? "Đóng chat" : "Chat nội bộ"}
-      </button>
-
-    
-      {/* =================================================
-          NÚT CHAT NỘI BỘ
-      ================================================= */}
-      {!chatOpen && (
+      {!chatOpen && chatPositionReady && (
         <button
           type="button"
-          onClick={() => setChatOpen(true)}
-          title="Mở chat nội bộ"
-          aria-label="Mở chat nội bộ"
-          className="fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-full bg-[#5c4033] px-5 py-3 text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-2xl"
-        >
-          <FiMessageCircle size={20} />
-
-          <span className="text-sm font-semibold">
-            Chat nội bộ
-          </span>
-        </button>
-      )}
-
-      {/* =================================================
-          CỬA SỔ CHAT GIỐNG ADMIN VÀ BẾP
-      ================================================= */}
-
-      {/* =================================================
-          NÚT CHAT NỘI BỘ
-      ================================================= */}
-      {!chatOpen && (
-        <button
-          type="button"
-          onClick={() => setChatOpen(true)}
-          title="Mở chat nội bộ"
+          onClick={handleOpenChat}
+          onPointerDown={handleChatPointerDown}
+          onPointerMove={handleChatPointerMove}
+          onPointerUp={handleChatPointerUp}
+          onPointerCancel={handleChatPointerUp}
+          title="Kéo để di chuyển • Nhấn để mở chat"
           aria-label={
             soTinChuaDoc > 0
               ? `Mở chat nội bộ, ${soTinChuaDoc} tin chưa đọc`
               : "Mở chat nội bộ"
           }
-          className="fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-full bg-[#5c4033] px-5 py-3.5 text-white shadow-[0_8px_25px_rgba(92,64,51,0.3)] transition-all duration-300 hover:-translate-y-1 hover:bg-[#76543f] hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-[#c8a97e]/50"
+          aria-expanded={chatOpen}
+          style={{
+            left: `${chatPosition.x}px`,
+            top: `${chatPosition.y}px`,
+            touchAction: "none",
+          }}
+          className="group fixed z-[90] flex h-16 w-16 select-none items-center justify-center rounded-full border-[3px] border-white/80 bg-gradient-to-br from-[#60A5FA] via-[#2563EB] to-[#1D4ED8] text-white shadow-[0_8px_28px_rgba(37,99,235,0.38)] transition-[box-shadow,transform] duration-200 hover:scale-110 hover:shadow-[0_12px_35px_rgba(37,99,235,0.5)] active:scale-95 cursor-grab active:cursor-grabbing focus:outline-none focus:ring-4 focus:ring-blue-300/40"
         >
-          <span className="relative">
-            <FiMessageCircle size={20} />
+          {/* VIỀN TRANG TRÍ */}
+          <span className="pointer-events-none absolute inset-[-6px] rounded-full border border-blue-300/60 opacity-0 transition duration-300 group-hover:scale-110 group-hover:opacity-100" />
 
-            {soTinChuaDoc > 0 && (
-              <span className="absolute -right-3 -top-3 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[#5c4033] bg-[#c0392b] px-1 text-[10px] font-bold text-white">
-                {soTinChuaDoc > 99 ? "99+" : soTinChuaDoc}
-              </span>
-            )}
+          {/* ICON CHAT */}
+          <span className="relative flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 shadow-inner">
+            <FiMessageCircle
+              size={27}
+              strokeWidth={2.2}
+              className="transition-transform duration-300 group-hover:scale-110"
+            />
+
+            {/* CHẤM TRẠNG THÁI */}
+            <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#2563EB] bg-emerald-400" />
           </span>
 
-          <span className="text-sm font-semibold">
+          {/* SỐ TIN NHẮN CHƯA ĐỌC */}
+          {soTinChuaDoc > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-[2px] border-white bg-[#E53935] px-1.5 text-[10px] font-extrabold text-white shadow-md">
+              {soTinChuaDoc > 99 ? "99+" : soTinChuaDoc}
+            </span>
+          )}
+
+          {/* CHỮ GỢI Ý KHI DI CHUỘT */}
+          <span className="pointer-events-none absolute right-[72px] top-1/2 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition duration-200 group-hover:opacity-100 sm:block">
             Chat nội bộ
           </span>
         </button>
       )}
 
       {/* =================================================
-          CỬA SỔ CHAT NỘI BỘ
+          18. CỬA SỔ CHAT NỘI BỘ
       ================================================= */}
-    {chatOpen && (
-  <div
-    className="fixed inset-0 z-[120] flex items-end justify-end bg-black/30 p-3 backdrop-blur-[2px] sm:p-6"
-    onMouseDown={(event) => {
-      if (event.target === event.currentTarget) {
-        setChatOpen(false);
-      }
-    }}
-  >
-    <div className="relative flex h-[min(720px,calc(100vh-48px))] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-[#e3d9ca] bg-[#f5f1ea] shadow-2xl">
 
-      {/* NÚT ĐÓNG CHAT */}
-      <button
-        type="button"
-        onClick={() => setChatOpen(false)}
-        aria-label="Đóng chat"
-        title="Đóng chat"
-        className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-[#5c4033] shadow-md transition hover:bg-[#eee5d8] focus:outline-none focus:ring-2 focus:ring-[#c8a97e]"
-      >
-        <FiX size={22} />
-      </button>
+      {chatOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-end justify-end bg-black/30 p-3 backdrop-blur-[2px] sm:p-6"
+          onMouseDown={(event) => {
+            // Nhấn vùng nền bên ngoài để đóng chat.
+            if (event.target === event.currentTarget) {
+              setChatOpen(false);
+            }
+          }}
+        >
+          <div className="relative flex h-[min(720px,calc(100vh-48px))] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-[#e3d9ca] bg-[#f5f1ea] shadow-2xl">
 
-      {/* NỘI DUNG CHAT */}
-      <div className="min-h-0 flex-1 overflow-hidden bg-white">
-        <ChatNoiBo onDaDoc={taiSoTinChuaDoc} />
-      </div>
-    </div>
-  </div>
-)}
+            {/* NÚT ĐÓNG CỬA SỔ CHAT */}
+            <button
+              type="button"
+              onClick={() => setChatOpen(false)}
+              aria-label="Đóng chat"
+              title="Đóng chat"
+              className="absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-[#5c4033] shadow-md transition hover:bg-[#eee5d8] focus:outline-none focus:ring-2 focus:ring-[#c8a97e]"
+            >
+              <FiX size={22} />
+            </button>
 
+            {/* COMPONENT CHAT NỘI BỘ */}
+            <div className="min-h-0 flex-1 overflow-hidden bg-white">
+              <ChatNoiBo onDaDoc={taiSoTinChuaDoc} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
-
-  
-

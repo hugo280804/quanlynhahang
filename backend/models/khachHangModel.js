@@ -1,8 +1,7 @@
-
 const db = require("../config/database");
 
 // ==========================================
-// DANH SÁCH KHÁCH HÀNG
+// 1. DANH SÁCH KHÁCH HÀNG
 // ==========================================
 
 exports.danhSach = async ({ tuKhoa = "", limit = 10, offset = 0 } = {}) => {
@@ -47,7 +46,7 @@ exports.danhSach = async ({ tuKhoa = "", limit = 10, offset = 0 } = {}) => {
 };
 
 // ==========================================
-// ĐẾM TỔNG KHÁCH HÀNG
+// 2. ĐẾM TỔNG SỐ KHÁCH HÀNG
 // ==========================================
 
 exports.demKhachHang = async (tuKhoa = "") => {
@@ -66,7 +65,7 @@ exports.demKhachHang = async (tuKhoa = "") => {
 };
 
 // ==========================================
-// THỐNG KÊ TỔNG TIỀN ĐÃ THANH TOÁN
+// 3. THỐNG KÊ TỔNG DOANH THU KHÁCH HÀNG
 // ==========================================
 
 exports.tongDoanhThuKhachHang = async () => {
@@ -80,7 +79,7 @@ exports.tongDoanhThuKhachHang = async () => {
 };
 
 // ==========================================
-// CHI TIẾT KHÁCH HÀNG
+// 4. CHI TIẾT KHÁCH HÀNG
 // ==========================================
 
 exports.chiTiet = async (id) => {
@@ -114,7 +113,7 @@ exports.chiTiet = async (id) => {
 };
 
 // ==========================================
-// LỊCH SỬ HÓA ĐƠN KHÁCH HÀNG
+// 5. LỊCH SỬ HÓA ĐƠN KHÁCH HÀNG
 // ==========================================
 
 exports.layHoaDonKhachHang = async (id) => {
@@ -141,75 +140,3 @@ exports.layHoaDonKhachHang = async (id) => {
 
   return rows;
 };
-// =====================================================
-// LẤY DANH SÁCH HÓA ĐƠN ĐÃ THANH TOÁN
-// =====================================================
-
-async function getPaid() {
-  const [rows] = await db.query(
-    `SELECT
-       hd.id,
-       hd.ma_hoa_don,
-       hd.don_goi_mon_id,
-       hd.khuyen_mai_id,
-
-       km.ma AS ma_khuyen_mai,
-       km.ten AS ten_khuyen_mai,
-       km.mo_ta AS mo_ta_khuyen_mai,
-       km.loai_giam AS loai_giam_khuyen_mai,
-       km.gia_tri_giam AS gia_tri_khuyen_mai,
-       km.giam_toi_da AS giam_toi_da_khuyen_mai,
-       km.don_toi_thieu AS don_toi_thieu_khuyen_mai,
-
-       hd.tam_tinh,
-       hd.tien_giam,
-       hd.tien_phu_thu,
-       hd.ty_le_phu_thu,
-       hd.loai_phu_thu,
-       hd.ty_le_thue,
-       hd.tien_thue,
-       hd.tong_tien,
-
-       hd.trang_thai,
-       hd.nguoi_lap_id,
-       hd.ngay_lap,
-
-       d.ma_don,
-       d.ban_id,
-       d.dat_ban_id,
-       b.ma_ban,
-       kv.ten AS ten_khu_vuc
-
-     FROM hoa_don hd
-
-     LEFT JOIN khuyen_mai km
-       ON km.id = hd.khuyen_mai_id
-
-     LEFT JOIN don_goi_mon d
-       ON d.id = hd.don_goi_mon_id
-
-     LEFT JOIN ban_an b
-       ON b.id = d.ban_id
-
-     LEFT JOIN khu_vuc kv
-       ON kv.id = b.khu_vuc_id
-
-     WHERE hd.trang_thai = ?
-
-     ORDER BY
-       hd.ngay_lap DESC,
-       hd.id DESC`,
-    [HD_DA_THANH_TOAN]
-  );
-
-  return Promise.all(
-    rows.map(async (invoice) => {
-      const items = await getInvoiceItems(invoice.id);
-
-      return {
-        ...invoice,
-        chi_tiet: items,
-      };
-    })
-  );
-}

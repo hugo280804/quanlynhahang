@@ -1,10 +1,14 @@
-
 import { FiTag } from "react-icons/fi";
 
 import {
   formatMoney,
   describePromo,
 } from "./utils/thanhToanUtils";
+
+// ======================================================
+// THÔNG TIN KHUYẾN MÃI ĐÃ ÁP DỤNG
+// Hiển thị mã, tên, điều kiện và số tiền được giảm.
+// ======================================================
 
 export function PromoInfo({
   code,
@@ -17,24 +21,29 @@ export function PromoInfo({
   return (
     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
       <div className="flex items-start gap-2">
+        {/* Biểu tượng khuyến mãi */}
         <FiTag className="mt-0.5 shrink-0 text-emerald-700" />
 
         <div className="min-w-0 flex-1">
+          {/* Mã và tên chương trình khuyến mãi */}
           <p className="font-semibold text-emerald-900">
             {code}
             {name ? ` · ${name}` : ""}
           </p>
 
+          {/* Điều kiện áp dụng khuyến mãi */}
           {rule && (
             <p className="mt-0.5 text-emerald-800">{rule}</p>
           )}
 
+          {/* Mô tả chương trình khuyến mãi */}
           {description && (
             <p className="mt-0.5 text-xs text-emerald-700">
               {description}
             </p>
           )}
 
+          {/* Ghi chú bổ sung về mức giảm */}
           {note && (
             <p className="mt-1 text-xs italic text-emerald-700">
               {note}
@@ -42,6 +51,7 @@ export function PromoInfo({
           )}
         </div>
 
+        {/* Số tiền được giảm */}
         <span className="shrink-0 font-bold text-emerald-800">
           -{formatMoney(saved)}
         </span>
@@ -49,6 +59,12 @@ export function PromoInfo({
     </div>
   );
 }
+
+// ======================================================
+// KHUYẾN MÃI THANH TOÁN
+// Cho phép chọn chương trình, nhập mã và xem trước số tiền
+// được giảm trước khi lập hóa đơn.
+// ======================================================
 
 export default function KhuyenMaiThanhToan({
   promos,
@@ -67,17 +83,20 @@ export default function KhuyenMaiThanhToan({
 }) {
   return (
     <div className="mt-5 rounded-xl border border-[#e9dfd3] p-4">
+      {/* Tiêu đề khu vực khuyến mãi */}
       <div className="mb-3 flex items-center gap-2">
         <FiTag className="text-[#9b8069]" />
         <h3 className="font-bold">Khuyến mãi</h3>
       </div>
 
+      {/* Thông báo khi không tải được danh sách khuyến mãi */}
       {promoLoadError && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
           {promoLoadError} Bạn vẫn có thể lập hóa đơn không khuyến mãi.
         </p>
       )}
 
+      {/* Chọn chương trình khuyến mãi từ danh sách */}
       <label className="mb-2 block text-sm font-medium">
         Chọn chương trình
       </label>
@@ -89,6 +108,7 @@ export default function KhuyenMaiThanhToan({
       >
         <option value="">Không áp dụng khuyến mãi</option>
 
+        {/* Hiển thị các chương trình và điều kiện áp dụng */}
         {promoOptions.map(({ promo, ev }) => (
           <option
             key={promo.id}
@@ -103,17 +123,20 @@ export default function KhuyenMaiThanhToan({
         ))}
       </select>
 
+      {/* Nhập mã khuyến mãi thủ công */}
       <div className="mt-3 flex gap-2">
         <input
           value={promoCode}
           onChange={(event) => onPromoCodeChange(event.target.value)}
           onKeyDown={(event) => {
+            // Cho phép nhấn Enter để áp dụng mã khuyến mãi
             if (event.key === "Enter") onApplyPromoCode();
           }}
           placeholder="Hoặc nhập mã khuyến mãi"
           className="min-w-0 flex-1 rounded-xl border border-[#e4d8ca] bg-white px-3 py-3 text-sm uppercase outline-none placeholder:normal-case focus:border-[#a67c52]"
         />
 
+        {/* Kiểm tra và áp dụng mã khuyến mãi */}
         <button
           type="button"
           onClick={onApplyPromoCode}
@@ -123,6 +146,7 @@ export default function KhuyenMaiThanhToan({
         </button>
       </div>
 
+      {/* Hiển thị kết quả áp dụng mã: thành công, thông tin hoặc lỗi */}
       {promoMessage && (
         <p
           className={`mt-3 rounded-lg px-3 py-2 text-xs font-medium ${
@@ -137,6 +161,7 @@ export default function KhuyenMaiThanhToan({
         </p>
       )}
 
+      {/* Hiển thị thông tin chương trình đã áp dụng và số tiền giảm */}
       {appliedPromo && previewDiscount > 0 && (
         <div className="mt-3">
           <PromoInfo
@@ -151,6 +176,8 @@ export default function KhuyenMaiThanhToan({
                 : ""
             }`}
             note={
+              // Thông báo khi chương trình giảm theo phần trăm
+              // đã đạt mức giảm tối đa được quy định.
               appliedPromo.promo.loai_giam === "phan_tram" &&
               Number(appliedPromo.promo.giam_toi_da) > 0 &&
               previewDiscount >=
@@ -163,12 +190,18 @@ export default function KhuyenMaiThanhToan({
         </div>
       )}
 
+      {/* ==================================================
+          TỔNG KẾT GIÁ TRỊ ĐƠN HÀNG
+          Hiển thị tạm tính, giảm giá và tiền sau giảm giá.
+          ================================================== */}
       <div className="mt-4 space-y-2 border-t border-dashed border-[#e2d5c7] pt-4 text-sm">
+        {/* Tổng tiền hàng trước khi áp dụng khuyến mãi */}
         <div className="flex justify-between gap-4">
           <span className="text-[#8a7767]">Tạm tính</span>
           <span>{formatMoney(orderSubtotal)}</span>
         </div>
 
+        {/* Số tiền được giảm từ chương trình khuyến mãi */}
         {previewDiscount > 0 && (
           <div className="flex justify-between gap-4">
             <span className="text-[#8a7767]">
@@ -182,16 +215,19 @@ export default function KhuyenMaiThanhToan({
           </div>
         )}
 
+        {/* Thông tin VAT được cấu hình trong Admin */}
         <div className="flex justify-between gap-4">
           <span className="text-[#8a7767]">VAT</span>
           <span className="text-[#8a7767]">Theo cài đặt Admin</span>
         </div>
 
+        {/* Thông tin phụ thu được cấu hình trong Admin */}
         <div className="flex justify-between gap-4">
           <span className="text-[#8a7767]">Phụ thu</span>
           <span className="text-[#8a7767]">Theo cài đặt Admin</span>
         </div>
 
+        {/* Thành tiền sau khi trừ khuyến mãi */}
         <div className="flex items-center justify-between gap-4 border-t border-dashed border-[#e2d5c7] pt-3">
           <span className="font-bold">Tiền sau giảm giá</span>
 
@@ -200,6 +236,7 @@ export default function KhuyenMaiThanhToan({
           </span>
         </div>
 
+        {/* Giải thích việc tính VAT và phụ thu ở phía Backend */}
         <p className="text-[11px] leading-5 text-[#9b8a7b]">
           Đây chưa phải tổng thanh toán cuối cùng. Backend sẽ tự lấy tỷ lệ
           VAT và mức phụ thu hiện tại trong Cài đặt Admin khi lập hóa đơn.

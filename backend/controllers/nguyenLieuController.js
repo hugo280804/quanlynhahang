@@ -1,27 +1,41 @@
+// ======================================================
+// 1. IMPORT MODEL VÀ CÁC TIỆN ÍCH
+// ======================================================
 
 const model = require("../models/nguyenLieuModel");
+
 const {
   HttpError,
   asyncHandler,
 } = require("../utils/helpers");
+
 const ghiNhatKy = require("../utils/ghiNhatKy");
 
-// ==========================================
-// KIỂM TRA DỮ LIỆU
-// ==========================================
+// ======================================================
+// 2. KIỂM TRA VÀ CHUẨN HÓA DỮ LIỆU NGUYÊN LIỆU
+// ======================================================
+
+// ------------------------------------------------------
+// 2.1. Kiểm tra dữ liệu trước khi thêm hoặc cập nhật
+// ------------------------------------------------------
+
 function validate(b) {
+  // Kiểm tra tên và đơn vị nguyên liệu.
   if (!b.ten?.trim() || !b.don_vi?.trim()) {
     throw new HttpError(400, "Cần nhập tên và đơn vị");
   }
 
+  // Kiểm tra số lượng tồn tối thiểu.
   const min = Number(b.ton_toi_thieu || 0);
 
   if (!Number.isFinite(min) || min < 0) {
     throw new HttpError(400, "Tồn tối thiểu không hợp lệ");
   }
 
+  // Lấy hạn sử dụng, mặc định là null nếu không có.
   let han_su_dung = b.han_su_dung || null;
 
+  // Kiểm tra định dạng và tính hợp lệ của ngày hết hạn.
   if (han_su_dung !== null) {
     if (
       typeof han_su_dung !== "string" ||
@@ -40,6 +54,7 @@ function validate(b) {
     }
   }
 
+  // Trả về dữ liệu đã được chuẩn hóa.
   return {
     ten: b.ten.trim(),
     don_vi: b.don_vi.trim(),
@@ -48,33 +63,54 @@ function validate(b) {
   };
 }
 
-// ==========================================
-// DANH SÁCH NGUYÊN LIỆU
-// ==========================================
+// ======================================================
+// 3. LẤY DANH SÁCH NGUYÊN LIỆU
+// ======================================================
+// GET /api/nguyen-lieu
+// Hỗ trợ lọc các nguyên liệu sắp hết.
+// ======================================================
+
 exports.list = asyncHandler(async (req, res) => {
-  res.json(
-    await model.all({
-      sapHet: req.query.sap_het === "1",
-    })
-  );
+  const data = await model.all({
+    sapHet: req.query.sap_het === "1",
+  });
+
+  return res.json(data);
 });
 
-// ==========================================
-// THÊM NGUYÊN LIỆU
-// ==========================================
+// ======================================================
+// 4. THÊM NGUYÊN LIỆU
+// ======================================================
+// POST /api/nguyen-lieu
+// ======================================================
+
 exports.create = asyncHandler(async (req, res) => {
+  // --------------------------------------------------
+  // 4.1. KIỂM TRA VÀ CHUẨN HÓA DỮ LIỆU
+  // --------------------------------------------------
+
   const data = validate(req.body);
+
+  // --------------------------------------------------
+  // 4.2. THÊM NGUYÊN LIỆU VÀO DATABASE
+  // --------------------------------------------------
 
   const result = await model.create(data);
 
-  // Lấy ID nguyên liệu vừa tạo
+  // --------------------------------------------------
+  // 4.3. LẤY ID NGUYÊN LIỆU VỪA TẠO
+  // --------------------------------------------------
+
   const nguyenLieuId =
     result?.id ??
     result?.nguyen_lieu_id ??
     result?.insertId ??
     null;
 
-  // Ghi nhật ký
+  // --------------------------------------------------
+  // 4.4. GHI NHẬT KÝ THAO TÁC
+  // --------------------------------------------------
+
   await ghiNhatKy(
     req,
     "THEM_MOI",
@@ -83,14 +119,21 @@ exports.create = asyncHandler(async (req, res) => {
     `Thêm nguyên liệu ${data.ten}`
   );
 
-  res.status(201).json(result);
+  return res.status(201).json(result);
 });
 
-// ==========================================
-// CẬP NHẬT NGUYÊN LIỆU
-// ==========================================
+// ======================================================
+// 5. CẬP NHẬT NGUYÊN LIỆU
+// ======================================================
+// PUT /api/nguyen-lieu/:id
+// ======================================================
+
 exports.update = asyncHandler(async (req, res) => {
   const id = req.params.id;
+
+  // --------------------------------------------------
+  // 5.1. KIỂM TRA NGUYÊN LIỆU TỒN TẠI
+  // --------------------------------------------------
 
   const current = await model.get(id);
 
@@ -98,11 +141,22 @@ exports.update = asyncHandler(async (req, res) => {
     throw new HttpError(404, "Không tìm thấy nguyên liệu");
   }
 
+  // --------------------------------------------------
+  // 5.2. KIỂM TRA VÀ CHUẨN HÓA DỮ LIỆU CẬP NHẬT
+  // --------------------------------------------------
+
   const data = validate(req.body);
+
+  // --------------------------------------------------
+  // 5.3. CẬP NHẬT THÔNG TIN NGUYÊN LIỆU
+  // --------------------------------------------------
 
   const result = await model.update(id, data);
 
-  // Ghi nhật ký
+  // --------------------------------------------------
+  // 5.4. GHI NHẬT KÝ THAO TÁC
+  // --------------------------------------------------
+
   await ghiNhatKy(
     req,
     "CAP_NHAT",
@@ -111,14 +165,22 @@ exports.update = asyncHandler(async (req, res) => {
     `Cập nhật nguyên liệu ${current.ten} thành ${data.ten}`
   );
 
-  res.json(result);
+  return res.json(result);
 });
 
-// ==========================================
-// NGỪNG SỬ DỤNG NGUYÊN LIỆU
-// ==========================================
+// ======================================================
+// 6. NGỪNG SỬ DỤNG NGUYÊN LIỆU
+// ======================================================
+// DELETE /api/nguyen-lieu/:id
+// Thực hiện ngừng sử dụng thay vì xóa dữ liệu nguyên liệu.
+// ======================================================
+
 exports.remove = asyncHandler(async (req, res) => {
   const id = req.params.id;
+
+  // --------------------------------------------------
+  // 6.1. KIỂM TRA NGUYÊN LIỆU TỒN TẠI
+  // --------------------------------------------------
 
   const current = await model.get(id);
 
@@ -126,13 +188,20 @@ exports.remove = asyncHandler(async (req, res) => {
     throw new HttpError(404, "Không tìm thấy nguyên liệu");
   }
 
+  // --------------------------------------------------
+  // 6.2. THỰC HIỆN NGỪNG SỬ DỤNG
+  // --------------------------------------------------
+
   const deactivated = await model.deactivate(id);
 
   if (!deactivated) {
     throw new HttpError(404, "Không tìm thấy nguyên liệu");
   }
 
-  // Ghi nhật ký
+  // --------------------------------------------------
+  // 6.3. GHI NHẬT KÝ THAO TÁC
+  // --------------------------------------------------
+
   await ghiNhatKy(
     req,
     "NGUNG_SU_DUNG",
@@ -141,5 +210,6 @@ exports.remove = asyncHandler(async (req, res) => {
     `Ngừng sử dụng nguyên liệu ${current.ten}`
   );
 
-  res.status(204).end();
+  // Trả về HTTP 204 khi xử lý thành công.
+  return res.status(204).end();
 });

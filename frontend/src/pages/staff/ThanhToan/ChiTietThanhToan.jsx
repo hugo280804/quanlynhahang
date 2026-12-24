@@ -1,3 +1,7 @@
+// ======================================================
+// IMPORT THƯ VIỆN VÀ ICON
+// ======================================================
+
 import {
   FiFileText,
   FiAlertCircle,
@@ -11,6 +15,10 @@ import {
   FiGift,
 } from "react-icons/fi";
 
+// ======================================================
+// IMPORT HÀM TIỆN ÍCH THANH TOÁN
+// ======================================================
+
 import {
   formatMoney,
   formatDate,
@@ -18,12 +26,23 @@ import {
   printInvoice,
 } from "./utils/thanhToanUtils";
 
+// ======================================================
+// IMPORT COMPONENT KHUYẾN MÃI
+// ======================================================
+
 import KhuyenMaiThanhToan, {
   PromoInfo,
 } from "./KhuyenMaiThanhToan";
 
+// ======================================================
+// COMPONENT CHI TIẾT THANH TOÁN
+// Hiển thị thông tin đơn gọi món, hóa đơn và xử lý thanh toán
+// ======================================================
+
 export default function ChiTietThanhToan(props) {
+  // Nhận dữ liệu và các hàm xử lý từ component cha
   const {
+    // Thông tin đơn và hóa đơn đang được chọn
     selectedRow,
     selectedOrder,
     selectedInvoice,
@@ -31,6 +50,7 @@ export default function ChiTietThanhToan(props) {
     creatingId,
     onCreateInvoice,
 
+    // Dữ liệu và thao tác khuyến mãi của hóa đơn
     promos,
     promoOptions,
     promoLoadError,
@@ -45,6 +65,7 @@ export default function ChiTietThanhToan(props) {
     onPromoCodeChange,
     onApplyPromoCode,
 
+    // Thông tin đặt bàn và xử lý tiền cọc
     booking,
     bookingLoading,
     bookingLinked,
@@ -57,17 +78,19 @@ export default function ChiTietThanhToan(props) {
     amountDue,
     total,
 
+    // Thông tin khách hàng
     customerName,
     setCustomerName,
     customerPhone,
     setCustomerPhone,
 
-    // Kiểm tra khuyến mãi khách hàng
+    // Kiểm tra khuyến mãi dành cho khách hàng
     onCheckCustomerPromotion,
     checkingCustomerPromotion,
     customerPromotionResult,
     customerPromotionError,
 
+    // Phương thức và thông tin tiền mặt
     method,
     setMethod,
     customerMoney,
@@ -75,6 +98,7 @@ export default function ChiTietThanhToan(props) {
     moneyReceived,
     change,
 
+    // Thông tin ngân hàng và mã QR thanh toán
     bankInfo,
     bankConfigured,
     qrUrl,
@@ -82,12 +106,18 @@ export default function ChiTietThanhToan(props) {
     setQrError,
     transferContent,
 
+    // Trạng thái và thao tác xác nhận thanh toán
     paying,
     onPay,
     restaurantInfo,
     lastReceipt,
-} = props;
+  } = props;
 
+  // ======================================================
+  // TRƯỜNG HỢP CHƯA CHỌN ĐƠN HOẶC HÓA ĐƠN
+  // ======================================================
+
+  // Hiển thị hướng dẫn nếu người dùng chưa chọn dòng nào
   if (!selectedRow) {
     return (
       <div className="flex min-h-80 flex-col items-center justify-center rounded-2xl border border-dashed border-[#d9c8b6] bg-white p-8 text-center">
@@ -104,9 +134,15 @@ export default function ChiTietThanhToan(props) {
     );
   }
 
+  // ======================================================
+  // TRƯỜNG HỢP ĐƠN GỌI MÓN CHƯA LẬP HÓA ĐƠN
+  // ======================================================
+
   if (selectedOrder) {
     return (
       <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5 shadow-sm md:p-6">
+
+        {/* Thông tin cơ bản của đơn gọi món */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#eee5db] pb-5">
           <div>
             <p className="text-sm text-[#8a7767]">
@@ -129,11 +165,13 @@ export default function ChiTietThanhToan(props) {
             </p>
           </div>
 
+          {/* Trạng thái lập hóa đơn */}
           <span className="rounded-full bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
             Chưa lập hóa đơn
           </span>
         </div>
 
+        {/* Tổng tiền tạm tính của đơn gọi món */}
         <div className="mt-5 rounded-xl bg-[#fcfaf7] p-5">
           <p className="text-sm text-[#8a7767]">
             Tạm tính đơn gọi món
@@ -148,6 +186,7 @@ export default function ChiTietThanhToan(props) {
           </p>
         </div>
 
+        {/* Chọn hoặc nhập mã khuyến mãi trước khi lập hóa đơn */}
         <KhuyenMaiThanhToan
           promos={promos}
           promoOptions={promoOptions}
@@ -164,6 +203,7 @@ export default function ChiTietThanhToan(props) {
           onApplyPromoCode={onApplyPromoCode}
         />
 
+        {/* Giải thích các khoản sẽ được tính khi lập hóa đơn */}
         <div className="mt-5 rounded-xl border border-[#e9dfd3] p-4">
           <div className="flex items-start gap-3">
             <FiAlertCircle className="mt-0.5 shrink-0 text-[#9b8069]" />
@@ -178,12 +218,14 @@ export default function ChiTietThanhToan(props) {
           </div>
         </div>
 
+        {/* Nút xác nhận lập hóa đơn từ đơn gọi món */}
         <button
           type="button"
           onClick={() => onCreateInvoice(selectedOrder)}
           disabled={creatingId !== null}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#805d3e] px-4 py-3.5 font-bold text-white transition hover:bg-[#69472e] disabled:cursor-not-allowed disabled:opacity-50"
         >
+          {/* Hiển thị trạng thái đang xử lý */}
           {creatingId === selectedOrder.id ? (
             <FiRefreshCw className="animate-spin" />
           ) : (
@@ -198,21 +240,32 @@ export default function ChiTietThanhToan(props) {
     );
   }
 
+  // ======================================================
+  // TRƯỜNG HỢP CHƯA CÓ HÓA ĐƠN ĐƯỢC CHỌN
+  // ======================================================
+
   if (!selectedInvoice) return null;
 
+  // Lấy thông tin khuyến mãi đã áp dụng trên hóa đơn
   const promoInfo = invoicePromoInfo(selectedInvoice);
 
   // Hỗ trợ cả trường hợp API trả về data lồng bên trong
   const promotion = customerPromotionResult?.data ||
     customerPromotionResult;
 
+  // Xác định khách hàng có đủ điều kiện nhận ưu đãi hay không
   const promotionEligible =
     promotion?.du_dieu_kien === true ||
     promotion?.duDieuKien === true ||
     promotion?.hop_le === true;
 
+  // ======================================================
+  // HIỂN THỊ CHI TIẾT HÓA ĐƠN VÀ CÁC MÓN ĂN
+  // ======================================================
+
   return (
     <>
+      {/* Thông tin chung của hóa đơn */}
       <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5 shadow-sm md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#eee5db] pb-5">
           <div>
@@ -231,6 +284,7 @@ export default function ChiTietThanhToan(props) {
               Đơn gọi món #{selectedInvoice.don_goi_mon_id}
             </p>
 
+            {/* Hiển thị thông tin bàn nếu hóa đơn có liên kết bàn */}
             {selectedInvoice.ma_ban && (
               <p className="mt-1 text-sm text-[#8a7767]">
                 Bàn {selectedInvoice.ma_ban}
@@ -241,14 +295,17 @@ export default function ChiTietThanhToan(props) {
             )}
           </div>
 
+          {/* Trạng thái hiện tại của hóa đơn */}
           <span className="rounded-full bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800">
             Chờ thanh toán
           </span>
         </div>
 
+        {/* Danh sách món ăn thuộc hóa đơn */}
         <div className="mt-5">
           <h3 className="mb-4 font-bold">Chi tiết món ăn</h3>
 
+          {/* Thông báo khi hóa đơn chưa có chi tiết món */}
           {items.length === 0 ? (
             <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
               Hóa đơn chưa có chi tiết món trong hoa_don_chi_tiet.
@@ -270,11 +327,13 @@ export default function ChiTietThanhToan(props) {
                 </thead>
 
                 <tbody>
+                  {/* Duyệt danh sách món và hiển thị từng dòng */}
                   {items.map((item) => (
                     <tr
                       key={item.id}
                       className="border-b border-[#f2ece5] last:border-0"
                     >
+                      {/* Tên món, combo hoặc tên hiển thị thay thế */}
                       <td className="py-4 pr-3 font-medium">
                         {item.ten_hien_thi ||
                           item.ten_mon ||
@@ -282,14 +341,17 @@ export default function ChiTietThanhToan(props) {
                           `Chi tiết #${item.chi_tiet_goi_mon_id}`}
                       </td>
 
+                      {/* Số lượng món */}
                       <td className="px-3 py-4 text-center">
                         {item.so_luong}
                       </td>
 
+                      {/* Đơn giá của từng món */}
                       <td className="px-3 py-4 text-right">
                         {formatMoney(item.don_gia)}
                       </td>
 
+                      {/* Thành tiền, tự tính nếu API chưa trả về */}
                       <td className="py-4 pl-3 text-right font-semibold">
                         {formatMoney(
                           item.thanh_tien ??
@@ -306,15 +368,29 @@ export default function ChiTietThanhToan(props) {
         </div>
       </div>
 
+      {/* ======================================================
+          KHU VỰC THÔNG TIN THANH TOÁN VÀ XÁC NHẬN THANH TOÁN
+          ====================================================== */}
+
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        {/* THÔNG TIN THANH TOÁN */}
+
+        {/* ======================================================
+            THÔNG TIN THANH TOÁN
+            ====================================================== */}
+
         <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5 shadow-sm">
           <h3 className="mb-4 font-bold">Thông tin thanh toán</h3>
 
           <div className="space-y-3 text-sm">
+
+            {/* Thông tin khuyến mãi đã áp dụng trên hóa đơn */}
             {promoInfo && Number(selectedInvoice.tien_giam || 0) > 0 && (
               <PromoInfo {...promoInfo} />
             )}
+
+            {/* ======================================================
+                THÔNG TIN ĐẶT BÀN VÀ XỬ LÝ TIỀN CỌC
+                ====================================================== */}
 
             {booking && (
               <div className="rounded-xl border border-[#e9dfd3] bg-[#fcfaf7] p-3">
@@ -323,6 +399,7 @@ export default function ChiTietThanhToan(props) {
                   {booking.ma_ban ? ` · Bàn ${booking.ma_ban}` : ""}
                 </p>
 
+                {/* Thông tin người đặt bàn */}
                 <p className="mt-0.5 text-xs text-[#8a7767]">
                   {booking.ten_khach}
                   {booking.so_dien_thoai
@@ -330,8 +407,10 @@ export default function ChiTietThanhToan(props) {
                     : ""}
                 </p>
 
+                {/* Trường hợp đơn đặt bàn đã nhận tiền cọc */}
                 {bookingDeposit > 0 ? (
                   <>
+                    {/* Đơn gọi món đã được liên kết với đơn đặt bàn */}
                     {bookingLinked ? (
                       <p className="mt-2">
                         Đơn gọi món này đã gắn với đơn đặt bàn.
@@ -343,6 +422,7 @@ export default function ChiTietThanhToan(props) {
                       </p>
                     ) : (
                       <>
+                        {/* Cho phép nhân viên lựa chọn có trừ tiền cọc hay không */}
                         <label className="mt-2 flex cursor-pointer items-center gap-2">
                           <input
                             type="checkbox"
@@ -361,6 +441,7 @@ export default function ChiTietThanhToan(props) {
                           </span>
                         </label>
 
+                        {/* Giải thích việc hệ thống nhận diện đơn đặt bàn */}
                         <p className="mt-1 text-xs text-[#988675]">
                           Hệ thống đoán đơn đặt bàn theo bàn và giờ.
                           Bỏ chọn nếu không phải của khách đang thanh toán.
@@ -368,6 +449,7 @@ export default function ChiTietThanhToan(props) {
                       </>
                     )}
 
+                    {/* Cảnh báo khi tiền cọc lớn hơn tổng hóa đơn */}
                     {depositExcess > 0 && (
                       <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
                         Tiền cọc lớn hơn hóa đơn {formatMoney(depositExcess)}.
@@ -376,12 +458,14 @@ export default function ChiTietThanhToan(props) {
                     )}
                   </>
                 ) : bookingDepositPending ? (
+                  /* Trường hợp đặt bàn yêu cầu cọc nhưng chưa nhận được tiền */
                   <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
                     Đơn đặt bàn này yêu cầu cọc{" "}
                     {formatMoney(booking.tien_coc)} nhưng chưa nhận được
                     tiền cọc, nên không trừ vào hóa đơn.
                   </p>
                 ) : (
+                  /* Trường hợp đơn đặt bàn không yêu cầu tiền cọc */
                   <p className="mt-2 text-xs text-[#988675]">
                     Đơn đặt bàn này không có tiền cọc.
                   </p>
@@ -389,17 +473,24 @@ export default function ChiTietThanhToan(props) {
               </div>
             )}
 
+            {/* Thông báo trong thời gian hệ thống kiểm tra đơn đặt bàn */}
             {bookingLoading && (
               <p className="rounded-lg bg-[#fcfaf7] px-3 py-2 text-xs text-[#8a7767]">
                 Đang kiểm tra thông tin đặt bàn...
               </p>
             )}
 
+            {/* ======================================================
+                CHI TIẾT CÁC KHOẢN TIỀN TRÊN HÓA ĐƠN
+                ====================================================== */}
+
+            {/* Tổng tiền món ăn trước khi giảm giá */}
             <div className="flex justify-between gap-4">
               <span className="text-[#8a7767]">Tạm tính</span>
               <span>{formatMoney(selectedInvoice.tam_tinh)}</span>
             </div>
 
+            {/* Tiền được giảm từ chương trình khuyến mãi */}
             {Number(selectedInvoice.tien_giam || 0) > 0 && (
               <div className="flex justify-between gap-4">
                 <span className="text-[#8a7767]">
@@ -415,6 +506,7 @@ export default function ChiTietThanhToan(props) {
               </div>
             )}
 
+            {/* Tiền thuế VAT */}
             <div className="flex justify-between gap-4">
               <span className="text-[#8a7767]">
                 VAT ({Number(selectedInvoice.ty_le_thue || 0)}%)
@@ -422,6 +514,7 @@ export default function ChiTietThanhToan(props) {
               <span>{formatMoney(selectedInvoice.tien_thue)}</span>
             </div>
 
+            {/* Tiền phụ thu theo cấu hình nhà hàng */}
             <div className="flex justify-between gap-4">
               <span className="text-[#8a7767]">
                 Phụ thu ({Number(selectedInvoice.ty_le_phu_thu || 0)}%)
@@ -431,6 +524,7 @@ export default function ChiTietThanhToan(props) {
               </span>
             </div>
 
+            {/* Tổng tiền hóa đơn trước khi trừ tiền cọc */}
             <div className="border-t border-dashed border-[#e2d5c7] pt-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-bold">Tổng thanh toán</span>
@@ -445,6 +539,7 @@ export default function ChiTietThanhToan(props) {
               </div>
             </div>
 
+            {/* Hiển thị tiền cọc đã trừ và số tiền còn phải thu */}
             {depositUsed > 0 && (
               <>
                 <div className="flex justify-between gap-4">
@@ -471,12 +566,19 @@ export default function ChiTietThanhToan(props) {
           </div>
         </div>
 
-        {/* XÁC NHẬN THANH TOÁN */}
+        {/* ======================================================
+            XÁC NHẬN THANH TOÁN
+            ====================================================== */}
+
         <div className="rounded-2xl border border-[#e9dfd3] bg-white p-5 shadow-sm">
           <h3 className="mb-4 font-bold">Xác nhận thanh toán</h3>
 
-          {/* THÔNG TIN KHÁCH HÀNG VÀ VIP */}
+          {/* ======================================================
+              THÔNG TIN KHÁCH HÀNG VÀ KIỂM TRA ƯU ĐÃI VIP
+              ====================================================== */}
+
           <div className="mb-5 space-y-3 rounded-xl border border-[#e9dfd3] bg-[#fcfaf7] p-4">
+            {/* Tiêu đề khu vực thông tin khách hàng */}
             <div className="flex items-center justify-between gap-2">
               <h4 className="flex items-center gap-2 text-sm font-bold text-[#805d3e]">
                 <FiPhone />
@@ -489,6 +591,7 @@ export default function ChiTietThanhToan(props) {
               </span>
             </div>
 
+            {/* Nhập tên khách hàng */}
             <div>
               <label className="mb-1.5 block text-sm font-medium">
                 Tên khách hàng
@@ -505,6 +608,7 @@ export default function ChiTietThanhToan(props) {
               />
             </div>
 
+            {/* Nhập số điện thoại khách hàng */}
             <div>
               <label className="mb-1.5 block text-sm font-medium">
                 Số điện thoại
@@ -522,6 +626,7 @@ export default function ChiTietThanhToan(props) {
               />
             </div>
 
+            {/* Gửi yêu cầu kiểm tra ưu đãi theo số điện thoại */}
             <button
               type="button"
               onClick={() => onCheckCustomerPromotion?.()}
@@ -545,6 +650,7 @@ export default function ChiTietThanhToan(props) {
               )}
             </button>
 
+            {/* Hiển thị lỗi nếu quá trình kiểm tra ưu đãi thất bại */}
             {customerPromotionError && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 <div className="flex items-start gap-2">
@@ -554,6 +660,10 @@ export default function ChiTietThanhToan(props) {
               </div>
             )}
 
+            {/* ======================================================
+                KẾT QUẢ KIỂM TRA KHUYẾN MÃI KHÁCH HÀNG
+                ====================================================== */}
+
             {promotion && (
               <div
                 className={`rounded-xl border p-3 ${
@@ -562,6 +672,7 @@ export default function ChiTietThanhToan(props) {
                     : "border-amber-200 bg-amber-50"
                 }`}
               >
+                {/* Tiêu đề kết quả dựa trên điều kiện nhận ưu đãi */}
                 <div
                   className={`flex items-center gap-2 text-sm font-bold ${
                     promotionEligible
@@ -580,6 +691,7 @@ export default function ChiTietThanhToan(props) {
                     : "Kết quả kiểm tra khách hàng"}
                 </div>
 
+                {/* Nội dung thông báo từ kết quả kiểm tra */}
                 <p
                   className={`mt-2 text-sm ${
                     promotionEligible
@@ -592,6 +704,7 @@ export default function ChiTietThanhToan(props) {
                     "Đã kiểm tra thông tin khách hàng."}
                 </p>
 
+                {/* Tên chương trình khuyến mãi nếu có */}
                 {(promotion.ten_khuyen_mai ||
                   promotion.khuyen_mai?.ten) && (
                   <p className="mt-2 text-sm text-emerald-800">
@@ -603,6 +716,7 @@ export default function ChiTietThanhToan(props) {
                   </p>
                 )}
 
+                {/* Số tiền được giảm */}
                 {promotion.tien_giam != null && (
                   <p className="mt-1 text-sm text-emerald-800">
                     Số tiền được giảm:{" "}
@@ -610,6 +724,7 @@ export default function ChiTietThanhToan(props) {
                   </p>
                 )}
 
+                {/* Tổng chi tiêu tích lũy của khách hàng */}
                 {promotion.tong_chi_tieu != null && (
                   <p className="mt-1 text-sm text-[#806b58]">
                     Tổng chi tiêu tích lũy:{" "}
@@ -617,6 +732,7 @@ export default function ChiTietThanhToan(props) {
                   </p>
                 )}
 
+                {/* Số tiền khách hàng cần chi tiêu thêm để đạt điều kiện */}
                 {promotion.con_thieu != null && (
                   <p className="mt-1 text-sm text-[#806b58]">
                     Cần chi tiêu thêm:{" "}
@@ -626,6 +742,7 @@ export default function ChiTietThanhToan(props) {
               </div>
             )}
 
+            {/* Giải thích cách hệ thống kiểm tra và ghi nhận ưu đãi */}
             <p className="text-xs leading-5 text-[#988675]">
               Hệ thống kiểm tra ưu đãi dựa trên số điện thoại và
               chi tiêu tích lũy của khách hàng. Lượt sử dụng khuyến
@@ -633,11 +750,16 @@ export default function ChiTietThanhToan(props) {
             </p>
           </div>
 
+          {/* ======================================================
+              LỰA CHỌN PHƯƠNG THỨC THANH TOÁN
+              ====================================================== */}
+
           <label className="mb-2 block text-sm font-medium">
             Phương thức thanh toán
           </label>
 
           <div className="grid grid-cols-2 gap-3">
+            {/* Chọn phương thức thanh toán bằng tiền mặt */}
             <button
               type="button"
               onClick={() => setMethod("tien_mat")}
@@ -651,6 +773,7 @@ export default function ChiTietThanhToan(props) {
               Tiền mặt
             </button>
 
+            {/* Chọn phương thức thanh toán bằng chuyển khoản */}
             <button
               type="button"
               onClick={() => setMethod("chuyen_khoan")}
@@ -665,6 +788,7 @@ export default function ChiTietThanhToan(props) {
             </button>
           </div>
 
+          {/* Thông báo số tiền còn phải thu sau khi trừ tiền cọc */}
           {depositUsed > 0 && (
             <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
               Đã trừ tiền cọc {formatMoney(depositUsed)}. Cần thu thêm:{" "}
@@ -672,8 +796,13 @@ export default function ChiTietThanhToan(props) {
             </p>
           )}
 
+          {/* ======================================================
+              THANH TOÁN BẰNG TIỀN MẶT
+              ====================================================== */}
+
           {method === "tien_mat" ? (
             <div className="mt-4">
+              {/* Nhập số tiền khách đưa */}
               <label className="mb-2 block text-sm font-medium">
                 Tiền khách đưa (₫)
               </label>
@@ -693,6 +822,7 @@ export default function ChiTietThanhToan(props) {
                 className="w-full rounded-xl border border-[#e2d5c7] px-4 py-3 outline-none focus:border-[#b18a61] focus:ring-2 focus:ring-[#b18a61]/15"
               />
 
+              {/* Hiển thị số tiền thừa cần trả lại khách */}
               <div className="mt-3 flex items-center justify-between rounded-xl bg-[#fcfaf7] p-3 text-sm">
                 <span className="text-[#8a7767]">Tiền thừa</span>
 
@@ -702,7 +832,13 @@ export default function ChiTietThanhToan(props) {
               </div>
             </div>
           ) : (
+
+            /* ======================================================
+               THANH TOÁN BẰNG CHUYỂN KHOẢN
+               ====================================================== */
+
             <div className="mt-4 rounded-xl bg-[#fcfaf7] p-4 text-center">
+              {/* Hiển thị mã QR nếu tạo thành công và chưa xảy ra lỗi tải ảnh */}
               {qrUrl && !qrError ? (
                 <img
                   src={qrUrl}
@@ -711,6 +847,7 @@ export default function ChiTietThanhToan(props) {
                   className="mx-auto w-full max-w-[280px] rounded-lg border border-[#e9dfd3] bg-white"
                 />
               ) : (
+                /* Thông báo khi không thể hiển thị mã QR */
                 <p
                   className={`text-sm ${
                     amountDue === 0 && bankConfigured
@@ -728,6 +865,7 @@ export default function ChiTietThanhToan(props) {
                 </p>
               )}
 
+              {/* Thông tin tài khoản nhận tiền và nội dung chuyển khoản */}
               <div className="mt-3 space-y-1 text-sm text-[#806b58]">
                 <p>
                   Ngân hàng: <b>{bankInfo.bankId || "—"}</b> · STK:{" "}
@@ -746,12 +884,17 @@ export default function ChiTietThanhToan(props) {
                 </p>
               </div>
 
+              {/* Nhắc nhân viên xác nhận đã nhận tiền trước khi thanh toán */}
               <p className="mt-3 text-xs text-[#988675]">
                 Chỉ bấm "Xác nhận thanh toán" sau khi đã nhận được tiền
                 chuyển khoản.
               </p>
             </div>
           )}
+
+          {/* ======================================================
+              NÚT XÁC NHẬN THANH TOÁN
+              ====================================================== */}
 
           <button
             type="button"
@@ -766,8 +909,14 @@ export default function ChiTietThanhToan(props) {
           >
             <FiCheckCircle />
 
+            {/* Thay đổi nội dung nút khi đang xử lý giao dịch */}
             {paying ? "Đang xử lý..." : "Xác nhận thanh toán"}
           </button>
+
+          {/* ======================================================
+              IN PHIẾU TẠM TÍNH
+              ====================================================== */}
+
           <button
             type="button"
             onClick={() =>
@@ -793,6 +942,7 @@ export default function ChiTietThanhToan(props) {
             In phiếu tạm tính
           </button>
 
+          {/* Lưu ý về trạng thái hóa đơn sau khi thanh toán */}
           <p className="mt-3 text-xs leading-5 text-[#988675]">
             Hóa đơn chỉ được chuyển sang đã thanh toán sau khi giao dịch
             được xác nhận thành công.

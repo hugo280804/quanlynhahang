@@ -7,6 +7,10 @@ import {
   useState,
 } from "react";
 
+// ======================================================
+// SERVICE THANH TOÁN
+// ======================================================
+
 import {
   getPendingInvoices,
   getPaidInvoices,
@@ -21,6 +25,10 @@ import {
   fetchStaffSettings,
 } from "../services/thanhToanService";
 
+// ======================================================
+// HÀM TIỆN ÍCH THANH TOÁN
+// ======================================================
+
 import {
   formatMoney,
   getData,
@@ -31,48 +39,91 @@ import {
   findBookingOfTable,
 } from "../utils/thanhToanUtils";
 
+// ======================================================
+// CUSTOM HOOK QUẢN LÝ NGHIỆP VỤ THANH TOÁN
+// ======================================================
+
 export function useThanhToan() {
+  // ====================================================
+  // 1. STATE DỮ LIỆU HÓA ĐƠN VÀ ĐƠN GỌI MÓN
+  // ====================================================
+
   const [invoices, setInvoices] = useState([]);
   const [paidInvoices, setPaidInvoices] = useState([]);
   const [orders, setOrders] = useState([]);
 
+  // Lưu khóa dòng đang được chọn trong danh sách.
   const [selectedKey, setSelectedKey] = useState(null);
+
+  // Từ khóa tìm kiếm hóa đơn và đơn gọi món.
   const [keyword, setKeyword] = useState("");
+
+  // ====================================================
+  // 2. STATE TRẠNG THÁI XỬ LÝ
+  // ====================================================
 
   const [loading, setLoading] = useState(true);
   const [creatingId, setCreatingId] = useState(null);
   const [paying, setPaying] = useState(false);
 
+  // Thông báo lỗi, thành công và thông tin phiếu thanh toán gần nhất.
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [lastReceipt, setLastReceipt] = useState(null);
 
+  // ====================================================
+  // 3. STATE THÔNG TIN THANH TOÁN VÀ KHÁCH HÀNG
+  // ====================================================
+
+  // Phương thức thanh toán mặc định là tiền mặt.
   const [method, setMethod] = useState("tien_mat");
+
+  // Số tiền khách đưa và thông tin khách hàng.
   const [customerMoney, setCustomerMoney] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
 
+  // ====================================================
+  // 4. STATE KHUYẾN MÃI
+  // ====================================================
+
   const [promos, setPromos] = useState([]);
   const [promoLoadError, setPromoLoadError] = useState("");
+
+  // Khuyến mãi đang chọn, mã nhập thủ công và thông báo áp dụng.
   const [selectedPromoId, setSelectedPromoId] = useState("");
   const [promoCode, setPromoCode] = useState("");
   const [promoMessage, setPromoMessage] = useState(null);
 
+  // ====================================================
+  // 5. STATE QR VÀ CÀI ĐẶT THANH TOÁN
+  // ====================================================
+
   const [qrError, setQrError] = useState(false);
 
+  // Thông tin nhà hàng mặc định, sẽ được cập nhật từ API.
   const [restaurantInfo, setRestaurantInfo] = useState(
     DEFAULT_RESTAURANT_INFO
   );
 
+  // Thông tin ngân hàng dùng để tạo mã QR chuyển khoản.
   const [bankInfo, setBankInfo] = useState(DEFAULT_BANK_INFO);
 
+  // ====================================================
+  // 6. STATE THÔNG TIN ĐẶT BÀN VÀ TIỀN CỌC
+  // ====================================================
+
   const [booking, setBooking] = useState(null);
+
+  // Cho phép lựa chọn sử dụng tiền cọc khi thanh toán.
   const [applyDeposit, setApplyDeposit] = useState(true);
+
+  // Trạng thái tải thông tin đặt bàn.
   const [bookingLoading, setBookingLoading] = useState(false);
 
-  // =====================================================
-  // KHUYẾN MÃI VIP
-  // =====================================================
+  // ====================================================
+  // 7. STATE KHUYẾN MÃI VIP
+  // ====================================================
 
   const [checkingCustomerPromotion, setCheckingCustomerPromotion] =
     useState(false);
@@ -83,16 +134,26 @@ export function useThanhToan() {
   const [customerPromotionError, setCustomerPromotionError] =
     useState("");
 
+  // Lưu mã hóa đơn và số điện thoại đã kiểm tra khuyến mãi.
   const [customerPromotionCheckedFor, setCustomerPromotionCheckedFor] =
     useState("");
 
+  // ====================================================
+  // 8. REF THEO DÕI TRẠNG THÁI
+  // ====================================================
+
+  // Đánh dấu nhân viên đã chủ động thay đổi lựa chọn khuyến mãi.
+  // Dùng ref để giữ giá trị giữa các lần render mà không gây render lại.
   const promoTouchedRef = useRef(false);
+
+  // Lưu ID hóa đơn đã nhận thanh toán QR để tránh xử lý trùng.
   const paidInvoiceRef = useRef(null);
 
-  // =====================================================
-  // CHUẨN HÓA RESPONSE API
-  // =====================================================
+  // ======================================================
+  // CHUẨN HÓA RESPONSE VÀ THÔNG BÁO LỖI API
+  // ======================================================
 
+  // Lấy dữ liệu thực tế từ các dạng response API khác nhau.
   const unwrapResponse = useCallback((response) => {
     return (
       response?.data?.data ??
@@ -101,6 +162,8 @@ export function useThanhToan() {
     );
   }, []);
 
+  // Ưu tiên lấy thông báo lỗi từ backend,
+  // sau đó đến lỗi JavaScript và cuối cùng là thông báo mặc định.
   const getErrorMessage = useCallback((err, fallback) => {
     return (
       err?.response?.data?.message ||
@@ -110,10 +173,11 @@ export function useThanhToan() {
     );
   }, []);
 
-  // =====================================================
-  // LẤY DỮ LIỆU API
-  // =====================================================
+  // ======================================================
+  // TẢI DỮ LIỆU TỪ API
+  // ======================================================
 
+  // Lấy danh sách hóa đơn đang chờ thanh toán.
   const loadInvoices = useCallback(async () => {
     const response = await getPendingInvoices();
     const data = getData(response);
@@ -121,6 +185,7 @@ export function useThanhToan() {
     return Array.isArray(data) ? data : [];
   }, []);
 
+  // Lấy danh sách hóa đơn đã thanh toán.
   const loadPaidInvoices = useCallback(async () => {
     const response = await getPaidInvoices();
     const data = getData(response);
@@ -128,6 +193,7 @@ export function useThanhToan() {
     return Array.isArray(data) ? data : [];
   }, []);
 
+  // Lấy danh sách đơn gọi món.
   const loadOrders = useCallback(async () => {
     const response = await getOrders();
     const data = getData(response);
@@ -135,6 +201,7 @@ export function useThanhToan() {
     return Array.isArray(data) ? data : [];
   }, []);
 
+  // Lấy danh sách khuyến mãi và xử lý riêng lỗi tải khuyến mãi.
   const loadPromos = useCallback(async () => {
     try {
       const response = await getPromos();
@@ -162,15 +229,16 @@ export function useThanhToan() {
     }
   }, [getErrorMessage]);
 
-  // =====================================================
-  // TẢI LẠI TOÀN BỘ DỮ LIỆU
-  // =====================================================
+  // ======================================================
+  // TẢI LẠI TOÀN BỘ DỮ LIỆU THANH TOÁN
+  // ======================================================
 
   const reloadAll = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
+      // Tải song song hóa đơn, hóa đơn đã thanh toán và đơn gọi món.
       const [
         invoiceData,
         paidInvoiceData,
@@ -181,14 +249,17 @@ export function useThanhToan() {
         loadOrders(),
       ]);
 
+      // Cập nhật danh sách khuyến mãi.
       await loadPromos();
 
+      // Tập hợp ID đơn gọi món đã được lập hóa đơn.
       const invoiceOrderIds = new Set(
         invoiceData.map((invoice) =>
           Number(invoice.don_goi_mon_id)
         )
       );
 
+      // Chỉ giữ đơn đang mở, có món và chưa được lập hóa đơn.
       const orderDataFiltered = orderData.filter(
         (order) =>
           order.trang_thai === "dang_mo" &&
@@ -200,6 +271,9 @@ export function useThanhToan() {
       setPaidInvoices(paidInvoiceData);
       setOrders(orderData);
 
+      // Giữ nguyên dòng đang chọn nếu dòng đó vẫn còn tồn tại.
+      // Nếu không, ưu tiên chọn hóa đơn chờ thanh toán đầu tiên,
+      // tiếp theo là đơn gọi món chưa lập hóa đơn.
       setSelectedKey((current) => {
         if (
           current?.startsWith("invoice-") &&
@@ -249,21 +323,24 @@ export function useThanhToan() {
     getErrorMessage,
   ]);
 
+  // Tự động tải dữ liệu khi hook được khởi tạo.
   useEffect(() => {
     reloadAll();
   }, [reloadAll]);
 
-  // =====================================================
-  // CÀI ĐẶT NHÀ HÀNG
-  // =====================================================
+  // ======================================================
+  // TẢI CÀI ĐẶT NHÀ HÀNG VÀ NGÂN HÀNG
+  // ======================================================
 
   useEffect(() => {
+    // Ngăn cập nhật state nếu component đã bị hủy.
     let cancelled = false;
 
     fetchStaffSettings()
       .then(({ restaurant, bank }) => {
         if (cancelled) return;
 
+        // Sử dụng dữ liệu API hoặc giá trị mặc định.
         setRestaurantInfo(
           restaurant || DEFAULT_RESTAURANT_INFO
         );
@@ -284,17 +361,19 @@ export function useThanhToan() {
     };
   }, []);
 
-  // =====================================================
-  // DANH SÁCH ĐƠN CHƯA CÓ HÓA ĐƠN
-  // =====================================================
+  // ======================================================
+  // DANH SÁCH ĐƠN GỌI MÓN CHƯA LẬP HÓA ĐƠN
+  // ======================================================
 
   const ordersWithoutInvoice = useMemo(() => {
+    // Lấy ID các đơn gọi món đã có hóa đơn.
     const invoiceOrderIds = new Set(
       invoices.map((invoice) =>
         Number(invoice.don_goi_mon_id)
       )
     );
 
+    // Lọc đơn đang mở, có món và chưa xuất hiện trong hóa đơn.
     return orders.filter(
       (order) =>
         order.trang_thai === "dang_mo" &&
@@ -303,16 +382,19 @@ export function useThanhToan() {
     );
   }, [orders, invoices]);
 
-  // =====================================================
+  // ======================================================
   // GỘP DANH SÁCH HÓA ĐƠN VÀ ĐƠN GỌI MÓN
-  // =====================================================
+  // ======================================================
 
   const combinedList = useMemo(() => {
+    // Chuyển hóa đơn thành cấu trúc dữ liệu thống nhất.
     const invoiceRows = invoices.map((invoice) => ({
       type: "invoice",
       key: `invoice-${invoice.id}`,
       id: invoice.id,
       data: invoice,
+
+      // Tạo chuỗi tìm kiếm từ các thông tin nhận diện hóa đơn.
       searchText: [
         invoice.ma_hoa_don,
         invoice.id,
@@ -323,14 +405,17 @@ export function useThanhToan() {
         .filter(Boolean)
         .join(" ")
         .toLowerCase(),
+
       date: new Date(invoice.ngay_lap || 0).getTime(),
     }));
 
+    // Chuyển đơn gọi món chưa lập hóa đơn thành cấu trúc tương tự.
     const orderRows = ordersWithoutInvoice.map((order) => ({
       type: "order",
       key: `order-${order.id}`,
       id: order.id,
       data: order,
+
       searchText: [
         order.ma_don,
         order.id,
@@ -340,11 +425,14 @@ export function useThanhToan() {
         .filter(Boolean)
         .join(" ")
         .toLowerCase(),
+
       date: new Date(order.gio_mo || 0).getTime(),
     }));
 
+    // Chuẩn hóa từ khóa tìm kiếm.
     const q = keyword.trim().toLowerCase();
 
+    // Gộp hai danh sách, lọc theo từ khóa và sắp xếp mới nhất trước.
     return [...invoiceRows, ...orderRows]
       .filter(
         (item) => !q || item.searchText.includes(q)
@@ -352,9 +440,9 @@ export function useThanhToan() {
       .sort((a, b) => b.date - a.date);
   }, [invoices, ordersWithoutInvoice, keyword]);
 
-  // =====================================================
+  // ======================================================
   // DANH SÁCH HÓA ĐƠN ĐÃ THANH TOÁN
-  // =====================================================
+  // ======================================================
 
   const paidRows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -365,6 +453,8 @@ export function useThanhToan() {
         key: `paid_invoice_${invoice.id}`,
         id: invoice.id,
         data: invoice,
+
+        // Chuỗi thông tin phục vụ tìm kiếm hóa đơn đã thanh toán.
         searchText: [
           invoice.ma_hoa_don,
           invoice.id,
@@ -375,6 +465,7 @@ export function useThanhToan() {
           .filter(Boolean)
           .join(" ")
           .toLowerCase(),
+
         date: new Date(invoice.ngay_lap || 0).getTime(),
       }))
       .filter(
@@ -383,9 +474,9 @@ export function useThanhToan() {
       .sort((a, b) => b.date - a.date);
   }, [paidInvoices, keyword]);
 
-  // =====================================================
-  // HÓA ĐƠN ĐANG ĐƯỢC CHỌN
-  // =====================================================
+  // ======================================================
+  // XÁC ĐỊNH DÒNG VÀ DỮ LIỆU ĐANG ĐƯỢC CHỌN
+  // ======================================================
 
   const selectedRow = useMemo(
     () =>
@@ -399,32 +490,40 @@ export function useThanhToan() {
     [combinedList, paidRows, selectedKey]
   );
 
+  // Tách thông tin hóa đơn đang chọn.
   const selectedInvoice =
     selectedRow?.type === "invoice" ||
     selectedRow?.type === "paid_invoice"
       ? selectedRow.data
       : null;
 
+  // Tách thông tin đơn gọi món đang chọn.
   const selectedOrder =
     selectedRow?.type === "order"
       ? selectedRow.data
       : null;
 
-  // =====================================================
-  // THÔNG TIN ĐẶT BÀN
-  // =====================================================
+  // ======================================================
+  // XÁC ĐỊNH THÔNG TIN ĐẶT BÀN LIÊN QUAN ĐẾN HÓA ĐƠN
+  // ======================================================
 
   const invoiceIdForBooking = selectedInvoice?.id;
   const invoiceTableForBooking = selectedInvoice?.ma_ban;
   const invoiceOrderForBooking = selectedInvoice?.don_goi_mon_id;
 
+  // Lấy ID đặt bàn được liên kết trực tiếp trong hóa đơn.
   const invoiceBookingLink = selectedInvoice?.dat_ban_id
     ? Number(selectedInvoice.dat_ban_id)
     : null;
 
   const bookingLinked = invoiceBookingLink !== null;
 
+  // ======================================================
+  // TẢI THÔNG TIN ĐẶT BÀN
+  // ======================================================
+
   useEffect(() => {
+    // Xóa thông tin đặt bàn cũ khi chuyển hóa đơn.
     setBooking(null);
     setApplyDeposit(true);
 
@@ -445,6 +544,8 @@ export function useThanhToan() {
           ? result
           : result?.data || [];
 
+        // Ưu tiên tìm theo ID đặt bàn được liên kết trực tiếp.
+        // Nếu không có liên kết, tìm theo bàn và đơn gọi món.
         const found = invoiceBookingLink
           ? list.find(
               (item) =>
@@ -483,11 +584,12 @@ export function useThanhToan() {
     invoiceBookingLink,
   ]);
 
-  // =====================================================
-  // THÔNG TIN KHÁCH HÀNG
-  // =====================================================
+  // ======================================================
+  // CẬP NHẬT THÔNG TIN KHÁCH HÀNG THEO DỮ LIỆU ĐANG CHỌN
+  // ======================================================
 
   useEffect(() => {
+    // Ưu tiên thông tin đặt bàn, sau đó đến hóa đơn và đơn gọi món.
     setCustomerName(
       String(
         booking?.ten_khach ||
@@ -518,9 +620,9 @@ export function useThanhToan() {
     selectedOrder?.so_dien_thoai,
   ]);
 
-  // =====================================================
-  // RESET KẾT QUẢ VIP KHI ĐỔI HÓA ĐƠN / SỐ ĐIỆN THOẠI
-  // =====================================================
+  // ======================================================
+  // RESET KẾT QUẢ KHUYẾN MÃI VIP KHI THAY ĐỔI THÔNG TIN
+  // ======================================================
 
   useEffect(() => {
     setCustomerPromotionResult(null);
@@ -528,11 +630,12 @@ export function useThanhToan() {
     setCustomerPromotionCheckedFor("");
   }, [selectedKey, customerPhone]);
 
-  // =====================================================
+  // ======================================================
   // KIỂM TRA VÀ ÁP DỤNG KHUYẾN MÃI THEO SỐ ĐIỆN THOẠI
-  // =====================================================
+  // ======================================================
 
   const handleCheckCustomerPromotion = useCallback(async () => {
+    // Chỉ kiểm tra khuyến mãi khi đang chọn hóa đơn.
     if (!selectedInvoice?.id) {
       setCustomerPromotionError(
         "Vui lòng chọn hóa đơn cần kiểm tra."
@@ -540,6 +643,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Không cho phép áp dụng khuyến mãi sau khi thanh toán.
     if (selectedInvoice.trang_thai === "da_thanh_toan") {
       setCustomerPromotionError(
         "Hóa đơn đã thanh toán, không thể áp dụng khuyến mãi."
@@ -547,6 +651,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Chuẩn hóa thông tin khách hàng.
     const phone = String(customerPhone || "").trim();
     const name = String(customerName || "").trim();
 
@@ -564,6 +669,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Tránh thực hiện đồng thời nhiều thao tác kiểm tra hoặc thanh toán.
     if (checkingCustomerPromotion || paying) {
       return;
     }
@@ -599,6 +705,7 @@ export function useThanhToan() {
         result,
       });
 
+      // Kiểm tra trường hợp backend trả về trạng thái thất bại.
       if (
         response?.data?.success === false ||
         result?.success === false
@@ -610,7 +717,7 @@ export function useThanhToan() {
         );
       }
 
-      // Tải lại hóa đơn sau khi backend cập nhật.
+      // Tải lại hóa đơn để lấy thông tin khuyến mãi mới nhất.
       const detailResponse = await getInvoiceById(invoiceId);
       const updatedInvoice = unwrapResponse(detailResponse);
 
@@ -623,6 +730,7 @@ export function useThanhToan() {
         );
       }
 
+      // Cập nhật hóa đơn tương ứng trong danh sách hiện tại.
       setInvoices((previous) =>
         previous.map((invoice) =>
           Number(invoice.id) === invoiceId
@@ -634,15 +742,18 @@ export function useThanhToan() {
         )
       );
 
+      // Lưu kết quả kiểm tra và thông tin hóa đơn đã cập nhật.
       setCustomerPromotionResult({
         ...result,
         hoa_don: updatedInvoice,
       });
 
+      // Ghi nhận hóa đơn và số điện thoại đã kiểm tra.
       setCustomerPromotionCheckedFor(
         `${invoiceId}:${phone}`
       );
 
+      // Làm mới thông tin thanh toán và mã QR.
       setCustomerMoney("");
       setQrError(false);
 
@@ -682,14 +793,16 @@ export function useThanhToan() {
     getErrorMessage,
   ]);
 
-  // =====================================================
-  // KHUYẾN MÃI CHO ĐƠN CHƯA LẬP HÓA ĐƠN
-  // =====================================================
+  // ======================================================
+  // XỬ LÝ KHUYẾN MÃI CHO ĐƠN CHƯA LẬP HÓA ĐƠN
+  // ======================================================
 
+  // Tạm tính của đơn gọi món đang được chọn.
   const orderSubtotal = Number(
     selectedOrder?.tam_tinh || 0
   );
 
+  // Lọc các khuyến mãi còn phù hợp hoặc chưa đạt mức chi tiêu tối thiểu.
   const promoOptions = useMemo(
     () =>
       promos
@@ -703,6 +816,7 @@ export function useThanhToan() {
     [promos, orderSubtotal]
   );
 
+  // Xác định khuyến mãi đang chọn và tính mức giảm thực tế.
   const appliedPromo = useMemo(() => {
     const promo = promos.find(
       (item) => String(item.id) === selectedPromoId
@@ -717,6 +831,7 @@ export function useThanhToan() {
       : null;
   }, [promos, selectedPromoId, orderSubtotal]);
 
+  // Tính số tiền giảm và số tiền còn lại sau giảm giá.
   const previewDiscount = appliedPromo?.discount || 0;
 
   const previewAfterDiscount = Math.max(
@@ -724,6 +839,7 @@ export function useThanhToan() {
     orderSubtotal - previewDiscount
   );
 
+  // Reset lựa chọn khuyến mãi khi chuyển sang dòng khác.
   useEffect(() => {
     promoTouchedRef.current = false;
     setSelectedPromoId("");
@@ -731,6 +847,8 @@ export function useThanhToan() {
     setPromoMessage(null);
   }, [selectedKey]);
 
+  // Tự động chọn khuyến mãi có số tiền giảm cao nhất
+  // nếu nhân viên chưa chủ động thay đổi lựa chọn.
   useEffect(() => {
     if (!selectedOrder || promoTouchedRef.current) {
       return;
@@ -761,13 +879,15 @@ export function useThanhToan() {
     }
   }, [selectedKey, promoOptions, selectedOrder]);
 
-  // =====================================================
-  // ÁP DỤNG MÃ KHUYẾN MÃI
-  // =====================================================
+  // ======================================================
+  // ÁP DỤNG MÃ KHUYẾN MÃI THỦ CÔNG
+  // ======================================================
 
   const handleApplyPromoCode = useCallback(() => {
+    // Đánh dấu nhân viên đã chủ động thao tác với khuyến mãi.
     promoTouchedRef.current = true;
 
+    // Chuẩn hóa mã: loại bỏ khoảng trắng và chuyển thành chữ hoa.
     const code = promoCode.trim().toUpperCase();
 
     if (!code) {
@@ -778,6 +898,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Tìm khuyến mãi theo mã được nhập.
     const promo = promos.find(
       (item) =>
         String(item.ma || "").toUpperCase() === code
@@ -791,6 +912,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Kiểm tra điều kiện áp dụng khuyến mãi.
     const ev = evaluatePromo(promo, orderSubtotal);
 
     if (!ev.ok) {
@@ -801,6 +923,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Cập nhật khuyến mãi được chọn và thông báo kết quả.
     setSelectedPromoId(String(promo.id));
 
     setPromoMessage({
@@ -811,42 +934,51 @@ export function useThanhToan() {
     });
   }, [promoCode, promos, orderSubtotal]);
 
-  // =====================================================
-  // TÍNH TIỀN HÓA ĐƠN
-  // =====================================================
+  // ======================================================
+  // TÍNH TOÁN TIỀN HÓA ĐƠN VÀ TIỀN CỌC
+  // ======================================================
 
+  // Danh sách món thuộc hóa đơn đang chọn.
   const items = selectedInvoice?.chi_tiet || [];
 
+  // Tổng tiền hóa đơn sau khi backend tính toán.
   const total = Number(
     selectedInvoice?.tong_tien || 0
   );
 
+  // Chỉ tính tiền cọc đã thanh toán.
   const bookingDeposit =
     booking &&
     booking.trang_thai_coc === "da_thanh_toan"
       ? Number(booking.tien_coc || 0)
       : 0;
 
+  // Kiểm tra tiền cọc đang chờ thanh toán.
   const bookingDepositPending =
     Boolean(booking) &&
     booking.trang_thai_coc === "cho_thanh_toan";
 
+  // Nếu hóa đơn liên kết trực tiếp với đặt bàn thì luôn xét tiền cọc.
   const deductDeposit = applyDeposit || bookingLinked;
 
+  // Số tiền cọc được khấu trừ, không vượt quá tổng hóa đơn.
   const depositUsed =
     selectedInvoice && deductDeposit
       ? Math.min(bookingDeposit, total)
       : 0;
 
+  // Phần tiền cọc vượt quá tổng hóa đơn.
   const depositExcess = deductDeposit
     ? Math.max(0, bookingDeposit - total)
     : 0;
 
+  // Số tiền khách còn phải thanh toán sau khi trừ tiền cọc.
   const amountDue = Math.max(
     0,
     total - depositUsed
   );
 
+  // Tính tiền khách đưa và tiền thối lại.
   const moneyReceived = Number(customerMoney || 0);
 
   const change = Math.max(
@@ -854,10 +986,12 @@ export function useThanhToan() {
     moneyReceived - amountDue
   );
 
-  // =====================================================
-  // QR CHUYỂN KHOẢN
-  // =====================================================
+  // ======================================================
+  // TẠO THÔNG TIN VÀ MÃ QR CHUYỂN KHOẢN
+  // ======================================================
 
+  // Nội dung chuyển khoản sử dụng mã hóa đơn,
+  // loại bỏ ký tự không hợp lệ và giới hạn 25 ký tự.
   const transferContent = (
     selectedInvoice?.ma_hoa_don ||
     `HD${selectedInvoice?.id ?? ""}`
@@ -865,10 +999,13 @@ export function useThanhToan() {
     .replace(/[^a-zA-Z0-9 ]/g, "")
     .slice(0, 25);
 
+  // Kiểm tra đã có thông tin ngân hàng cần thiết hay chưa.
   const bankConfigured = Boolean(
     bankInfo.bankId && bankInfo.accountNo
   );
 
+  // Chỉ tạo QR khi hóa đơn chưa thanh toán,
+  // số tiền còn phải thu lớn hơn 0 và thông tin ngân hàng hợp lệ.
   const qrUrl =
     selectedInvoice &&
     selectedInvoice.trang_thai !== "da_thanh_toan" &&
@@ -881,15 +1018,18 @@ export function useThanhToan() {
         })
       : "";
 
+  // Xóa trạng thái lỗi QR khi URL thay đổi.
   useEffect(() => {
     setQrError(false);
   }, [qrUrl]);
 
-  // =====================================================
-  // TỰ ĐỘNG NHẬN THANH TOÁN QR SEPAY
-  // =====================================================
+  // ======================================================
+  // TỰ ĐỘNG KIỂM TRA THANH TOÁN QR QUA SEPAY
+  // ======================================================
 
   useEffect(() => {
+    // Chỉ kiểm tra khi có hóa đơn chưa thanh toán,
+    // đang chọn chuyển khoản và đã tạo được mã QR.
     if (
       !selectedInvoice?.id ||
       selectedInvoice.trang_thai === "da_thanh_toan" ||
@@ -905,7 +1045,10 @@ export function useThanhToan() {
 
     const invoiceId = Number(selectedInvoice.id);
 
+    // Kiểm tra trạng thái hóa đơn từ backend.
     const checkPaymentStatus = async () => {
+      // Không kiểm tra nếu effect đã hủy,
+      // giao dịch đã hoàn tất hoặc đang có lần kiểm tra khác.
       if (cancelled || completed || checking) {
         return;
       }
@@ -920,6 +1063,7 @@ export function useThanhToan() {
           return;
         }
 
+        // Đảm bảo dữ liệu trả về đúng hóa đơn đang theo dõi.
         if (Number(hoaDon.id) !== invoiceId) {
           return;
         }
@@ -930,18 +1074,21 @@ export function useThanhToan() {
           .trim()
           .toLowerCase();
 
+        // Chỉ xử lý tiếp khi hóa đơn đã được thanh toán.
         if (trangThai !== "da_thanh_toan") {
           return;
         }
 
         completed = true;
 
+        // Tránh ghi nhận cùng một hóa đơn nhiều lần.
         if (Number(paidInvoiceRef.current) === invoiceId) {
           return;
         }
 
         paidInvoiceRef.current = invoiceId;
 
+        // Ghép thông tin hóa đơn mới nhất để lập phiếu thanh toán.
         const invoiceDaThanhToan = {
           ...selectedInvoice,
           ...hoaDon,
@@ -952,6 +1099,7 @@ export function useThanhToan() {
               : selectedInvoice.chi_tiet || [],
         };
 
+        // Lưu thông tin giao dịch chuyển khoản.
         setLastReceipt({
           invoice: invoiceDaThanhToan,
           payment: {
@@ -979,6 +1127,7 @@ export function useThanhToan() {
 
         setError("");
 
+        // Tải lại danh sách sau khi nhận được thanh toán.
         try {
           const [
             invoiceData,
@@ -997,6 +1146,7 @@ export function useThanhToan() {
             setPaidInvoices(paidInvoiceData);
             setOrders(orderData);
 
+            // Đưa giao diện về trạng thái chưa chọn hóa đơn.
             setSelectedKey(null);
             setCustomerMoney("");
             setMethod("tien_mat");
@@ -1010,6 +1160,8 @@ export function useThanhToan() {
             reloadError
           );
 
+          // Dù tải lại danh sách thất bại,
+          // vẫn đưa giao diện thanh toán về trạng thái ban đầu.
           if (!cancelled) {
             setSelectedKey(null);
             setCustomerMoney("");
@@ -1031,8 +1183,10 @@ export function useThanhToan() {
       }
     };
 
+    // Kiểm tra ngay khi bắt đầu theo dõi.
     checkPaymentStatus();
 
+    // Tiếp tục kiểm tra định kỳ mỗi 3 giây.
     const timer = setInterval(
       checkPaymentStatus,
       3000
@@ -1057,17 +1211,20 @@ export function useThanhToan() {
     loadPromos,
   ]);
 
-  // =====================================================
-  // LẬP HÓA ĐƠN
-  // =====================================================
+  // ======================================================
+  // LẬP HÓA ĐƠN TỪ ĐƠN GỌI MÓN
+  // ======================================================
 
   const handleCreateInvoice = useCallback(
     async (order) => {
+      // Kiểm tra đơn gọi món hợp lệ.
       if (!order?.id) {
         setError("Không xác định được đơn gọi món.");
         return;
       }
 
+      // Không cho phép lập nhiều hóa đơn đồng thời
+      // hoặc lập hóa đơn trong khi đang thanh toán.
       if (creatingId !== null || paying) {
         return;
       }
@@ -1076,9 +1233,11 @@ export function useThanhToan() {
       setSuccess("");
       setLastReceipt(null);
 
+      // Kiểm tra đơn được truyền vào có phải đơn đang chọn hay không.
       const isSelected =
         Number(selectedOrder?.id) === Number(order.id);
 
+      // Xác định khuyến mãi được chọn cho đơn hiện tại.
       let promoToApply =
         isSelected && appliedPromo
           ? appliedPromo.promo
@@ -1086,6 +1245,7 @@ export function useThanhToan() {
 
       let discountToApply = 0;
 
+      // Xác định nhân viên có chủ động bỏ khuyến mãi hay không.
       const optedOut =
         isSelected &&
         promoTouchedRef.current &&
@@ -1098,6 +1258,7 @@ export function useThanhToan() {
         const subtotal = Number(order.tam_tinh || 0);
 
         if (promoToApply) {
+          // Tìm lại khuyến mãi trong danh sách mới nhất.
           const fresh = freshList.find(
             (item) =>
               Number(item.id) === Number(promoToApply.id)
@@ -1118,6 +1279,7 @@ export function useThanhToan() {
             return;
           }
 
+          // Kiểm tra lại điều kiện áp dụng tại thời điểm lập hóa đơn.
           const ev = evaluatePromo(fresh, subtotal);
 
           if (!ev.ok) {
@@ -1140,6 +1302,8 @@ export function useThanhToan() {
           promoToApply = fresh;
           discountToApply = ev.discount;
         } else {
+          // Nếu chưa chọn khuyến mãi cụ thể,
+          // tự tìm khuyến mãi có mức giảm cao nhất.
           const best = freshList
             .map((promo) => ({
               promo,
@@ -1157,6 +1321,7 @@ export function useThanhToan() {
         }
       }
 
+      // Hiển thị thông tin đơn và khuyến mãi trước khi xác nhận lập hóa đơn.
       const confirmed = window.confirm(
         `Tạo hóa đơn cho đơn ${
           order.ma_don || `#${order.id}`
@@ -1176,11 +1341,13 @@ export function useThanhToan() {
       setCreatingId(order.id);
 
       try {
+        // Lấy ID nhân viên đang đăng nhập từ sessionStorage.
         const staffId =
           Number(
             sessionStorage.getItem("nhan_vien_id")
           ) || null;
 
+        // Chuẩn bị dữ liệu gửi backend để tạo hóa đơn.
         const payload = {
           nguoi_lap_id: staffId,
           khuyen_mai_id: promoToApply
@@ -1196,6 +1363,7 @@ export function useThanhToan() {
           payload
         );
 
+        // Kiểm tra trường hợp backend trả về thất bại.
         if (response?.data?.success === false) {
           throw new Error(
             response.data.message ||
@@ -1205,11 +1373,14 @@ export function useThanhToan() {
 
         const invoice = unwrapResponse(response);
 
+        // Tải lại dữ liệu để cập nhật danh sách sau khi lập hóa đơn.
         await reloadAll();
 
+        // Ưu tiên chọn hóa đơn theo ID backend vừa trả về.
         if (invoice?.id) {
           setSelectedKey(`invoice-${invoice.id}`);
         } else {
+          // Nếu response không có ID, tìm hóa đơn theo đơn gọi món.
           const refreshed = await loadInvoices();
 
           const created = refreshed.find(
@@ -1225,6 +1396,7 @@ export function useThanhToan() {
 
         setCustomerMoney("");
 
+        // Lấy thông tin VAT và phụ thu thực tế từ hóa đơn backend.
         const realSurcharge = Number(
           invoice?.tien_phu_thu || 0
         );
@@ -1241,6 +1413,7 @@ export function useThanhToan() {
           order.ma_don || `#${order.id}`
         }. Hóa đơn đang chờ thanh toán.`;
 
+        // Cảnh báo nếu đã gửi khuyến mãi nhưng backend chưa ghi nhận giảm giá.
         if (
           promoToApply &&
           invoice &&
@@ -1270,6 +1443,7 @@ export function useThanhToan() {
           )
         );
 
+        // Cập nhật lại danh sách khuyến mãi khi lập hóa đơn thất bại.
         await loadPromos();
       } finally {
         setCreatingId(null);
@@ -1288,21 +1462,24 @@ export function useThanhToan() {
     ]
   );
 
-  // =====================================================
-  // THANH TOÁN THỦ CÔNG
-  // =====================================================
+  // ======================================================
+  // THANH TOÁN HÓA ĐƠN THỦ CÔNG
+  // ======================================================
 
   const handlePay = useCallback(async () => {
+    // Kiểm tra hóa đơn được chọn.
     if (!selectedInvoice) {
       setError("Vui lòng chọn hóa đơn cần thanh toán.");
       return;
     }
 
+    // Không cho thanh toán lại hóa đơn đã hoàn tất.
     if (selectedInvoice.trang_thai === "da_thanh_toan") {
       setError("Hóa đơn này đã được thanh toán.");
       return;
     }
 
+    // Chờ hoàn tất kiểm tra khuyến mãi trước khi thanh toán.
     if (checkingCustomerPromotion) {
       setError(
         "Đang kiểm tra khuyến mãi. Vui lòng chờ hoàn tất."
@@ -1312,6 +1489,8 @@ export function useThanhToan() {
 
     const phone = String(customerPhone || "").trim();
 
+    // Nếu có nhập số điện thoại, bắt buộc kiểm tra khuyến mãi
+    // tương ứng với đúng hóa đơn và số điện thoại hiện tại.
     if (
       phone &&
       customerPromotionCheckedFor !==
@@ -1323,6 +1502,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Không thanh toán hóa đơn chưa có chi tiết món.
     if (items.length === 0) {
       setError(
         "Hóa đơn chưa có chi tiết món, không thể thanh toán."
@@ -1330,6 +1510,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Kiểm tra số tiền khách đưa khi thanh toán tiền mặt.
     if (
       method === "tien_mat" &&
       moneyReceived < amountDue
@@ -1338,6 +1519,7 @@ export function useThanhToan() {
       return;
     }
 
+    // Lưu lại dữ liệu hiện tại để sử dụng xuyên suốt quá trình thanh toán.
     const invoiceToPay = selectedInvoice;
     const paymentMethod = method;
 
@@ -1355,6 +1537,7 @@ export function useThanhToan() {
     const excessAmount = depositExcess;
     const bookingToPay = booking;
 
+    // Xác nhận giao dịch trước khi gửi yêu cầu thanh toán.
     const confirmed = window.confirm(
       `Xác nhận thanh toán hóa đơn ${
         invoiceToPay.ma_hoa_don || invoiceToPay.id
@@ -1375,10 +1558,12 @@ export function useThanhToan() {
     setLastReceipt(null);
 
     try {
+      // Lấy thông tin tài khoản đang đăng nhập.
       const currentUser = JSON.parse(
         sessionStorage.getItem("user") || "null"
       );
 
+      // Xác định ID nhân viên thực hiện thu tiền.
       const nguoiThuId =
         Number(
           sessionStorage.getItem("nhan_vien_id")
@@ -1393,6 +1578,7 @@ export function useThanhToan() {
         );
       }
 
+      // Gửi thông tin thanh toán lên backend.
       const paymentResponse = await payInvoice(
         invoiceToPay.id,
         {
@@ -1415,12 +1601,14 @@ export function useThanhToan() {
         );
       }
 
-      // =================================================
-      // CẬP NHẬT TRẠNG THÁI ĐẶT BÀN
-      // =================================================
+      // ==================================================
+      // CẬP NHẬT TRẠNG THÁI ĐẶT BÀN SAU THANH TOÁN
+      // ==================================================
 
       let bookingWarning = "";
 
+      // Trường hợp hóa đơn chưa liên kết trực tiếp với đặt bàn
+      // và không sử dụng tiền cọc, tìm đặt bàn theo bàn và đơn gọi món.
       if (
         !invoiceToPay.dat_ban_id &&
         depositAmount <= 0
@@ -1438,6 +1626,7 @@ export function useThanhToan() {
             invoiceToPay.don_goi_mon_id
           );
 
+          // Nếu tìm thấy đặt bàn phù hợp thì chuyển sang hoàn thành.
           if (target) {
             await updateBookingStatus(
               target.id,
@@ -1455,9 +1644,9 @@ export function useThanhToan() {
         }
       }
 
-      // =================================================
+      // ==================================================
       // LẤY LẠI HÓA ĐƠN MỚI NHẤT SAU THANH TOÁN
-      // =================================================
+      // ==================================================
 
       let latestInvoice = invoiceToPay;
 
@@ -1468,6 +1657,7 @@ export function useThanhToan() {
 
         const detailData = unwrapResponse(detailResponse);
 
+        // Chỉ cập nhật nếu dữ liệu trả về đúng hóa đơn cần lấy.
         if (
           detailData &&
           Number(detailData.id) === Number(invoiceToPay.id)
@@ -1484,6 +1674,7 @@ export function useThanhToan() {
         );
       }
 
+      // Đảm bảo phiếu thanh toán có danh sách món hợp lệ.
       const invoiceForReceipt = {
         ...latestInvoice,
         chi_tiet:
@@ -1493,9 +1684,9 @@ export function useThanhToan() {
             : items,
       };
 
-      // =================================================
-      // LƯU THÔNG TIN PHIẾU THANH TOÁN
-      // =================================================
+      // ==================================================
+      // TẠO VÀ LƯU THÔNG TIN PHIẾU THANH TOÁN
+      // ==================================================
 
       const receipt = {
         invoice: invoiceForReceipt,
@@ -1506,6 +1697,7 @@ export function useThanhToan() {
           change: changeAmount,
           paidAt: new Date(),
 
+          // Lưu thông tin tiền cọc nếu hóa đơn có khấu trừ tiền cọc.
           deposit:
             depositAmount > 0
               ? {
@@ -1518,6 +1710,7 @@ export function useThanhToan() {
 
       setLastReceipt(receipt);
 
+      // Thông báo kết quả thanh toán và các lưu ý liên quan đến tiền cọc.
       setSuccess(
         `Đã thanh toán hóa đơn ${
           invoiceToPay.ma_hoa_don ||
@@ -1541,9 +1734,9 @@ export function useThanhToan() {
         }${bookingWarning}`
       );
 
-      // =================================================
-      // TẢI LẠI DANH SÁCH SAU THANH TOÁN
-      // =================================================
+      // ==================================================
+      // TẢI LẠI DANH SÁCH SAU KHI THANH TOÁN
+      // ==================================================
 
       try {
         const [
@@ -1568,6 +1761,7 @@ export function useThanhToan() {
         );
       }
 
+      // Đưa các trường thanh toán về trạng thái ban đầu.
       setSelectedKey(null);
       setCustomerMoney("");
       setMethod("tien_mat");
@@ -1609,9 +1803,9 @@ export function useThanhToan() {
     getErrorMessage,
   ]);
 
-  // =====================================================
-  // TỔNG TIỀN HÓA ĐƠN CHỜ THANH TOÁN
-  // =====================================================
+  // ======================================================
+  // TÍNH TỔNG TIỀN CÁC HÓA ĐƠN ĐANG CHỜ THANH TOÁN
+  // ======================================================
 
   const pendingTotal = invoices.reduce(
     (sum, invoice) =>
@@ -1619,11 +1813,12 @@ export function useThanhToan() {
     0
   );
 
-  // =====================================================
-  // CHỌN HÓA ĐƠN
-  // =====================================================
+  // ======================================================
+  // XỬ LÝ CHỌN HÓA ĐƠN HOẶC ĐƠN GỌI MÓN
+  // ======================================================
 
   const handleSelectRow = (row) => {
+    // Reset ID hóa đơn đã ghi nhận thanh toán QR.
     paidInvoiceRef.current = null;
 
     setSelectedKey(row.key);
@@ -1632,20 +1827,22 @@ export function useThanhToan() {
     setSuccess("");
     setLastReceipt(null);
 
+    // Xóa kết quả kiểm tra khuyến mãi VIP của dòng trước.
     setCustomerPromotionResult(null);
     setCustomerPromotionError("");
     setCustomerPromotionCheckedFor("");
   };
 
+  // Xử lý khi nhân viên thay đổi lựa chọn khuyến mãi.
   const handleSelectPromo = (value) => {
     promoTouchedRef.current = true;
     setSelectedPromoId(value);
     setPromoMessage(null);
   };
 
-  // =====================================================
-  // PROPS DANH SÁCH
-  // =====================================================
+  // ======================================================
+  // ĐÓNG GÓI PROPS CHO COMPONENT DANH SÁCH THANH TOÁN
+  // ======================================================
 
   const danhSachProps = {
     invoices,
@@ -1657,16 +1854,19 @@ export function useThanhToan() {
     keyword,
     loading,
     creatingId,
+
+    // Các hàm xử lý tìm kiếm, chọn dòng và lập hóa đơn.
     onKeywordChange: setKeyword,
     onSelectRow: handleSelectRow,
     onCreateInvoice: handleCreateInvoice,
   };
 
-  // =====================================================
-  // PROPS CHI TIẾT
-  // =====================================================
+  // ======================================================
+  // ĐÓNG GÓI PROPS CHO COMPONENT CHI TIẾT THANH TOÁN
+  // ======================================================
 
   const chiTietProps = {
+    // Thông tin hóa đơn hoặc đơn gọi món đang chọn.
     selectedRow,
     selectedOrder,
     selectedInvoice,
@@ -1674,6 +1874,7 @@ export function useThanhToan() {
     creatingId,
     onCreateInvoice: handleCreateInvoice,
 
+    // Thông tin và thao tác khuyến mãi.
     promos,
     promoOptions,
     promoLoadError,
@@ -1688,6 +1889,7 @@ export function useThanhToan() {
     onPromoCodeChange: setPromoCode,
     onApplyPromoCode: handleApplyPromoCode,
 
+    // Thông tin đặt bàn và xử lý tiền cọc.
     booking,
     bookingLoading,
     bookingLinked,
@@ -1700,17 +1902,19 @@ export function useThanhToan() {
     amountDue,
     total,
 
+    // Thông tin khách hàng.
     customerName,
     setCustomerName,
     customerPhone,
     setCustomerPhone,
 
-    // KIỂM TRA KHUYẾN MÃI VIP
+    // Kiểm tra khuyến mãi VIP theo số điện thoại.
     onCheckCustomerPromotion: handleCheckCustomerPromotion,
     checkingCustomerPromotion,
     customerPromotionResult,
     customerPromotionError,
 
+    // Phương thức và thông tin tiền thanh toán.
     method,
     setMethod,
     customerMoney,
@@ -1718,6 +1922,7 @@ export function useThanhToan() {
     moneyReceived,
     change,
 
+    // Thông tin ngân hàng và mã QR chuyển khoản.
     bankInfo,
     bankConfigured,
     qrUrl,
@@ -1725,15 +1930,18 @@ export function useThanhToan() {
     setQrError,
     transferContent,
 
+    // Trạng thái và thao tác xác nhận thanh toán.
     paying,
     onPay: handlePay,
+
+    // Thông tin nhà hàng và phiếu thanh toán gần nhất.
     restaurantInfo,
     lastReceipt,
   };
 
-  // =====================================================
-  // RETURN
-  // =====================================================
+  // ======================================================
+  // TRẢ DỮ LIỆU VÀ HÀM XỬ LÝ CHO COMPONENT SỬ DỤNG HOOK
+  // ======================================================
 
   return {
     invoices,

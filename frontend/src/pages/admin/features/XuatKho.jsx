@@ -1,12 +1,27 @@
+// ======================================================
+// 1. IMPORT THƯ VIỆN VÀ ICON
+// ======================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import axios from "axios";
+
 import {
-  FiPlus, FiSearch, FiRefreshCw, FiEye, FiX,
-  FiTrash2, FiPackage, FiArrowUpCircle,
-  FiAlertTriangle, FiCheckCircle
+  FiPlus,
+  FiSearch,
+  FiRefreshCw,
+  FiEye,
+  FiX,
+  FiTrash2,
+  FiPackage,
+  FiArrowUpCircle,
+  FiAlertTriangle,
+  FiCheckCircle
 } from "react-icons/fi";
 
+
+// ======================================================
+// 2. CẤU HÌNH API
+// ======================================================
 const BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
@@ -19,57 +34,92 @@ const API = `${API_URL}/khonguyenlieu`;
 
 const api = axios.create({ baseURL: API });
 
+
+// ======================================================
+// 3. INTERCEPTOR - GẮN TOKEN VÀ THÔNG TIN NHÂN VIÊN
+// ======================================================
 api.interceptors.request.use(config => {
   const token = sessionStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
 
   const nhanVienId = sessionStorage.getItem("nhan_vien_id");
-  if (nhanVienId) config.headers["x-nhan-vien-id"] = nhanVienId;
+
+  if (nhanVienId) {
+    config.headers["x-nhan-vien-id"] = nhanVienId;
+  }
 
   return config;
 });
 
-/* ---------- Ngày tháng ---------- */
+
+// ======================================================
+// 4. HÀM XỬ LÝ NGÀY THÁNG
+// ======================================================
+
+// Lấy phần ngày YYYY-MM-DD từ giá trị đầu vào
 const ymd = value =>
   (String(value || "").match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || "";
 
+// Chuyển ngày YYYY-MM-DD thành DD/MM/YYYY
 const dateText = value => {
   const date = ymd(value);
+
   if (!date) return "—";
 
   const [y, m, d] = date.split("-");
+
   return `${d}/${m}/${y}`;
 };
 
-// Ngày giờ xuất (cột ngay_xuat của phieu_xuat_kho)
+// Định dạng ngày giờ xuất kho
+// Sử dụng cột ngay_xuat của bảng phieu_xuat_kho
 const dateTimeText = value => {
   if (!value) return "—";
 
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("vi-VN");
+
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleString("vi-VN");
 };
 
-const hsdText = value => (ymd(value) ? dateText(value) : "Không có HSD");
+// Hiển thị hạn sử dụng
+const hsdText = value =>
+  ymd(value) ? dateText(value) : "Không có HSD";
 
-// Số ngày còn lại đến hạn sử dụng (null nếu không có HSD)
+// Tính số ngày còn lại đến hạn sử dụng
+// Trả về null nếu nguyên liệu không có hạn sử dụng
 const daysLeft = value => {
   const d = ymd(value);
+
   if (!d) return null;
 
   const now = new Date();
+
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   return Math.round(
-    (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000
+    (Date.parse(`${d}T00:00:00Z`) -
+      Date.parse(`${today}T00:00:00Z`)) / 86400000
   );
 };
 
+
+// ======================================================
+// 5. DỮ LIỆU MẶC ĐỊNH VÀ DANH SÁCH LÝ DO XUẤT
+// ======================================================
+
+// Tạo một dòng nguyên liệu xuất kho trống
 const emptyItem = () => ({
   nguyen_lieu_id: "",
   lo_id: "",
   so_luong: ""
 });
 
+// Danh sách lý do xuất kho
 const reasons = [
   ["che_bien", "Chế biến món ăn"],
   ["hu_hong", "Hư hỏng"],
@@ -78,32 +128,60 @@ const reasons = [
   ["khac", "Lý do khác"]
 ];
 
+
+// ======================================================
+// 6. COMPONENT QUẢN LÝ PHIẾU XUẤT KHO
+// ======================================================
 export default function XuatKho() {
+
+  // ----------------------------------------------------
+  // 6.1. URL SEARCH PARAMS
+  // ----------------------------------------------------
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [phieu, setPhieu] = useState([]);
-  const [nguyenLieu, setNguyenLieu] = useState([]);
-  const [lots, setLots] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [search, setSearch] = useState("");
-  const [modal, setModal] = useState(false);
-  const [detail, setDetail] = useState(null);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [lyDo, setLyDo] = useState("che_bien");
-  const [ghiChu, setGhiChu] = useState("");
-  const [items, setItems] = useState([emptyItem()]);
-
+  // Thông tin được truyền từ trang khác qua URL
   const selectedIngredientId = searchParams.get("nguyen_lieu_id");
   const selectedLotId = searchParams.get("lo_id");
   const selectedReason = searchParams.get("ly_do");
 
+
+  // ----------------------------------------------------
+  // 6.2. KHAI BÁO STATE
+  // ----------------------------------------------------
+
+  // Dữ liệu phiếu xuất và nguyên liệu
+  const [phieu, setPhieu] = useState([]);
+  const [nguyenLieu, setNguyenLieu] = useState([]);
+  const [lots, setLots] = useState([]);
+
+  // Trạng thái tải và lưu dữ liệu
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  // Tìm kiếm và điều khiển modal
+  const [search, setSearch] = useState("");
+  const [modal, setModal] = useState(false);
+  const [detail, setDetail] = useState(null);
+
+  // Thông báo
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Thông tin phiếu xuất
+  const [lyDo, setLyDo] = useState("che_bien");
+  const [ghiChu, setGhiChu] = useState("");
+  const [items, setItems] = useState([emptyItem()]);
+
+
+  // ====================================================
+  // 7. TẢI DỮ LIỆU PHIẾU XUẤT, NGUYÊN LIỆU VÀ PHIẾU NHẬP
+  // ====================================================
   const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
+      // Gọi đồng thời các API cần thiết
       const [p, n, receipts] = await Promise.all([
         api.get("/phieu-xuat"),
         api.get("/nguyen-lieu"),
@@ -118,9 +196,11 @@ export default function XuatKho() {
 
       (Array.isArray(receipts.data) ? receipts.data : []).forEach(r => {
         (Array.isArray(r.items) ? r.items : []).forEach(it => {
-          // Mỗi dòng chi tiết phiếu nhập là một lô
+
+          // Mỗi dòng chi tiết phiếu nhập tương ứng một lô
           const con = Number(it.so_luong_con || 0);
 
+          // Bỏ qua các lô đã hết hàng
           if (!(con > 0)) return;
 
           out.push({
@@ -136,21 +216,31 @@ export default function XuatKho() {
       });
 
       setLots(out);
+
     } catch (e) {
       setError(
         e.response?.data?.message ||
         "Không thể tải dữ liệu phiếu xuất."
       );
+
     } finally {
       setLoading(false);
     }
   }, []);
 
+
+  // ====================================================
+  // 8. TỰ ĐỘNG TẢI DỮ LIỆU KHI COMPONENT ĐƯỢC KHỞI TẠO
+  // ====================================================
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  // Các lô của một nguyên liệu, lô hết hạn trước rồi đến hạn gần nhất
+
+  // ====================================================
+  // 9. LẤY DANH SÁCH LÔ CỦA NGUYÊN LIỆU
+  // ====================================================
+  // Sắp xếp lô có hạn sử dụng gần nhất lên trước
   const lotsOf = useCallback(
     id =>
       lots
@@ -161,26 +251,33 @@ export default function XuatKho() {
     [lots]
   );
 
-  // TỰ ĐỘNG MỞ FORM XUẤT KHO, CHỌN NGUYÊN LIỆU (VÀ LÔ NẾU CÓ)
+
+  // ====================================================
+  // 10. TỰ ĐỘNG MỞ FORM XUẤT KHO TỪ THÔNG TIN URL
+  // ====================================================
   useEffect(() => {
     if (loading || !selectedIngredientId) return;
 
+    // Tìm nguyên liệu được truyền từ URL
     const ingredient = nguyenLieu.find(
       n => String(n.id) === String(selectedIngredientId)
     );
 
+    // Không tìm thấy nguyên liệu
     if (!ingredient) {
       setError("Không tìm thấy nguyên liệu được chọn.");
       setSearchParams({}, { replace: true });
       return;
     }
 
+    // Kiểm tra lý do xuất có hợp lệ không
     const validReasons = reasons.map(r => r[0]);
 
     const reason = validReasons.includes(selectedReason)
       ? selectedReason
       : "khac";
 
+    // Kiểm tra lô được truyền từ URL có tồn tại không
     const lotExists = selectedLotId
       ? lots.some(
           l =>
@@ -189,6 +286,7 @@ export default function XuatKho() {
         )
       : false;
 
+    // Khởi tạo dòng nguyên liệu được chọn
     setItems([{
       ...emptyItem(),
       nguyen_lieu_id: String(ingredient.id),
@@ -197,6 +295,7 @@ export default function XuatKho() {
 
     setLyDo(reason);
 
+    // Tạo ghi chú mặc định theo lý do xuất
     setGhiChu(
       reason === "het_han"
         ? `Xuất xử lý nguyên liệu hết hạn: ${ingredient.ten}`
@@ -207,7 +306,9 @@ export default function XuatKho() {
     setSuccess("");
     setModal(true);
 
+    // Xóa tham số URL sau khi đã xử lý
     setSearchParams({}, { replace: true });
+
   }, [
     loading,
     nguyenLieu,
@@ -218,6 +319,12 @@ export default function XuatKho() {
     setSearchParams
   ]);
 
+
+  // ====================================================
+  // 11. TÌM KIẾM VÀ THỐNG KÊ PHIẾU XUẤT
+  // ====================================================
+
+  // Lọc phiếu theo mã phiếu, ghi chú, lý do hoặc ID
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
 
@@ -228,11 +335,18 @@ export default function XuatKho() {
     );
   }, [phieu, search]);
 
+  // Tổng số dòng nguyên liệu trong danh sách phiếu
   const totalItems = phieu.reduce(
     (s, p) => s + (p.items?.length || 0),
     0
   );
 
+
+  // ====================================================
+  // 12. CÁC HÀM CẬP NHẬT DANH SÁCH NGUYÊN LIỆU XUẤT
+  // ====================================================
+
+  // Cập nhật thông tin một dòng nguyên liệu
   const updateItem = (index, patch) => {
     setItems(old =>
       old.map((item, i) =>
@@ -241,10 +355,12 @@ export default function XuatKho() {
     );
   };
 
+  // Thêm dòng nguyên liệu mới
   const addItem = () => {
     setItems(old => [...old, emptyItem()]);
   };
 
+  // Xóa dòng nguyên liệu
   const removeItem = index => {
     setItems(old =>
       old.length > 1
@@ -253,6 +369,12 @@ export default function XuatKho() {
     );
   };
 
+
+  // ====================================================
+  // 13. MỞ VÀ ĐÓNG FORM TẠO PHIẾU XUẤT
+  // ====================================================
+
+  // Mở form tạo phiếu mới
   const openCreate = () => {
     setItems([emptyItem()]);
     setLyDo("che_bien");
@@ -261,21 +383,31 @@ export default function XuatKho() {
     setModal(true);
   };
 
+  // Đóng form tạo phiếu
   const closeCreate = () => {
     setModal(false);
     setError("");
   };
 
+
+  // ====================================================
+  // 14. XỬ LÝ LƯU PHIẾU XUẤT KHO
+  // ====================================================
   const submit = async e => {
     e.preventDefault();
     setError("");
 
+    // Chuyển dữ liệu nhập từ form sang kiểu dữ liệu phù hợp
     const validItems = items.map(i => ({
       nguyen_lieu_id: Number(i.nguyen_lieu_id),
       so_luong: Number(i.so_luong),
       lo_id: i.lo_id ? Number(i.lo_id) : null
     }));
 
+
+    // --------------------------------------------------
+    // 14.1. KIỂM TRA DỮ LIỆU ĐẦU VÀO
+    // --------------------------------------------------
     if (validItems.some(i =>
       !Number.isInteger(i.nguyen_lieu_id) ||
       i.nguyen_lieu_id <= 0 ||
@@ -288,27 +420,41 @@ export default function XuatKho() {
       return;
     }
 
-    // KIỂM TRA THEO LÔ
+
+    // --------------------------------------------------
+    // 14.2. KIỂM TRA SỐ LƯỢNG VÀ HẠN SỬ DỤNG THEO LÔ
+    // --------------------------------------------------
     const usedLot = new Map();
 
     for (const i of validItems) {
       if (!i.lo_id) continue;
 
-      const ingredient = nguyenLieu.find(x => Number(x.id) === i.nguyen_lieu_id);
+      // Lấy thông tin nguyên liệu tương ứng
+      const ingredient = nguyenLieu.find(
+        x => Number(x.id) === i.nguyen_lieu_id
+      );
+
+      // Tìm lô được chọn
       const lot = lots.find(
         l =>
           Number(l.lo_id) === i.lo_id &&
           Number(l.nguyen_lieu_id) === i.nguyen_lieu_id
       );
 
+      // Kiểm tra lô còn tồn tại
       if (!lot) {
-        setError(`Lô đã chọn của ${ingredient?.ten || "nguyên liệu"} không còn hàng.`);
+        setError(
+          `Lô đã chọn của ${ingredient?.ten || "nguyên liệu"} không còn hàng.`
+        );
         return;
       }
 
+      // Cộng dồn số lượng xuất nếu có nhiều dòng sử dụng cùng lô
       const used = (usedLot.get(i.lo_id) || 0) + i.so_luong;
+
       usedLot.set(i.lo_id, used);
 
+      // Kiểm tra số lượng xuất không vượt tồn của lô
       if (used > lot.con) {
         setError(
           `Vượt số lượng của lô ${lot.so_lo || `#${lot.lo_id}`} (${ingredient?.ten}): chỉ còn ${lot.con} ${lot.don_vi || ""}.`
@@ -316,7 +462,9 @@ export default function XuatKho() {
         return;
       }
 
+      // Kiểm tra hạn sử dụng
       const d = daysLeft(lot.han);
+
       if (d !== null && d < 0 && lyDo !== "het_han" && lyDo !== "hu_hong") {
         setError(
           `Lô ${lot.so_lo || `#${lot.lo_id}`} đã hết hạn. Chỉ được xuất với lý do hết hạn hoặc hư hỏng.`
@@ -325,7 +473,11 @@ export default function XuatKho() {
       }
     }
 
-    // GỘP CÁC DÒNG TRÙNG NGUYÊN LIỆU ĐỂ KIỂM TRA TỒN
+
+    // --------------------------------------------------
+    // 14.3. GỘP CÁC DÒNG TRÙNG NGUYÊN LIỆU
+    // --------------------------------------------------
+    // Dùng để kiểm tra tổng số lượng xuất so với tồn kho
     const totals = new Map();
 
     validItems.forEach(i => {
@@ -335,6 +487,10 @@ export default function XuatKho() {
       );
     });
 
+
+    // --------------------------------------------------
+    // 14.4. KIỂM TRA TỔNG TỒN KHO NGUYÊN LIỆU
+    // --------------------------------------------------
     for (const [id, quantity] of totals) {
       const ingredient = nguyenLieu.find(
         x => Number(x.id) === id
@@ -352,38 +508,53 @@ export default function XuatKho() {
       }
     }
 
+
+    // --------------------------------------------------
+    // 14.5. GỬI YÊU CẦU TẠO PHIẾU XUẤT
+    // --------------------------------------------------
     setSaving(true);
 
     try {
       await api.post("/phieu-xuat", {
         ly_do: lyDo,
         ghi_chu: ghiChu,
-        // chỉ gửi lo_id khi người dùng đã chọn lô
+
+        // Chỉ gửi chi_tiet_nhap_id khi người dùng đã chọn lô
         items: validItems.map(({ lo_id, ...rest }) =>
           lo_id ? { ...rest, chi_tiet_nhap_id: lo_id } : rest
         )
       });
 
       setModal(false);
+
       setSuccess(
         "Tạo phiếu xuất thành công. Tồn kho đã được cập nhật."
       );
 
+      // Tải lại dữ liệu sau khi tạo phiếu thành công
       await loadData();
+
     } catch (e) {
       setError(
         e.response?.data?.message ||
         "Không thể tạo phiếu xuất."
       );
+
     } finally {
       setSaving(false);
     }
   };
 
+
+  // ====================================================
+  // 15. XEM CHI TIẾT PHIẾU XUẤT
+  // ====================================================
   const showDetail = async p => {
     try {
       const res = await api.get(`/phieu-xuat/${p.id}`);
+
       setDetail(res.data);
+
     } catch (e) {
       setError(
         e.response?.data?.message ||
@@ -392,14 +563,24 @@ export default function XuatKho() {
     }
   };
 
+
+  // ====================================================
+  // 16. CHUYỂN MÃ LÝ DO THÀNH TÊN HIỂN THỊ
+  // ====================================================
   const reasonLabel = value =>
     reasons.find(r => r[0] === value)?.[1] || value || "Khác";
 
+
+  // ======================================================
+  // 17. GIAO DIỆN CHÍNH
+  // ======================================================
   return (
     <div className="min-h-screen bg-[#f7f4ee] p-4 text-[#49372b] md:p-7">
       <div className="mx-auto max-w-7xl space-y-6">
 
-        {/* HEADER */}
+        {/* ==============================================
+            17.1. HEADER VÀ CÁC NÚT CHỨC NĂNG
+        ============================================== */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm text-[#a18465]">
@@ -416,6 +597,7 @@ export default function XuatKho() {
           </div>
 
           <div className="flex gap-2">
+            {/* Làm mới dữ liệu */}
             <button
               onClick={loadData}
               className="rounded-xl border border-[#dfd2c1] bg-white px-4 py-3 hover:bg-[#f5eee4]"
@@ -423,6 +605,7 @@ export default function XuatKho() {
               <FiRefreshCw className={loading ? "animate-spin" : ""} />
             </button>
 
+            {/* Mở form tạo phiếu xuất */}
             <button
               onClick={openCreate}
               className="flex items-center gap-2 rounded-xl bg-[#76543d] px-5 py-3 font-semibold text-white hover:bg-[#60422f]"
@@ -432,12 +615,20 @@ export default function XuatKho() {
           </div>
         </div>
 
+
+        {/* ==============================================
+            17.2. THÔNG BÁO LỖI
+        ============================================== */}
         {error && !modal && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
+
+        {/* ==============================================
+            17.3. THÔNG BÁO THÀNH CÔNG
+        ============================================== */}
         {success && (
           <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-700">
             <span>
@@ -451,8 +642,13 @@ export default function XuatKho() {
           </div>
         )}
 
-        {/* THỐNG KÊ */}
+
+        {/* ==============================================
+            17.4. THỐNG KÊ PHIẾU XUẤT
+        ============================================== */}
         <div className="grid gap-4 sm:grid-cols-2">
+
+          {/* Tổng số phiếu xuất */}
           <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#897765]">
@@ -473,6 +669,8 @@ export default function XuatKho() {
             </p>
           </div>
 
+
+          {/* Tổng số dòng nguyên liệu xuất */}
           <div className="rounded-2xl border border-[#eadfce] bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#897765]">
@@ -494,17 +692,25 @@ export default function XuatKho() {
           </div>
         </div>
 
-        {/* DANH SÁCH PHIẾU */}
+
+        {/* ==============================================
+            17.5. DANH SÁCH PHIẾU XUẤT
+        ============================================== */}
         <div className="rounded-2xl border border-[#eadfce] bg-white shadow-sm">
+
+          {/* Tiêu đề và ô tìm kiếm */}
           <div className="flex flex-col justify-between gap-3 border-b border-[#eee5d9] p-5 sm:flex-row sm:items-center">
             <div>
-              <h2 className="font-bold">Danh sách phiếu xuất</h2>
+              <h2 className="font-bold">
+                Danh sách phiếu xuất
+              </h2>
 
               <p className="mt-1 text-xs text-[#9a8876]">
                 Tra cứu lịch sử xuất nguyên liệu
               </p>
             </div>
 
+            {/* Tìm kiếm phiếu xuất */}
             <div className="relative w-full sm:max-w-xs">
               <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a18d79]" />
 
@@ -517,6 +723,8 @@ export default function XuatKho() {
             </div>
           </div>
 
+
+          {/* Bảng danh sách phiếu xuất */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-left text-sm">
               <thead className="bg-[#faf7f2] text-xs uppercase text-[#927d68]">
@@ -531,66 +739,85 @@ export default function XuatKho() {
               </thead>
 
               <tbody className="divide-y divide-[#f0e9df]">
+
+                {/* Trạng thái đang tải */}
                 {loading ? (
                   <tr>
                     <td colSpan="6" className="p-10 text-center text-[#998674]">
                       Đang tải dữ liệu...
                     </td>
                   </tr>
+
                 ) : filtered.length === 0 ? (
+
+                  /* Không có phiếu phù hợp */
                   <tr>
                     <td colSpan="6" className="p-10 text-center text-[#998674]">
                       Không có phiếu xuất phù hợp.
                     </td>
                   </tr>
-                ) : filtered.map(p => (
-                  <tr key={p.id} className="hover:bg-[#fdfbf8]">
-                    <td className="px-5 py-4 font-semibold">
-                      {p.ma_phieu || `PX${p.id}`}
-                    </td>
 
-                    <td className="px-5 py-4">
-                      {dateTimeText(p.ngay_xuat)}
-                    </td>
+                ) : (
 
-                    <td className="px-5 py-4">
-                      <span className="rounded-full bg-[#f5eee4] px-3 py-1 text-xs">
-                        {reasonLabel(p.ly_do)}
-                      </span>
-                    </td>
+                  /* Hiển thị danh sách phiếu */
+                  filtered.map(p => (
+                    <tr key={p.id} className="hover:bg-[#fdfbf8]">
 
-                    <td className="px-5 py-4">
-                      {p.items?.length || 0} dòng
-                    </td>
+                      <td className="px-5 py-4 font-semibold">
+                        {p.ma_phieu || `PX${p.id}`}
+                      </td>
 
-                    <td className="max-w-[220px] truncate px-5 py-4 text-[#897765]">
-                      {p.ghi_chu || "—"}
-                    </td>
+                      <td className="px-5 py-4">
+                        {dateTimeText(p.ngay_xuat)}
+                      </td>
 
-                    <td className="px-5 py-4 text-center">
-                      <button
-                        onClick={() => showDetail(p)}
-                        className="rounded-lg border border-[#e5d8c7] p-2 text-[#76543d] hover:bg-[#f5eee4]"
-                        title="Xem chi tiết"
-                      >
-                        <FiEye />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      <td className="px-5 py-4">
+                        <span className="rounded-full bg-[#f5eee4] px-3 py-1 text-xs">
+                          {reasonLabel(p.ly_do)}
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        {p.items?.length || 0} dòng
+                      </td>
+
+                      <td className="max-w-[220px] truncate px-5 py-4 text-[#897765]">
+                        {p.ghi_chu || "—"}
+                      </td>
+
+                      {/* Nút xem chi tiết */}
+                      <td className="px-5 py-4 text-center">
+                        <button
+                          onClick={() => showDetail(p)}
+                          className="rounded-lg border border-[#e5d8c7] p-2 text-[#76543d] hover:bg-[#f5eee4]"
+                          title="Xem chi tiết"
+                        >
+                          <FiEye />
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </div>
       </div>
 
-      {/* FORM TẠO PHIẾU XUẤT */}
+
+      {/* ==================================================
+          18. MODAL TẠO PHIẾU XUẤT KHO
+      ================================================== */}
       {modal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 py-8">
           <form
             onSubmit={submit}
             className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl"
           >
+
+            {/* ----------------------------------------------
+                18.1. HEADER FORM
+            ---------------------------------------------- */}
             <div className="flex items-center justify-between border-b p-5">
               <div>
                 <h2 className="text-xl font-bold">
@@ -611,7 +838,13 @@ export default function XuatKho() {
               </button>
             </div>
 
+
+            {/* ----------------------------------------------
+                18.2. NỘI DUNG FORM
+            ---------------------------------------------- */}
             <div className="space-y-5 p-5">
+
+              {/* Hiển thị lỗi khi nhập hoặc lưu phiếu */}
               {error && (
                 <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
                   <FiAlertTriangle className="mr-2 inline" />
@@ -619,6 +852,10 @@ export default function XuatKho() {
                 </div>
               )}
 
+
+              {/* ------------------------------------------
+                  18.2.1. CHỌN LÝ DO XUẤT
+              ------------------------------------------ */}
               <label className="block text-sm font-medium text-[#806c59]">
                 Lý do xuất
 
@@ -635,6 +872,8 @@ export default function XuatKho() {
                 </select>
               </label>
 
+
+              {/* Cảnh báo khi xuất nguyên liệu hết hạn */}
               {lyDo === "het_han" && (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                   <FiAlertTriangle className="mr-2 inline" />
@@ -643,27 +882,41 @@ export default function XuatKho() {
                 </div>
               )}
 
+
+              {/* ------------------------------------------
+                  18.2.2. DANH SÁCH NGUYÊN LIỆU XUẤT
+              ------------------------------------------ */}
               {items.map((item, index) => {
+
+                // Tìm nguyên liệu đang được chọn
                 const selectedIngredient = nguyenLieu.find(
                   n => String(n.id) === String(item.nguyen_lieu_id)
                 );
 
+                // Lấy danh sách lô của nguyên liệu
                 const itemLots = selectedIngredient
                   ? lotsOf(selectedIngredient.id)
                   : [];
 
+                // Tìm lô đang được chọn
                 const selectedLot = itemLots.find(
                   l => String(l.lo_id) === String(item.lo_id)
                 );
 
+                // Xác định tồn kho hoặc số lượng còn lại của lô
                 const stock = Number(selectedIngredient?.so_luong_ton || 0);
-                const remaining = selectedLot ? selectedLot.con : stock;
+
+                const remaining = selectedLot
+                  ? selectedLot.con
+                  : stock;
 
                 return (
                   <div
                     key={index}
                     className="rounded-xl border border-[#e9dfd2] bg-[#fdfbf8] p-4"
                   >
+
+                    {/* Tiêu đề dòng nguyên liệu và nút xóa */}
                     <div className="mb-3 flex items-center justify-between">
                       <span className="text-sm font-semibold">
                         Nguyên liệu {index + 1}
@@ -679,7 +932,13 @@ export default function XuatKho() {
                       </button>
                     </div>
 
+
+                    {/* --------------------------------------
+                        18.2.2.1. CHỌN NGUYÊN LIỆU VÀ SỐ LƯỢNG
+                    -------------------------------------- */}
                     <div className="grid gap-3 sm:grid-cols-2">
+
+                      {/* Chọn nguyên liệu */}
                       <label className="text-xs font-medium text-[#806c59]">
                         Nguyên liệu
 
@@ -694,7 +953,9 @@ export default function XuatKho() {
                           }
                           className="mt-1 w-full rounded-lg border border-[#e2d7c9] bg-white p-2.5 text-sm"
                         >
-                          <option value="">Chọn nguyên liệu</option>
+                          <option value="">
+                            Chọn nguyên liệu
+                          </option>
 
                           {nguyenLieu.map(n => (
                             <option key={n.id} value={String(n.id)}>
@@ -704,6 +965,8 @@ export default function XuatKho() {
                         </select>
                       </label>
 
+
+                      {/* Nhập số lượng xuất */}
                       <label className="text-xs font-medium text-[#806c59]">
                         Số lượng xuất
 
@@ -722,7 +985,10 @@ export default function XuatKho() {
                       </label>
                     </div>
 
-                    {/* CHỌN LÔ */}
+
+                    {/* --------------------------------------
+                        18.2.2.2. CHỌN LÔ NGUYÊN LIỆU
+                    -------------------------------------- */}
                     {selectedIngredient && (
                       <label className="mt-3 block text-xs font-medium text-[#806c59]">
                         Lô cần xuất
@@ -753,6 +1019,7 @@ export default function XuatKho() {
                           })}
                         </select>
 
+                        {/* Thông báo khi không tìm thấy lô còn hàng */}
                         {itemLots.length === 0 && (
                           <span className="mt-1 block text-[#927b69]">
                             Chưa thấy lô còn hàng, hệ thống sẽ tự chọn lô khi lưu.
@@ -761,16 +1028,25 @@ export default function XuatKho() {
                       </label>
                     )}
 
+
+                    {/* --------------------------------------
+                        18.2.2.3. THÔNG TIN TỒN KHO VÀ CẢNH BÁO
+                    -------------------------------------- */}
                     {selectedIngredient && (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f5f1ea] p-3 text-sm">
+
+                        {/* Số lượng còn lại */}
                         <span className="text-[#806c59]">
                           {selectedLot ? "Lô này còn: " : "Tồn hiện tại: "}
+
                           <strong>
                             {remaining} {selectedIngredient.don_vi}
                           </strong>
                         </span>
 
                         <div className="flex items-center gap-3">
+
+                          {/* Xuất toàn bộ số lượng còn lại của lô */}
                           {selectedLot && (
                             <button
                               type="button"
@@ -785,10 +1061,14 @@ export default function XuatKho() {
                             </button>
                           )}
 
+                          {/* Cảnh báo số lượng xuất vượt tồn */}
                           {Number(item.so_luong) > remaining && (
                             <span className="text-red-600">
                               <FiAlertTriangle className="mr-1 inline" />
-                              {selectedLot ? "Vượt số lượng lô" : "Vượt tồn kho"}
+
+                              {selectedLot
+                                ? "Vượt số lượng lô"
+                                : "Vượt tồn kho"}
                             </span>
                           )}
                         </div>
@@ -798,6 +1078,10 @@ export default function XuatKho() {
                 );
               })}
 
+
+              {/* ------------------------------------------
+                  18.2.3. THÊM NGUYÊN LIỆU
+              ------------------------------------------ */}
               <button
                 type="button"
                 onClick={addItem}
@@ -806,6 +1090,10 @@ export default function XuatKho() {
                 <FiPlus /> Thêm nguyên liệu
               </button>
 
+
+              {/* ------------------------------------------
+                  18.2.4. GHI CHÚ PHIẾU XUẤT
+              ------------------------------------------ */}
               <label className="block text-sm font-medium text-[#806c59]">
                 Ghi chú
 
@@ -819,6 +1107,10 @@ export default function XuatKho() {
               </label>
             </div>
 
+
+            {/* ----------------------------------------------
+                18.3. NÚT HỦY VÀ LƯU PHIẾU
+            ---------------------------------------------- */}
             <div className="flex justify-end gap-2 border-t p-5">
               <button
                 type="button"
@@ -839,10 +1131,17 @@ export default function XuatKho() {
         </div>
       )}
 
-      {/* CHI TIẾT PHIẾU */}
+
+      {/* ==================================================
+          19. MODAL XEM CHI TIẾT PHIẾU XUẤT
+      ================================================== */}
       {detail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3">
           <div className="my-5 w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+
+            {/* ----------------------------------------------
+                19.1. HEADER CHI TIẾT PHIẾU
+            ---------------------------------------------- */}
             <div className="flex items-center justify-between border-b p-5">
               <div>
                 <h2 className="text-xl font-bold">
@@ -862,6 +1161,10 @@ export default function XuatKho() {
               </button>
             </div>
 
+
+            {/* ----------------------------------------------
+                19.2. THÔNG TIN PHIẾU XUẤT
+            ---------------------------------------------- */}
             <div className="space-y-4 p-5">
               <p className="text-sm text-[#806c59]">
                 Ngày xuất: {dateTimeText(detail.ngay_xuat)}
@@ -869,6 +1172,10 @@ export default function XuatKho() {
                 Lý do: {reasonLabel(detail.ly_do)}
               </p>
 
+
+              {/* ------------------------------------------
+                  19.3. BẢNG CHI TIẾT NGUYÊN LIỆU
+              ------------------------------------------ */}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[520px] text-sm">
                   <thead className="bg-[#faf7f2]">
@@ -882,16 +1189,20 @@ export default function XuatKho() {
                   <tbody className="divide-y">
                     {(detail.items || []).map((i, index) => (
                       <tr key={index}>
+
+                        {/* Tên nguyên liệu */}
                         <td className="p-3">
                           {i.nguyen_lieu_ten}
                         </td>
 
+                        {/* Mã phiếu nhập và hạn sử dụng của lô */}
                         <td className="p-3 text-[#806c59]">
                           {i.chi_tiet_nhap_id
                             ? `${i.ma_phieu_nhap || `#${i.chi_tiet_nhap_id}`} · HSD ${hsdText(i.han_su_dung)}`
                             : "—"}
                         </td>
 
+                        {/* Số lượng xuất */}
                         <td className="p-3 text-right font-semibold">
                           {i.so_luong} {i.don_vi}
                         </td>
@@ -901,6 +1212,10 @@ export default function XuatKho() {
                 </table>
               </div>
 
+
+              {/* ------------------------------------------
+                  19.4. GHI CHÚ PHIẾU
+              ------------------------------------------ */}
               <p className="text-sm text-[#806c59]">
                 Ghi chú: {detail.ghi_chu || "Không có"}
               </p>
